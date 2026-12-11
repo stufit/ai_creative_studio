@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "2.0",
+  "title": "가상 미니어처 공방",
+  "durationMs": 30000,
+  "scenes": [
+    {
+      "sceneId": "s1",
+      "startMs": 0,
+      "durationMs": 4000,
+      "purpose": "HOOK",
+      "characterIds": [],
+      "visualDescription": "가상의 공방",
+      "dialogue": "",
+      "imagePrompt": "fictional miniature workshop, no real product",
+      "videoPrompt": "slow camera motion",
+      "productAssetIds": [],
+      "claimIds": [],
+      "renderStrategy": "GENERATIVE",
+      "onScreenText": "AI 연출",
+      "fictionalDepiction": true,
+      "audioStrategy": "LICENSED_AUDIO"
+    },
+    {
+      "sceneId": "s2",
+      "startMs": 4000,
+      "durationMs": 7000,
+      "purpose": "SETUP",
+      "characterIds": [],
+      "visualDescription": "가상의 공방",
+      "dialogue": "",
+      "imagePrompt": "fictional miniature workshop, no real product",
+      "videoPrompt": "slow camera motion",
+      "productAssetIds": [],
+      "claimIds": [],
+      "renderStrategy": "GENERATIVE",
+      "onScreenText": "AI 연출",
+      "fictionalDepiction": true,
+      "audioStrategy": "LICENSED_AUDIO"
+    },
+    {
+      "sceneId": "s3",
+      "startMs": 11000,
+      "durationMs": 8000,
+      "purpose": "DEMO",
+      "characterIds": [],
+      "visualDescription": "가상의 공방",
+      "dialogue": "",
+      "imagePrompt": "fictional miniature workshop, no real product",
+      "videoPrompt": "slow camera motion",
+      "productAssetIds": [],
+      "claimIds": [],
+      "renderStrategy": "GENERATIVE",
+      "onScreenText": "AI 연출",
+      "fictionalDepiction": true,
+      "audioStrategy": "LICENSED_AUDIO"
+    },
+    {
+      "sceneId": "s4",
+      "startMs": 19000,
+      "durationMs": 6000,
+      "purpose": "PRODUCT_REVEAL",
+      "characterIds": [],
+      "visualDescription": "실제 제품 원본 합성",
+      "dialogue": "",
+      "imagePrompt": "",
+      "videoPrompt": "",
+      "productAssetIds": [
+        "asset_product_demo"
+      ],
+      "claimIds": [
+        "claim_material_demo"
+      ],
+      "renderStrategy": "LOCKED_COMPOSITE",
+      "onScreenText": "가죽 케이스",
+      "fictionalDepiction": false,
+      "audioStrategy": "LICENSED_AUDIO"
+    },
+    {
+      "sceneId": "s5",
+      "startMs": 25000,
+      "durationMs": 5000,
+      "purpose": "CTA",
+      "characterIds": [],
+      "visualDescription": "실제 제품 원본 합성",
+      "dialogue": "",
+      "imagePrompt": "",
+      "videoPrompt": "",
+      "productAssetIds": [
+        "asset_product_demo"
+      ],
+      "claimIds": [],
+      "renderStrategy": "LOCKED_COMPOSITE",
+      "onScreenText": "제품 정보는 프로필에서",
+      "fictionalDepiction": false,
+      "audioStrategy": "LICENSED_AUDIO"
+    }
+  ]
+}

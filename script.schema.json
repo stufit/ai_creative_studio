@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Creative Studio v2 storyboard",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "durationMs",
+    "scenes",
+    "schemaVersion"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "durationMs": {
+      "type": "integer",
+      "minimum": 5000,
+      "maximum": 60000
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sceneId",
+          "startMs",
+          "durationMs",
+          "purpose",
+          "characterIds",
+          "visualDescription",
+          "dialogue",
+          "imagePrompt",
+          "videoPrompt",
+          "productAssetIds",
+          "claimIds",
+          "renderStrategy",
+          "onScreenText",
+          "fictionalDepiction",
+          "audioStrategy"
+        ],
+        "properties": {
+          "sceneId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "durationMs": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 10000
+          },
+          "purpose": {
+            "enum": [
+              "HOOK",
+              "SETUP",
+              "CONFLICT",
+              "TWIST",
+              "ENDING",
+              "PROBLEM",
+              "DEMO",
+              "PRODUCT_REVEAL",
+              "CTA",
+              "DISCLOSURE"
+            ]
+          },
+          "characterIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "visualDescription": {
+            "type": "string"
+          },
+          "dialogue": {
+            "type": "string"
+          },
+          "imagePrompt": {
+            "type": "string"
+          },
+          "videoPrompt": {
+            "type": "string"
+          },
+          "camera": {
+            "type": "string"
+          },
+          "motion": {
+            "type": "string"
+          },
+          "productAssetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "uniqueItems": true
+          },
+          "claimIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "uniqueItems": true
+          },
+          "renderStrategy": {
+            "enum": [
+              "GENERATIVE",
+              "LOCKED_COMPOSITE",
+              "REAL_FOOTAGE",
+              "THREE_D",
+              "STATIC_MOTION"
+            ]
+          },
+          "onScreenText": {
+            "type": "string"
+          },
+          "fictionalDepiction": {
+            "type": "boolean"
+          },
+          "audioStrategy": {
+            "enum": [
+              "TTS",
+              "LICENSED_AUDIO",
+              "ORIGINAL_AUDIO",
+              "SILENT"
+            ]
+          }
+        }
+      }
+    },
+    "schemaVersion": {
+      "const": "2.0"
+    }
+  }
+}

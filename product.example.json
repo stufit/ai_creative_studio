@@ -1,0 +1,27 @@
+{
+  "productId": "product_demo",
+  "versionId": "pv_demo",
+  "source": "OWN",
+  "name": "가죽 이어폰 케이스 (가상 fixture)",
+  "brandVersionId": "bv_demo",
+  "category": "GENERAL",
+  "rightsRecordId": "rights_demo",
+  "variantId": "brown_demo",
+  "attributes": {
+    "material": "가죽",
+    "color": "갈색"
+  },
+  "assetIds": [
+    "asset_product_demo"
+  ],
+  "claims": [
+    {
+      "claimId": "claim_material_demo",
+      "approvedText": "가죽 케이스",
+      "evidenceAssetId": "evidence_demo",
+      "status": "PENDING",
+      "expiresAt": null,
+      "scope": "fixture only; 실제 승인 아님"
+    }
+  ]
+}

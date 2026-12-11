@@ -1,0 +1,1466 @@
+{
+  "checkedAt": "2026-12-11",
+  "currency": "USD",
+  "notes": "Snapshot only. Prices are components, not additive across alternative resolutions or equivalent units. Select actual pricing dimension; null is unknown, not free. All disabled until smoke test, legal review and verified account quote. Model/price data inherited from v1.1; v2 adds domain routing separately, no new model verification or enablement.",
+  "models": [
+    {
+      "key": "kling.v3.std",
+      "provider": "fal",
+      "endpoint": "fal-ai/kling-video/v3/standard/motion-control",
+      "capability": "MOTION_TRANSFER",
+      "pricePerOutputSecondUsd": 0.126,
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.126,
+          "option": "standard",
+          "source": "S12",
+          "notes": ""
+        }
+      ],
+      "displayName": "Kling V3 Standard",
+      "sourceUrls": [
+        "https://fal.ai/kling-motion-control"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "kling.v3.pro",
+      "provider": "fal",
+      "endpoint": "fal-ai/kling-video/v3/pro/motion-control",
+      "capability": "MOTION_TRANSFER",
+      "pricePerOutputSecondUsd": 0.168,
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.168,
+          "option": "pro",
+          "source": "S12",
+          "notes": ""
+        }
+      ],
+      "displayName": "Kling V3 Pro",
+      "sourceUrls": [
+        "https://fal.ai/kling-motion-control"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "kling.v26.std",
+      "provider": "fal",
+      "endpoint": "fal-ai/kling-video/v2.6/standard/motion-control",
+      "capability": "MOTION_TRANSFER",
+      "pricePerOutputSecondUsd": 0.07,
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.07,
+          "option": "standard",
+          "source": "S12",
+          "notes": ""
+        }
+      ],
+      "displayName": "Kling 2.6 Standard",
+      "sourceUrls": [
+        "https://fal.ai/kling-motion-control"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "wan.replace",
+      "provider": "fal",
+      "endpoint": "fal-ai/wan/v2.2-14b/animate/replace",
+      "capability": "CHARACTER_REPLACE",
+      "pricePerOutputSecondUsd": null,
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "quote_required",
+          "priceUsd": null,
+          "option": "",
+          "source": "S14",
+          "notes": "단가 미확정; 견적 없으면 차단"
+        }
+      ],
+      "displayName": "Wan2.2 Animate Replace",
+      "sourceUrls": [
+        "https://fal.ai/models/fal-ai/wan/v2.2-14b/animate/replace"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "wan22.move",
+      "provider": "comfy",
+      "capability": "MOTION_TRANSFER",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "wan22.mix",
+      "provider": "comfy",
+      "capability": "CHARACTER_REPLACE",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "wananimate2.move",
+      "provider": "comfy",
+      "capability": "MOTION_TRANSFER",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "kling.v4.flash",
+      "provider": "fal",
+      "endpoint": "kling/v4/flash/image-to-video",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.094,
+          "option": "720p",
+          "source": "S36",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        }
+      ],
+      "displayName": "Kling 4.0 Flash",
+      "sourceUrls": [
+        "https://fal.ai/models/kling/v4/flash/image-to-video"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "kling.v4",
+      "provider": "fal",
+      "endpoint": "kling/v4/image-to-video",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.157,
+          "option": "720p",
+          "source": "S35",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.235,
+          "option": "1080p",
+          "source": "S35",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.549,
+          "option": "4K",
+          "source": "S35",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        }
+      ],
+      "displayName": "Kling 4.0",
+      "sourceUrls": [
+        "https://fal.ai/models/kling/v4/image-to-video"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "h3.max",
+      "provider": "fal",
+      "endpoint": "minimax/h3-max/image-to-video",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.05,
+          "option": "480p",
+          "source": "S37",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.08,
+          "option": "768p",
+          "source": "S37",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.16,
+          "option": "1080p",
+          "source": "S37",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        }
+      ],
+      "displayName": "H3 Max",
+      "sourceUrls": [
+        "https://fal.ai/models/minimax/h3-max/image-to-video"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "wan3",
+      "provider": "fal",
+      "endpoint": "alibaba/wan-3.0/image-to-video",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.05,
+          "option": "480p",
+          "source": "S38",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.1,
+          "option": "720p",
+          "source": "S38",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.2,
+          "option": "1080p",
+          "source": "S38",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        }
+      ],
+      "displayName": "Wan 3.0",
+      "sourceUrls": [
+        "https://fal.ai/wan-3"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "seedance25.flash",
+      "provider": "fal",
+      "endpoint": "bytedance/seedance-2.5/flash/image-to-video",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.1345,
+          "option": "480p",
+          "source": "S40",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.3024,
+          "option": "720p",
+          "source": "S40",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        }
+      ],
+      "displayName": "Seedance 2.5 Flash",
+      "sourceUrls": [
+        "https://fal.ai/models/bytedance/seedance-2.5/flash/image-to-video"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "seedance25.us",
+      "provider": "fal",
+      "endpoint": "bytedance/seedance-2.5/us/image-to-video",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.2205,
+          "option": "480p",
+          "source": "S39",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.473,
+          "option": "720p",
+          "source": "S39",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 1.164,
+          "option": "1080p",
+          "source": "S39",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 1.84,
+          "option": "4K",
+          "source": "S39",
+          "notes": "SDR; 옵션/지역 및 actual quote 확인"
+        }
+      ],
+      "displayName": "Seedance 2.5 US",
+      "sourceUrls": [
+        "https://fal.ai/models/bytedance/seedance-2.5/us/image-to-video"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "omni12",
+      "provider": "google-cloud",
+      "endpoint": "gemini-omni-1.2-flash",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second_equivalent",
+          "priceUsd": 0.023172,
+          "option": "360p",
+          "source": "S27/S34",
+          "notes": "영상 출력 토큰 환산; 입력 및 텍스트 출력 별도"
+        },
+        {
+          "unit": "output_second_equivalent",
+          "priceUsd": 0.069504,
+          "option": "720p",
+          "source": "S27/S34",
+          "notes": "영상 출력 토큰 환산; 입력 및 텍스트 출력 별도"
+        },
+        {
+          "unit": "output_second_equivalent",
+          "priceUsd": 0.104256,
+          "option": "1080p",
+          "source": "S27/S34",
+          "notes": "영상 출력 토큰 환산; 입력 및 텍스트 출력 별도"
+        },
+        {
+          "unit": "output_second_equivalent",
+          "priceUsd": 0.208512,
+          "option": "4K",
+          "source": "S27/S34",
+          "notes": "영상 출력 토큰 환산; 입력 및 텍스트 출력 별도"
+        },
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1.5,
+          "option": "standard",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 9,
+          "option": "standard",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "video_output_million_tokens",
+          "priceUsd": 12,
+          "option": "standard",
+          "source": "S27",
+          "notes": ""
+        }
+      ],
+      "displayName": "Gemini Omni 1.2 Flash",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/omni-1-2-flash"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "location": "global"
+    },
+    {
+      "key": "runway.gen4turbo",
+      "provider": "runway",
+      "endpoint": "gen4_turbo",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.05,
+          "option": "",
+          "source": "S52",
+          "notes": ""
+        }
+      ],
+      "displayName": "Runway Gen-4 Turbo",
+      "sourceUrls": [
+        "https://docs.dev.runwayml.com/guides/models/"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "runway.acttwo",
+      "provider": "runway",
+      "endpoint": "act_two",
+      "capability": "PERFORMANCE_TRANSFER",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.05,
+          "option": "",
+          "source": "S52",
+          "notes": ""
+        }
+      ],
+      "displayName": "Runway Act-Two",
+      "sourceUrls": [
+        "https://docs.dev.runwayml.com/guides/models/"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "h3.lipsync",
+      "provider": "fal",
+      "endpoint": "minimax/h3-max/lip-sync/image-to-video",
+      "capability": "AUDIO_DRIVEN_LIPSYNC",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.05,
+          "option": "480p",
+          "source": "S53",
+          "notes": "페이지 요금 재조회 후 실행"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.08,
+          "option": "768p",
+          "source": "S53",
+          "notes": "페이지 요금 재조회 후 실행"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.16,
+          "option": "1080p",
+          "source": "S53",
+          "notes": "페이지 요금 재조회 후 실행"
+        }
+      ],
+      "displayName": "H3 Max Lip Sync",
+      "sourceUrls": [
+        "https://fal.ai/models/minimax/h3-max/lip-sync/image-to-video"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "gpt62.sol",
+      "provider": "openai",
+      "endpoint": "gpt-6.2-sol",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 2,
+          "option": "standard/global where applicable",
+          "source": "S30",
+          "notes": "추론 토큰 및 context tier 확인"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 10,
+          "option": "standard/global where applicable",
+          "source": "S30",
+          "notes": "추론 토큰 및 context tier 확인"
+        }
+      ],
+      "displayName": "GPT-6.2 Sol",
+      "sourceUrls": [
+        "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "gpt62.astra",
+      "provider": "openai",
+      "endpoint": "gpt-6.2-astra",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 8,
+          "option": "standard/global where applicable",
+          "source": "S31",
+          "notes": "추론 토큰 및 context tier 확인"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 40,
+          "option": "standard/global where applicable",
+          "source": "S31",
+          "notes": "추론 토큰 및 context tier 확인"
+        }
+      ],
+      "displayName": "GPT-6.2 Astra",
+      "sourceUrls": [
+        "https://developers.openai.com/api/docs/pricing?image-pricing-expanded=true&latest-pricing-expanded=true"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "gemini35.flashlite",
+      "provider": "google-cloud",
+      "endpoint": "gemini-3.5-flash-lite",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.54,
+          "option": "standard/global where applicable",
+          "source": "S27",
+          "notes": "추론 토큰 및 context tier 확인"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 4.5,
+          "option": "standard/global where applicable",
+          "source": "S27",
+          "notes": "추론 토큰 및 context tier 확인"
+        }
+      ],
+      "displayName": "Gemini 3.5 Flash-Lite",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "location": "global"
+    },
+    {
+      "key": "gemini35.flash",
+      "provider": "google-cloud",
+      "endpoint": "gemini-3.5-flash",
+      "capability": "SCRIPT_QA",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 2.7,
+          "option": "standard/global where applicable",
+          "source": "S27/S33",
+          "notes": "추론 토큰 및 context tier 확인"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 16.2,
+          "option": "standard/global where applicable",
+          "source": "S27/S33",
+          "notes": "추론 토큰 및 context tier 확인"
+        }
+      ],
+      "displayName": "Gemini 3.5 Flash",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-flash"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "location": "global"
+    },
+    {
+      "key": "nb3",
+      "provider": "google-cloud",
+      "endpoint": "gemini-nano-banana-3",
+      "capability": "IMAGE_GENERATE_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1.5,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 7.5,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "image_output_1k_approx",
+          "priceUsd": 0.034,
+          "option": "1K example",
+          "source": "S25",
+          "notes": "입력/추론 별도, 9:16 실제 토큰 확인"
+        }
+      ],
+      "displayName": "Nano Banana 3",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://cloud.google.com/blog/products/ai-machine-learning/announcing-nano-banana-3"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "location": "global"
+    },
+    {
+      "key": "nb21",
+      "provider": "google-cloud",
+      "endpoint": "gemini-nano-banana-2.1",
+      "capability": "IMAGE_GENERATE_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1.5,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 7.5,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "image_output_1k_approx",
+          "priceUsd": 0.034,
+          "option": "1K example",
+          "source": "S25",
+          "notes": "입력/추론 별도, 9:16 실제 토큰 확인"
+        }
+      ],
+      "displayName": "Nano Banana 2.1",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://cloud.google.com/blog/products/ai-machine-learning/announcing-nano-banana-3"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "location": "global"
+    },
+    {
+      "key": "nb2",
+      "provider": "google-cloud",
+      "endpoint": "gemini-3.1-flash-image",
+      "capability": "IMAGE_GENERATE_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.5,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 3,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 60,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        }
+      ],
+      "displayName": "Nano Banana 2",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "location": "global"
+    },
+    {
+      "key": "nb2lite",
+      "provider": "google-cloud",
+      "endpoint": "gemini-3.1-flash-lite-image",
+      "capability": "IMAGE_GENERATE_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.25,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 1.5,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "standard/global",
+          "source": "S27",
+          "notes": ""
+        }
+      ],
+      "displayName": "Nano Banana 2 Lite",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "location": "global"
+    },
+    {
+      "key": "gptimage26.flare.text-to-image",
+      "provider": "fal",
+      "endpoint": "openai/gpt-image-2.6/flare/text-to-image",
+      "capability": "IMAGE_GENERATE",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "quote_required",
+          "priceUsd": null,
+          "option": "",
+          "source": "S32",
+          "notes": "가격 미확정"
+        }
+      ],
+      "displayName": "GPT Image 2.6 Flare",
+      "sourceUrls": [
+        "https://fal.ai/gpt-image-2.6"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "gptimage26.flare.edit",
+      "provider": "fal",
+      "endpoint": "openai/gpt-image-2.6/flare/edit",
+      "capability": "IMAGE_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "quote_required",
+          "priceUsd": null,
+          "option": "",
+          "source": "S32",
+          "notes": "가격 미확정"
+        }
+      ],
+      "displayName": "GPT Image 2.6 Flare",
+      "sourceUrls": [
+        "https://fal.ai/gpt-image-2.6"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "gptimage26.sunburst.text-to-image",
+      "provider": "fal",
+      "endpoint": "openai/gpt-image-2.6/sunburst/text-to-image",
+      "capability": "IMAGE_GENERATE",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "image_input_million_tokens",
+          "priceUsd": 8,
+          "option": "",
+          "source": "S56",
+          "notes": ""
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "",
+          "source": "S56",
+          "notes": "추가 텍스트 등 과금 항목 quote 확인"
+        }
+      ],
+      "displayName": "GPT Image 2.6 Sunburst",
+      "sourceUrls": [
+        "https://fal.ai/learn/tools/best-text-to-image-apis-2026"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "gptimage26.sunburst.edit",
+      "provider": "fal",
+      "endpoint": "openai/gpt-image-2.6/sunburst/edit",
+      "capability": "IMAGE_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "image_input_million_tokens",
+          "priceUsd": 8,
+          "option": "",
+          "source": "S56",
+          "notes": ""
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "",
+          "source": "S56",
+          "notes": "추가 텍스트 등 과금 항목 quote 확인"
+        }
+      ],
+      "displayName": "GPT Image 2.6 Sunburst",
+      "sourceUrls": [
+        "https://fal.ai/learn/tools/best-text-to-image-apis-2026"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "eleven.v4",
+      "provider": "elevenlabs",
+      "endpoint": "eleven_v4",
+      "capability": "TTS",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "thousand_characters",
+          "priceUsd": 0.08,
+          "option": "API list",
+          "source": "S41/S42",
+          "notes": "요금제·최소 과금·상업권·타임스탬프 확인"
+        }
+      ],
+      "displayName": "eleven_v4",
+      "sourceUrls": [
+        "https://elevenlabs.io/pricing/api",
+        "https://elevenlabs.io/docs/overview/models/"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "eleven.v4turbo",
+      "provider": "elevenlabs",
+      "endpoint": "eleven_v4_turbo",
+      "capability": "TTS",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "thousand_characters",
+          "priceUsd": 0.04,
+          "option": "API list",
+          "source": "S41/S42",
+          "notes": "요금제·최소 과금·상업권·타임스탬프 확인"
+        }
+      ],
+      "displayName": "eleven_v4_turbo",
+      "sourceUrls": [
+        "https://elevenlabs.io/pricing/api",
+        "https://elevenlabs.io/docs/overview/models/"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "eleven.flash25",
+      "provider": "elevenlabs",
+      "endpoint": "eleven_flash_v2_5",
+      "capability": "TTS",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "prices": [
+        {
+          "unit": "thousand_characters",
+          "priceUsd": 0.04,
+          "option": "API list",
+          "source": "S41/S42",
+          "notes": "요금제·최소 과금·상업권·타임스탬프 확인"
+        }
+      ],
+      "displayName": "eleven_flash_v2_5",
+      "sourceUrls": [
+        "https://elevenlabs.io/pricing/api",
+        "https://elevenlabs.io/docs/overview/models/"
+      ],
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "qwen35.9b",
+      "provider": "ollama",
+      "endpoint": "qwen3.5:9b",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "source": "S45",
+      "priceModel": "local_compute_only",
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "qwen4",
+      "provider": "ollama",
+      "endpoint": "qwen4",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "source": "S44",
+      "priceModel": "local_compute_only",
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "flux2.klein4b",
+      "provider": "comfy",
+      "endpoint": "black-forest-labs/FLUX.2-klein-4B",
+      "capability": "IMAGE_GENERATE_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "source": "S46",
+      "priceModel": "local_compute_only",
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "flux3.klein",
+      "provider": "comfy",
+      "endpoint": "black-forest-labs/flux-3-image-klein",
+      "capability": "IMAGE_GENERATE_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "source": "S48",
+      "priceModel": "local_compute_only",
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "qwen3tts",
+      "provider": "mlx-audio",
+      "endpoint": null,
+      "capability": "TTS",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "source": "S51",
+      "priceModel": "local_compute_only",
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "whisper.local",
+      "provider": "mlx-whisper",
+      "endpoint": null,
+      "capability": "STT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "source": "S23",
+      "priceModel": "local_compute_only",
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "wan22.ti2v",
+      "provider": "comfy",
+      "endpoint": null,
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "source": "S5",
+      "priceModel": "local_compute_only",
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false
+    },
+    {
+      "key": "gemini4.hydrogen",
+      "displayName": "Gemini 4 Hydrogen",
+      "provider": "google-cloud",
+      "endpoint": "gemini-4-hydrogen",
+      "capability": "SCRIPT_QA",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 2.7,
+          "option": "global public price table",
+          "source": "S27/S58",
+          "notes": "계정별 사용량 tier 및 quote 확인"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 13.5,
+          "option": "global public price table",
+          "source": "S27/S58",
+          "notes": "계정별 사용량 tier 및 quote 확인"
+        }
+      ],
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/4-hydrogen"
+      ],
+      "location": "global"
+    },
+    {
+      "key": "gemini4.neon",
+      "displayName": "Gemini 4 Neon",
+      "provider": "google-cloud",
+      "endpoint": "gemini-4-neon",
+      "capability": "SCRIPT_QA",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 5.4,
+          "option": "global public price table",
+          "source": "S27/S59",
+          "notes": "고비용 비교, 기본 비활성"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 27,
+          "option": "global public price table",
+          "source": "S27/S59",
+          "notes": "고비용 비교, 기본 비활성"
+        }
+      ],
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/google-models"
+      ],
+      "location": "global"
+    },
+    {
+      "key": "gemini38.flash",
+      "displayName": "Gemini 3.8 Flash",
+      "provider": "google-cloud",
+      "endpoint": "gemini-3.8-flash",
+      "capability": "SCRIPT_QA",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.75,
+          "option": "standard/global until 2026-12-31",
+          "source": "S27",
+          "notes": "할인 종료일 확인"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 3.75,
+          "option": "standard/global until 2026-12-31",
+          "source": "S27",
+          "notes": "할인 종료일 확인"
+        },
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1.5,
+          "option": "standard/global from 2027-01-01",
+          "source": "S27",
+          "notes": "장기 원가 기준"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 7.5,
+          "option": "standard/global from 2027-01-01",
+          "source": "S27",
+          "notes": "장기 원가 기준"
+        }
+      ],
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko"
+      ],
+      "location": "global"
+    },
+    {
+      "key": "claude.sonnet-5-5",
+      "displayName": "Claude Sonnet 5.5",
+      "provider": "anthropic",
+      "endpoint": "claude-sonnet-5-5",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 2,
+          "option": "standard",
+          "source": "S57",
+          "notes": ""
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 10,
+          "option": "standard",
+          "source": "S57",
+          "notes": ""
+        }
+      ],
+      "sourceUrls": [
+        "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+      ]
+    },
+    {
+      "key": "claude.opus-5-5",
+      "displayName": "Claude Opus 5.5",
+      "provider": "anthropic",
+      "endpoint": "claude-opus-5-5",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 4,
+          "option": "standard",
+          "source": "S57",
+          "notes": ""
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 20,
+          "option": "standard",
+          "source": "S57",
+          "notes": ""
+        }
+      ],
+      "sourceUrls": [
+        "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+      ]
+    },
+    {
+      "key": "claude.fable-5-2",
+      "displayName": "Claude Fable 5.2",
+      "provider": "anthropic",
+      "endpoint": "claude-fable-5-2",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 8,
+          "option": "standard",
+          "source": "S57",
+          "notes": ""
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 40,
+          "option": "standard",
+          "source": "S57",
+          "notes": ""
+        }
+      ],
+      "sourceUrls": [
+        "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+      ]
+    },
+    {
+      "key": "claude.haiku-5-5",
+      "displayName": "Claude Haiku 5.5",
+      "provider": "anthropic",
+      "endpoint": "claude-haiku-5-5",
+      "capability": "SCRIPT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "input_million_tokens_floor",
+          "priceUsd": 0.1,
+          "option": "from",
+          "source": "S57",
+          "notes": "최저가; 확정 quote 필수"
+        },
+        {
+          "unit": "output_million_tokens_floor",
+          "priceUsd": 0.5,
+          "option": "from",
+          "source": "S57",
+          "notes": "최저가; 확정 quote 필수"
+        }
+      ],
+      "sourceUrls": [
+        "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+      ]
+    },
+    {
+      "key": "gemini38.tts",
+      "displayName": "Gemini 3.8 Flash TTS",
+      "provider": "google-developer",
+      "endpoint": "gemini-3.8-flash-tts",
+      "capability": "TTS",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.5,
+          "option": "until 2026-12-31",
+          "source": "S55",
+          "notes": "정상가 전환"
+        },
+        {
+          "unit": "audio_output_million_tokens",
+          "priceUsd": 9,
+          "option": "until 2026-12-31",
+          "source": "S55",
+          "notes": "정상가 전환"
+        },
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1,
+          "option": "from 2027-01-01",
+          "source": "S55",
+          "notes": ""
+        },
+        {
+          "unit": "audio_output_million_tokens",
+          "priceUsd": 18,
+          "option": "from 2027-01-01",
+          "source": "S55",
+          "notes": ""
+        }
+      ],
+      "sourceUrls": [
+        "https://ai.google.dev/gemini-api/docs/pricing?sid=4323e669-367d-4e2f-b0be-2b51d68ae70f"
+      ]
+    },
+    {
+      "key": "runway.gen45",
+      "displayName": "Runway Gen-4.5",
+      "provider": "runway",
+      "endpoint": "gen4.5",
+      "capability": "IMAGE_TO_VIDEO",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "quote_required",
+          "priceUsd": null,
+          "option": "",
+          "source": "S52",
+          "notes": "최신 endpoint 가격 재조회"
+        }
+      ],
+      "sourceUrls": [
+        "https://docs.dev.runwayml.com/guides/models/"
+      ]
+    },
+    {
+      "key": "runway.aleph2",
+      "displayName": "Runway Aleph 2.0",
+      "provider": "runway",
+      "endpoint": "aleph2",
+      "capability": "VIDEO_EDIT",
+      "enabled": false,
+      "requiresSmokeTest": true,
+      "requiresLicenseReview": true,
+      "verifiedAccountAccess": false,
+      "benchmarkPassed": false,
+      "prices": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.28,
+          "option": "",
+          "source": "S52",
+          "notes": "입력 및 추가 옵션 재확인"
+        }
+      ],
+      "sourceUrls": [
+        "https://docs.dev.runwayml.com/guides/models/"
+      ]
+    }
+  ],
+  "version": "2.0",
+  "priceMaxAgeHours": 24,
+  "requireFreshQuoteForPaidJob": true,
+  "routingCandidates": {
+    "SCRIPT": [
+      "gpt62.sol",
+      "claude.sonnet-5-5",
+      "gemini38.flash",
+      "gemini4.hydrogen",
+      "gemini35.flashlite",
+      "gpt62.astra"
+    ],
+    "IMAGE": [
+      "nb3",
+      "nb21",
+      "gptimage26.sunburst.text-to-image"
+    ],
+    "IMAGE_EDIT": [
+      "nb3",
+      "nb21",
+      "gptimage26.sunburst.edit"
+    ],
+    "MOTION_TRANSFER": [
+      "kling.v3.std",
+      "kling.v3.pro",
+      "kling.v26.std"
+    ],
+    "CHARACTER_REPLACE": [
+      "wan.replace",
+      "wan22.mix"
+    ],
+    "IMAGE_TO_VIDEO": [
+      "omni12",
+      "kling.v4.flash",
+      "h3.max",
+      "wan3",
+      "kling.v4"
+    ],
+    "TTS": [
+      "eleven.v4turbo",
+      "eleven.v4",
+      "gemini38.tts"
+    ],
+    "LOCAL_SCRIPT": [
+      "qwen35.9b",
+      "qwen4"
+    ],
+    "LOCAL_IMAGE": [
+      "flux2.klein4b",
+      "flux3.klein"
+    ],
+    "QA": [
+      "gemini38.flash",
+      "gemini4.hydrogen",
+      "gemini35.flash"
+    ]
+  }
+}

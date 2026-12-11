@@ -1,0 +1,132 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "productId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "versionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "source": {
+      "enum": [
+        "OWN",
+        "CLIENT",
+        "AFFILIATE"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "brandVersionId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "category": {
+      "enum": [
+        "GENERAL",
+        "COSMETIC",
+        "FOOD",
+        "HEALTH",
+        "OTHER_RESTRICTED"
+      ]
+    },
+    "rightsRecordId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "variantId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "attributes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "assetIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "claimId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "approvedText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidenceAssetId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED",
+              "EXPIRED"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "claimId",
+          "approvedText",
+          "evidenceAssetId",
+          "status",
+          "expiresAt",
+          "scope"
+        ]
+      }
+    }
+  },
+  "required": [
+    "productId",
+    "versionId",
+    "source",
+    "name",
+    "brandVersionId",
+    "category",
+    "rightsRecordId",
+    "variantId",
+    "attributes",
+    "assetIds",
+    "claims"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Immutable product version request"
+}

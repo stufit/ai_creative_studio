@@ -1,0 +1,149 @@
+{
+  "version": "2.0",
+  "kind": "DESIGN_MANIFEST_NOT_EXECUTABLE",
+  "semantics": "Conditions resolved per frozen project and scene manifest. SKIPPED is terminal and satisfies dependency only if compiler proved downstream input not required. Each scene expands exactly one primary media strategy; composite may follow generated background. Review gates are not retries. No automatic publish without approved publish request.",
+  "nodes": [
+    {
+      "key": "validate",
+      "dependsOn": [],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "rights",
+      "dependsOn": [
+        "validate"
+      ],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "product_snapshot",
+      "dependsOn": [
+        "rights"
+      ],
+      "when": "COMMERCIAL"
+    },
+    {
+      "key": "claims",
+      "dependsOn": [
+        "product_snapshot"
+      ],
+      "when": "COMMERCIAL"
+    },
+    {
+      "key": "plan",
+      "dependsOn": [
+        "rights",
+        "claims"
+      ],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "storyboard",
+      "dependsOn": [
+        "plan"
+      ],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "assets",
+      "dependsOn": [
+        "storyboard"
+      ],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "audio",
+      "dependsOn": [
+        "storyboard"
+      ],
+      "when": "IF_AUDIO"
+    },
+    {
+      "key": "generate",
+      "dependsOn": [
+        "assets",
+        "audio"
+      ],
+      "when": "IF_GENERATIVE"
+    },
+    {
+      "key": "motion",
+      "dependsOn": [
+        "assets",
+        "audio"
+      ],
+      "when": "IF_DANCE"
+    },
+    {
+      "key": "composite",
+      "dependsOn": [
+        "assets",
+        "generate",
+        "motion"
+      ],
+      "when": "IF_COMPOSITE"
+    },
+    {
+      "key": "scene_qa",
+      "dependsOn": [
+        "assets",
+        "generate",
+        "motion",
+        "composite",
+        "audio"
+      ],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "render",
+      "dependsOn": [
+        "scene_qa"
+      ],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "final_qa",
+      "dependsOn": [
+        "render"
+      ],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "ad_qa",
+      "dependsOn": [
+        "final_qa",
+        "claims"
+      ],
+      "when": "COMMERCIAL"
+    },
+    {
+      "key": "approval",
+      "dependsOn": [
+        "final_qa",
+        "ad_qa"
+      ],
+      "when": "ALWAYS"
+    },
+    {
+      "key": "preflight",
+      "dependsOn": [
+        "approval"
+      ],
+      "when": "IF_PUBLISH"
+    },
+    {
+      "key": "publish",
+      "dependsOn": [
+        "preflight"
+      ],
+      "when": "IF_PUBLISH"
+    },
+    {
+      "key": "analytics",
+      "dependsOn": [
+        "publish"
+      ],
+      "when": "IF_PUBLISH"
+    }
+  ]
+}

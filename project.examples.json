@@ -1,0 +1,191 @@
+{
+  "own_product": {
+    "schemaVersion": "2.0",
+    "purpose": "OWN_PRODUCT",
+    "format": "MINIATURE",
+    "style": "CINEMATIC",
+    "executionMode": "HYBRID",
+    "durationSec": 30,
+    "aspectRatio": "9:16",
+    "language": "ko-KR",
+    "maxCostKrw": 15000,
+    "allowCloudFallback": false,
+    "autoPublish": false,
+    "optimizationGoal": "CONVERSIONS",
+    "variantCount": 1,
+    "input": {
+      "topic": "가죽 이어폰 케이스의 미니어처 공방 (가상 연출)",
+      "productId": "product_demo",
+      "productVersionId": "pv_demo",
+      "variantId": "brown_demo",
+      "brandVersionId": "bv_demo",
+      "campaignId": "camp_demo",
+      "claimIds": [
+        "claim_material_demo"
+      ],
+      "rightsRecordId": "rights_demo",
+      "destinationId": "dest_demo",
+      "productRenderMode": "LOCKED_COMPOSITE"
+    }
+  },
+  "affiliate_ugc": {
+    "schemaVersion": "2.0",
+    "purpose": "AFFILIATE",
+    "format": "UGC",
+    "style": "CINEMATIC",
+    "executionMode": "HYBRID",
+    "durationSec": 30,
+    "aspectRatio": "9:16",
+    "language": "ko-KR",
+    "maxCostKrw": 15000,
+    "allowCloudFallback": false,
+    "autoPublish": false,
+    "optimizationGoal": "CONVERSIONS",
+    "variantCount": 1,
+    "input": {
+      "topic": "가죽 이어폰 케이스의 미니어처 공방 (가상 연출)",
+      "productId": "product_demo",
+      "productVersionId": "pv_demo",
+      "variantId": "brown_demo",
+      "brandVersionId": "bv_demo",
+      "campaignId": "camp_demo",
+      "claimIds": [
+        "claim_material_demo"
+      ],
+      "rightsRecordId": "rights_demo",
+      "destinationId": "dest_demo",
+      "productRenderMode": "LOCKED_COMPOSITE",
+      "offerSnapshotId": "offer_demo",
+      "affiliateLinkId": "link_demo",
+      "presenterType": "FICTIONAL_AI"
+    }
+  },
+  "client_dance": {
+    "schemaVersion": "2.0",
+    "purpose": "CLIENT_AD",
+    "format": "DANCE",
+    "style": "CINEMATIC",
+    "executionMode": "HYBRID",
+    "durationSec": 30,
+    "aspectRatio": "9:16",
+    "language": "ko-KR",
+    "maxCostKrw": 15000,
+    "allowCloudFallback": false,
+    "autoPublish": false,
+    "optimizationGoal": "CONVERSIONS",
+    "variantCount": 1,
+    "input": {
+      "topic": "가죽 이어폰 케이스의 미니어처 공방 (가상 연출)",
+      "productId": "product_demo",
+      "productVersionId": "pv_demo",
+      "variantId": "brown_demo",
+      "brandVersionId": "bv_demo",
+      "campaignId": "camp_demo",
+      "claimIds": [
+        "claim_material_demo"
+      ],
+      "rightsRecordId": "rights_demo",
+      "destinationId": "dest_demo",
+      "productRenderMode": "LOCKED_COMPOSITE",
+      "clientId": "client_demo",
+      "characterAssetId": "char_demo",
+      "motionAssetId": "motion_demo",
+      "motionOperation": "TRANSFER"
+    }
+  },
+  "entertainment_dance": {
+    "schemaVersion": "2.0",
+    "purpose": "ENTERTAINMENT",
+    "format": "DANCE",
+    "style": "CINEMATIC",
+    "executionMode": "LOCAL_ONLY",
+    "durationSec": 30,
+    "aspectRatio": "9:16",
+    "language": "ko-KR",
+    "maxCostKrw": 15000,
+    "allowCloudFallback": false,
+    "autoPublish": false,
+    "optimizationGoal": "RETENTION",
+    "variantCount": 1,
+    "input": {
+      "topic": "가상 캐릭터 댄스",
+      "characterAssetId": "char_demo",
+      "motionAssetId": "motion_demo",
+      "motionOperation": "TRANSFER",
+      "rightsRecordId": "rights_demo"
+    }
+  },
+  "entertainment_drama": {
+    "schemaVersion": "2.0",
+    "purpose": "ENTERTAINMENT",
+    "format": "DRAMA",
+    "style": "CINEMATIC",
+    "executionMode": "LOCAL_ONLY",
+    "durationSec": 30,
+    "aspectRatio": "9:16",
+    "language": "ko-KR",
+    "maxCostKrw": 15000,
+    "allowCloudFallback": false,
+    "autoPublish": false,
+    "optimizationGoal": "RETENTION",
+    "variantCount": 1,
+    "input": {
+      "topic": "직장인 고양이의 첫 출근",
+      "characterIds": [
+        "cat_demo"
+      ]
+    }
+  },
+  "entertainment_dance_audio": {
+    "schemaVersion": "2.1",
+    "purpose": "ENTERTAINMENT",
+    "format": "DANCE",
+    "style": "CINEMATIC",
+    "executionMode": "LOCAL_ONLY",
+    "durationSec": 30,
+    "aspectRatio": "9:16",
+    "language": "ko-KR",
+    "maxCostKrw": 15000,
+    "allowCloudFallback": false,
+    "autoPublish": false,
+    "optimizationGoal": "RETENTION",
+    "variantCount": 1,
+    "input": {
+      "topic": "가상 캐릭터 댄스",
+      "characterAssetId": "char_demo",
+      "motionAssetId": "motion_demo",
+      "motionOperation": "TRANSFER",
+      "rightsRecordId": "rights_demo",
+      "audioAssetId": "audio_demo"
+    }
+  },
+  "own_product_static": {
+    "schemaVersion": "2.1",
+    "purpose": "OWN_PRODUCT",
+    "format": "PRODUCT_SHOWCASE",
+    "style": "CINEMATIC",
+    "executionMode": "LOCAL_ONLY",
+    "durationSec": 20,
+    "aspectRatio": "9:16",
+    "language": "ko-KR",
+    "maxCostKrw": 15000,
+    "allowCloudFallback": false,
+    "autoPublish": false,
+    "optimizationGoal": "CONVERSIONS",
+    "variantCount": 1,
+    "input": {
+      "topic": "가죽 이어폰 케이스 제품 소개 (실제 사진 패닝·줌)",
+      "productId": "product_demo",
+      "productVersionId": "pv_demo",
+      "variantId": "brown_demo",
+      "brandVersionId": "bv_demo",
+      "campaignId": "camp_demo",
+      "claimIds": [
+        "claim_material_demo"
+      ],
+      "rightsRecordId": "rights_demo",
+      "destinationId": "dest_demo",
+      "productRenderMode": "STATIC_MOTION"
+    }
+  }
+}

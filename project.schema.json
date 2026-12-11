@@ -1,0 +1,481 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "enum": [
+        "2.0",
+        "2.1"
+      ]
+    },
+    "purpose": {
+      "enum": [
+        "ENTERTAINMENT",
+        "OWN_PRODUCT",
+        "AFFILIATE",
+        "CLIENT_AD"
+      ]
+    },
+    "format": {
+      "enum": [
+        "DRAMA",
+        "COMEDY",
+        "DANCE",
+        "UGC",
+        "MINIATURE",
+        "PRODUCT_SHOWCASE",
+        "SITCOM",
+        "WHAT_IF"
+      ]
+    },
+    "style": {
+      "enum": [
+        "REALISTIC",
+        "ANIMATION_3D",
+        "ANIMATION_2D",
+        "CINEMATIC",
+        "MIXED"
+      ]
+    },
+    "executionMode": {
+      "enum": [
+        "LOCAL_ONLY",
+        "CLOUD_ONLY",
+        "HYBRID"
+      ]
+    },
+    "durationSec": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 60
+    },
+    "aspectRatio": {
+      "const": "9:16"
+    },
+    "language": {
+      "type": "string",
+      "minLength": 2
+    },
+    "maxCostKrw": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "allowCloudFallback": {
+      "type": "boolean"
+    },
+    "autoPublish": {
+      "const": false
+    },
+    "optimizationGoal": {
+      "enum": [
+        "RETENTION",
+        "REACH",
+        "CLICKS",
+        "CONVERSIONS",
+        "CLIENT_APPROVAL"
+      ]
+    },
+    "variantCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "seriesId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "characterIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "uniqueItems": true
+        },
+        "characterAssetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "motionAssetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "motionOperation": {
+          "enum": [
+            "TRANSFER",
+            "REPLACE"
+          ]
+        },
+        "rightsRecordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "productVersionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "variantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "brandVersionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "campaignId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "claimIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "uniqueItems": true
+        },
+        "offerSnapshotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "affiliateLinkId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "destinationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "presenterType": {
+          "enum": [
+            "FICTIONAL_AI",
+            "CONSENTED_ACTOR",
+            "VOICE_ONLY"
+          ]
+        },
+        "productRenderMode": {
+          "enum": [
+            "LOCKED_COMPOSITE",
+            "REAL_FOOTAGE",
+            "APPROVED_GENERATIVE",
+            "THREE_D",
+            "STATIC_MOTION"
+          ]
+        },
+        "audioAssetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "topic"
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "purpose",
+    "format",
+    "style",
+    "executionMode",
+    "durationSec",
+    "aspectRatio",
+    "language",
+    "maxCostKrw",
+    "allowCloudFallback",
+    "autoPublish",
+    "optimizationGoal",
+    "variantCount",
+    "input"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Creative Studio v2.1 project",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "enum": [
+              "OWN_PRODUCT",
+              "AFFILIATE",
+              "CLIENT_AD"
+            ]
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "required": [
+              "productId",
+              "productVersionId",
+              "variantId",
+              "brandVersionId",
+              "campaignId",
+              "claimIds",
+              "rightsRecordId",
+              "destinationId",
+              "productRenderMode"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "const": "AFFILIATE"
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "required": [
+              "offerSnapshotId",
+              "affiliateLinkId"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "const": "CLIENT_AD"
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "required": [
+              "clientId"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "format": {
+            "const": "DANCE"
+          }
+        },
+        "required": [
+          "format"
+        ]
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "required": [
+              "characterAssetId",
+              "motionAssetId",
+              "motionOperation",
+              "rightsRecordId"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "format": {
+            "const": "UGC"
+          }
+        },
+        "required": [
+          "format"
+        ]
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "required": [
+              "presenterType"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "executionMode": {
+            "enum": [
+              "LOCAL_ONLY",
+              "CLOUD_ONLY"
+            ]
+          }
+        },
+        "required": [
+          "executionMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "allowCloudFallback": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "const": "ENTERTAINMENT"
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "optimizationGoal": {
+            "enum": [
+              "RETENTION",
+              "REACH"
+            ]
+          },
+          "input": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "productId"
+                  ]
+                },
+                {
+                  "required": [
+                    "productVersionId"
+                  ]
+                },
+                {
+                  "required": [
+                    "variantId"
+                  ]
+                },
+                {
+                  "required": [
+                    "brandVersionId"
+                  ]
+                },
+                {
+                  "required": [
+                    "campaignId"
+                  ]
+                },
+                {
+                  "required": [
+                    "claimIds"
+                  ]
+                },
+                {
+                  "required": [
+                    "offerSnapshotId"
+                  ]
+                },
+                {
+                  "required": [
+                    "affiliateLinkId"
+                  ]
+                },
+                {
+                  "required": [
+                    "clientId"
+                  ]
+                },
+                {
+                  "required": [
+                    "destinationId"
+                  ]
+                },
+                {
+                  "required": [
+                    "productRenderMode"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "purpose": {
+            "enum": [
+              "ENTERTAINMENT",
+              "OWN_PRODUCT",
+              "CLIENT_AD"
+            ]
+          }
+        },
+        "required": [
+          "purpose"
+        ]
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "not": {
+              "required": [
+                "affiliateLinkId"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}
