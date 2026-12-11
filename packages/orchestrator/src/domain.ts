@@ -1,0 +1,74 @@
+import type { AdminAuthorization, Platform, ProductCategory, ProjectRequest, ProjectState, Role, Storyboard } from '@acs/contracts';
+import type { AdComplianceReport, ClaimRecord, Destination, Disclosure, Offer, RightsRecord } from '@acs/compliance';
+import type { RouteDecision } from '@acs/providers';
+import type { CompositeManifest, EditSpec, RenderOutput } from '@acs/render';
+import type { ExecutionPlan } from '@acs/workflows';
+
+export interface Actor { userId: string; workspaceId: string }
+export interface Member { userId: string; workspaceId: string; role: Role }
+export interface Asset { id: string; workspaceId: string; kind: 'PRODUCT_IMAGE' | 'CHARACTER' | 'MOTION_VIDEO' | 'EVIDENCE' | 'AUDIO'; mime: string; sha256: string; bytes: Uint8Array; rightsId: string }
+export interface ProductVersion {
+  id: string; workspaceId: string; productId: string; source: 'OWN' | 'CLIENT' | 'AFFILIATE'; name: string; category: ProductCategory;
+  brandVersionId: string; rightsRecordId: string; variants: { id: string; sku: string; assetIds: string[] }[]; attributes: Record<string, string>;
+}
+export interface BrandVersion { id: string; workspaceId: string; brandId: string; versionNo: number; name: string }
+export interface Campaign { id: string; workspaceId: string; productVersionId: string; brandVersionId: string; purpose: string; clientId: string | null; budgetKrw: number; status: 'ACTIVE' | 'PAUSED' | 'ENDED' }
+export interface Channel { id: string; workspaceId: string; platform: Platform; enabled: boolean }
+
+export interface MediaRef { uri: string; sha256: string; modelKey?: string; jobId?: string }
+export interface SceneState {
+  sceneId: string; generationNo: number; keyframe?: MediaRef; media?: MediaRef; audio?: MediaRef; composite?: CompositeManifest;
+  qa?: { passed: boolean; score: number | null; hardFails: string[] };
+}
+export interface ProjectRecord {
+  id: string; workspaceId: string; createdBy: string; request: ProjectRequest; state: ProjectState; stateReasons: string[]; version: number;
+  plan?: ExecutionPlan; snapshot?: unknown; snapshotHash?: string; storyboard?: Storyboard; scenes: Record<string, SceneState>;
+  disclosures: Disclosure[]; caption: string; renderId?: string; approvedRenderId?: string; compliance?: AdComplianceReport;
+  finalQa?: { technical: string[]; score: number | null; passed: boolean }; routeAudit: RouteDecision[]; qaRetries: number;
+  createdAt: string; updatedAt: string;
+}
+export type AttemptState = 'SUBMITTING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'SUBMIT_UNKNOWN' | 'NOT_ACCEPTED';
+export interface GenerationAttempt { id: string; jobId: string; attemptNo: number; modelKey: string; provider: string; externalId?: string; state: AttemptState; reservedKrw: number; error?: string }
+export interface GenerationJob { id: string; workspaceId: string; projectId: string; sceneId: string | null; nodeKey: string; capability: string; logicalKey: string; state: 'PENDING' | 'SUCCEEDED' | 'FAILED'; artifact?: { uri: string; sha256: string; json?: unknown; durationMs?: number; modelKey: string } }
+export interface LedgerEntry { eventKey: string; workspaceId: string; projectId: string; attemptId: string | null; type: 'RESERVE' | 'SETTLE' | 'RELEASE'; amountKrw: number; providerMicrosUsd: number | null; fxUsdKrw: number; at: string }
+export interface RenderRecord { id: string; projectId: string; version: number; output: RenderOutput; editSpec: EditSpec }
+export interface Approval { id: string; projectId: string; renderId: string; kind: 'ADMIN' | 'CLIENT'; reviewerId: string; bindingHash: string; channelIds: string[]; approvedAt: string; revokedAt?: string; revokeReason?: string }
+export interface PublishJob { id: string; projectId: string; renderId: string; channelId: string; idempotencyKey: string; state: 'PENDING' | 'PUBLISHED' | 'FAILED' | 'UNKNOWN'; externalPostId?: string; error?: string }
+export interface AuditEvent { workspaceId: string; actorId: string; action: string; entityId: string; at: string; data?: unknown }
+export interface OutboxEvent { id: string; type: 'project.advance'; projectId: string; publishedAt?: string }
+
+/**
+ * Phase-1 persistence: process-local maps behind the same shapes as packages/db (ADR-0008).
+ * Workspace isolation is enforced by scoped(): a row from another workspace is indistinguishable from a missing row.
+ */
+export class InMemoryStore {
+  members: Member[] = [];
+  rights = new Map<string, RightsRecord>();
+  assets = new Map<string, Asset>();
+  productVersions = new Map<string, ProductVersion>();
+  brandVersions = new Map<string, BrandVersion>();
+  claims: (ClaimRecord & { workspaceId: string })[] = [];
+  campaigns = new Map<string, Campaign>();
+  destinations = new Map<string, Destination>();
+  offers = new Map<string, Offer>();
+  channels = new Map<string, Channel>();
+  projects = new Map<string, ProjectRecord>();
+  jobs = new Map<string, GenerationJob>();
+  attempts: GenerationAttempt[] = [];
+  ledger: LedgerEntry[] = [];
+  renders = new Map<string, RenderRecord>();
+  approvals: Approval[] = [];
+  authorizations: AdminAuthorization[] = [];
+  publishJobs: PublishJob[] = [];
+  audit: AuditEvent[] = [];
+  outbox: OutboxEvent[] = [];
+  idempotency = new Map<string, string>();
+
+  scoped<T extends { workspaceId: string }>(map: Map<string, T>, workspaceId: string, id: string | undefined): T | undefined {
+    const row = id === undefined ? undefined : map.get(id);
+    return row && row.workspaceId === workspaceId ? row : undefined;
+  }
+  role(actor: Actor): Role | undefined {
+    return this.members.find((m) => m.userId === actor.userId && m.workspaceId === actor.workspaceId)?.role;
+  }
+}

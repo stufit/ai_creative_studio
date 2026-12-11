@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
+
+/** Contract v2.1: licensed soundtrack, STATIC_MOTION product ads, 5–60 second pieces. */
+describe('v2.1 dance with a licensed soundtrack', () => {
+  it('soundtrack is rights-checked, laid into the edit spec and bound to the approval', async () => {
+    const r = rig();
+    const p = await createAndRun(r, example('entertainment_dance_audio'));
+    expect(p.state).toBe('REVIEW_REQUIRED');
+    expect(p.storyboard!.scenes.every((s) => s.audioStrategy === 'LICENSED_AUDIO')).toBe(true);
+    const audio = r.store.assets.get('audio_demo')!;
+    expect(r.store.renders.get(p.renderId!)!.editSpec.soundtrack).toEqual({ assetId: 'audio_demo', sha256: audio.sha256 });
+    // the reference video's own sound is still dropped
+    expect(r.providers['mock-local']!.submits.filter((s) => s.capability === 'MOTION_TRANSFER').every((s) => s.options.keepOriginalSound === false)).toBe(true);
+
+    // Swapping the audio file after approval voids the approval at publish time.
+    const r2 = rig({ withPublisher: true });
+    const q = await createAndRun(r2, example('entertainment_dance_audio'));
+    r2.studio.approveRender(DEMO.owner, q.id, { renderId: q.renderId!, channelIds: ['ch_youtube'] });
+    r2.studio.grantAuthorization(DEMO.owner, { projectId: q.id, kind: 'PUBLIC_PUBLISH' });
+    r2.store.assets.get('audio_demo')!.sha256 = 'different-file';
+    await expect(r2.studio.requestPublish(DEMO.owner, q.id)).rejects.toMatchObject({ reason: 'BOUND_DATA_CHANGED' });
+    expect(r2.publisher.calls).toHaveLength(0);
+  });
+  it('soundtrack rights pending / expired / wrong asset kind → BLOCKED_RIGHTS before any call', async () => {
+    for (const mutate of [(r: ReturnType<typeof rig>) => (r.store.rights.get('rights_audio_demo')!.status = 'PENDING'), (r: ReturnType<typeof rig>) => (r.store.rights.get('rights_audio_demo')!.expiresAt = '2026-01-01T00:00:00Z'), (r: ReturnType<typeof rig>) => (r.store.assets.get('audio_demo')!.kind = 'MOTION_VIDEO')]) {
+      const r = rig(); mutate(r);
+      const p = await createAndRun(r, example('entertainment_dance_audio'));
+      expect([p.state, r.submits()]).toEqual(['BLOCKED_RIGHTS', 0]);
+    }
+  });
+  it('another workspace\'s audio asset is a 404 at creation; no soundtrack still runs silent', async () => {
+    const r = rig();
+    expect(() => r.studio.createProject(DEMO.operator, example('entertainment_dance_audio', (x) => (x.input.audioAssetId = 'char_other')))).toThrow(/not found/i);
+    const p = await createAndRun(r, example('entertainment_dance'));
+    expect(p.storyboard!.scenes.every((s) => s.audioStrategy === 'SILENT')).toBe(true);
+    expect(r.store.renders.get(p.renderId!)!.editSpec.soundtrack).toBeNull();
+  });
+});
+
+describe('v2.1 STATIC_MOTION product ad (real photo, pan/zoom only)', () => {
+  it('generates no picture at all: only script and narration calls, every scene from the registered original', async () => {
+    const r = rig();
+    const p = await createAndRun(r, example('own_product_static'));
+    expect(p.state).toBe('REVIEW_REQUIRED');
+    expect(nodeStatus(p)).toMatchObject({ generate: 'SKIPPED', motion: 'SKIPPED', composite: 'DONE', ad_qa: 'DONE', audio: 'DONE' });
+    const local = r.providers['mock-local']!;
+    expect([local.submitCount('IMAGE_GENERATE'), local.submitCount('IMAGE_TO_VIDEO'), local.submitCount('QUALITY_CHECK'), local.submitCount('SCRIPT'), local.submitCount('TTS')]).toEqual([0, 0, 0, 1, 1]);
+    const original = r.store.assets.get('asset_product_demo')!.sha256;
+    expect(Object.values(p.scenes).map((s) => [s.composite?.strategy, s.composite?.sourceSha256 === original])).toEqual(Array(5).fill(['STATIC_MOTION', true]));
+    expect(r.store.renders.get(p.renderId!)!.output.probe.durationMs).toBe(20000);
+    // Real photos only, but the narration voice is synthetic → still disclosed.
+    expect(p.disclosures.map((d) => d.code)).toEqual(['AI_GENERATED']);
+    expect(p.compliance).toMatchObject({ passed: true });
+    expect(p.finalQa).toMatchObject({ technical: [], score: null, passed: true });
+  });
+  it('a generated scene inside a STATIC_MOTION project is a hard fail', async () => {
+    const r = rig(); r.studio.engine.scriptOptionOverrides = { staticOnly: false };
+    const p = await createAndRun(r, example('own_product_static'));
+    expect(p.state).toBe('BLOCKED_POLICY');
+    expect(p.stateReasons).toContain('AD_HARD_FAIL:GENERATED_SCENE_IN_STATIC_PROJECT:s1');
+  });
+});
+
+describe('v2.1 duration range 5–60s', () => {
+  it.each([5, 12, 60])('ad and dance run end-to-end at %ds', async (durationSec) => {
+    for (const name of ['own_product', 'entertainment_dance']) {
+      const r = rig();
+      const p = await createAndRun(r, example(name, (x) => (x.durationSec = durationSec)));
+      expect(p.state, `${name} ${durationSec}s`).toBe('REVIEW_REQUIRED');
+      expect(r.store.renders.get(p.renderId!)!.output.probe.durationMs).toBe(durationSec * 1000);
+      expect(p.storyboard!.scenes.every((s) => s.durationMs >= 1000 && s.durationMs <= 10000)).toBe(true);
+    }
+  });
+  it('4s and 61s are rejected at creation', () => {
+    const r = rig();
+    for (const d of [4, 61]) expect(() => r.studio.createProject(DEMO.operator, example('entertainment_dance', (x) => (x.durationSec = d)))).toThrow(/Invalid project request/);
+  });
+});

@@ -1,0 +1,478 @@
+import { randomUUID } from 'node:crypto';
+import {
+  type BlockedState, type Capability, DomainError, type GenerationProvider, type ProjectState, type Storyboard,
+  SubmitUnknownError, TransientProviderError, assertTransition, canTransition, hashJson, isCommercial, parseStoryboard,
+} from '@acs/contracts';
+import {
+  adCompliance, claimIssues, destinationIssues, isRestrictedCategory, offerIssues, requiredDisclosures, rightsIssues,
+} from '@acs/compliance';
+import { type FxSnapshot, type ModelRegistry, type MockScriptOptions, assertExternalCallAllowed, route, usdMicrosToKrw } from '@acs/providers';
+import { AD_RUBRIC, DELIVERY_SPEC, MOTION_RUBRIC, frameToleranceMs, scoreRubric, technicalIssues } from '@acs/quality';
+import { type Renderer, buildEditSpec, lockedComposite } from '@acs/render';
+import { type PlanNode, type WorkflowTemplate, compilePlan, conditionHolds, isSupported, nextNode } from '@acs/workflows';
+import { Budget, Semaphore } from './budget';
+import type { GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, SceneState } from './domain';
+
+export interface EngineDeps {
+  store: InMemoryStore;
+  registry: ModelRegistry;
+  providers: Record<string, GenerationProvider>;
+  template: WorkflowTemplate;
+  renderer: Renderer;
+  fx: FxSnapshot;
+  now: () => Date;
+  /** Deployment kill switch for paid providers (ACS_ALLOW_PAID_PROVIDERS). Default false. */
+  paidProvidersEnabled: boolean;
+}
+
+/** Stops the run and moves the project to a non-running state. Not an error in the "bug" sense. */
+export class Halt extends Error {
+  constructor(readonly state: ProjectState, readonly reasons: string[]) { super(`${state}: ${reasons.join(', ')}`); }
+}
+const block = (state: BlockedState, reasons: string[]): never => { throw new Halt(state, reasons); };
+
+const MAX_TRANSIENT_RETRIES = 2;
+const MAX_QA_RETRIES_PER_PROJECT = 1;
+const MAX_POLLS = 50;
+
+interface CallSpec {
+  nodeKey: string; sceneId: string | null; capability: Capability; inputAssetIds: string[];
+  prompt?: string; durationSec?: number; options: Record<string, unknown>; generationNo: number;
+}
+
+export class Engine {
+  readonly budget: Budget;
+  readonly localGpu = new Semaphore(1);
+
+  constructor(private readonly d: EngineDeps) {
+    this.budget = new Budget(d.store, d.now, d.fx.usdKrw);
+  }
+
+  // ------------------------------------------------------------------ state helpers
+  setState(p: ProjectRecord, to: ProjectState, reasons: string[] = []): void {
+    if (p.state === to) { p.stateReasons = reasons; return; }
+    assertTransition(p.state, to);
+    this.d.store.audit.push({ workspaceId: p.workspaceId, actorId: 'system', action: `project.state.${to}`, entityId: p.id, at: this.d.now().toISOString(), data: { from: p.state, reasons } });
+    p.state = to; p.stateReasons = reasons; p.version += 1; p.updatedAt = this.d.now().toISOString();
+  }
+  /** Walk the canonical run sequence until the target state is reached (also used when resuming after a block). */
+  private path(p: ProjectRecord, states: ProjectState[]): void {
+    const order: ProjectState[] = ['VALIDATING', 'READY', 'GENERATING', 'QUALITY_CHECK', 'RENDERING', 'FINAL_QA', 'AD_COMPLIANCE', 'REVIEW_REQUIRED'];
+    const target = states[states.length - 1]!;
+    for (let guard = 0; p.state !== target && guard < order.length + 2; guard++) {
+      if (canTransition(p.state, target)) { this.setState(p, target); break; }
+      const next = order[order.indexOf(p.state) + 1];
+      if (!next) break;
+      this.setState(p, next);
+    }
+    if (p.state !== target) assertTransition(p.state, target);
+  }
+
+  /** Live view of everything an approval is bound to. Frozen at run time; recomputed before publish (A09). */
+  liveSnapshot(p: ProjectRecord): unknown {
+    const s = this.d.store, w = p.workspaceId, i = p.request.input;
+    const asset = (id?: string) => { const a = s.scoped(s.assets, w, id); return a ? { id: a.id, sha256: a.sha256, rightsId: a.rightsId } : null; };
+    const rights = (id?: string) => { const r = s.scoped(s.rights, w, id); return r ? { id: r.id, status: r.status, expiresAt: r.expiresAt, commercialAllowed: r.commercialAllowed } : null; };
+    const base = { rights: rights(i.rightsRecordId), character: asset(i.characterAssetId), motion: asset(i.motionAssetId), audio: asset(i.audioAssetId) };
+    if (!isCommercial(p.request.purpose)) return base;
+    const pv = s.scoped(s.productVersions, w, i.productVersionId);
+    const variant = pv?.variants.find((v) => v.id === i.variantId);
+    return {
+      ...base,
+      productVersion: pv ? { id: pv.id, productId: pv.productId, category: pv.category, attributes: pv.attributes, brandVersionId: pv.brandVersionId } : null,
+      variant: variant ? { id: variant.id, sku: variant.sku, assets: variant.assetIds.map((a) => asset(a)) } : null,
+      brandVersionId: s.scoped(s.brandVersions, w, i.brandVersionId)?.id ?? null,
+      campaign: s.scoped(s.campaigns, w, i.campaignId) ?? null,
+      claims: (i.claimIds ?? []).map((id) => s.claims.find((c) => c.workspaceId === w && c.claimId === id) ?? null),
+      destination: s.scoped(s.destinations, w, i.destinationId) ?? null,
+      offer: i.offerSnapshotId ? s.scoped(s.offers, w, i.offerSnapshotId) ?? null : null,
+    };
+  }
+
+  // ------------------------------------------------------------------ run loop
+  /** Execute exactly one DAG node. Returns true when another node is ready to run. */
+  async advance(projectId: string): Promise<boolean> {
+    const p = this.d.store.projects.get(projectId);
+    if (!p) throw new DomainError('NOT_FOUND', 'Project not found');
+    if (!p.plan) p.plan = compilePlan(this.d.template, p.request);
+    if (p.state === 'CANCEL_REQUESTED') { this.setState(p, 'CANCELED'); return false; }
+    const node = nextNode(p.plan);
+    if (!node) return false;
+    if (!conditionHolds(node.when, p.request, p.storyboard)) { node.status = 'SKIPPED'; node.detail = `condition ${node.when} not met`; return true; }
+    node.status = 'RUNNING';
+    try {
+      await this.runNode(p, node);
+      if (node.status === 'RUNNING') node.status = 'DONE';
+      return node.status === 'DONE' || node.status === 'PENDING';
+    } catch (e) {
+      node.status = 'FAILED';
+      if (e instanceof Halt) { node.detail = e.reasons.join(', '); this.setState(p, e.state, e.reasons); return false; }
+      if (e instanceof DomainError && e.code === 'BUDGET') { node.detail = e.message; this.setState(p, 'BLOCKED_BUDGET', [e.message]); return false; }
+      if (e instanceof DomainError && (e.code === 'APPROVAL_REQUIRED' || e.code === 'EXTERNAL_CALL_BLOCKED')) {
+        node.detail = e.message; this.setState(p, 'BLOCKED_POLICY', [`${e.code}:${e.reason}`, e.message]); return false;
+      }
+      node.detail = e instanceof Error ? e.message : String(e);
+      this.setState(p, 'FAILED', [node.detail]);
+      return false;
+    }
+  }
+
+  private async runNode(p: ProjectRecord, node: PlanNode): Promise<void> {
+    switch (node.key) {
+      case 'validate': return this.nValidate(p);
+      case 'rights': return this.nRights(p);
+      case 'product_snapshot': return this.nProductSnapshot(p);
+      case 'claims': return this.nClaims(p);
+      case 'plan': return this.nPlan(p);
+      case 'storyboard': return this.nStoryboard(p);
+      case 'assets': return this.nAssets(p);
+      case 'audio': return this.nAudio(p);
+      case 'generate': return this.nGenerate(p);
+      case 'motion': return this.nMotion(p);
+      case 'composite': return this.nComposite(p);
+      case 'scene_qa': return this.nSceneQa(p);
+      case 'render': return this.nRender(p);
+      case 'final_qa': return this.nFinalQa(p);
+      case 'ad_qa': return this.nAdQa(p);
+      case 'approval': this.path(p, ['REVIEW_REQUIRED']); node.status = 'WAITING_HUMAN'; return;
+      default: throw new Error(`No handler for DAG node ${node.key}`);
+    }
+  }
+
+  // ------------------------------------------------------------------ gates
+  private nValidate(p: ProjectRecord): void {
+    this.path(p, ['VALIDATING']);
+    const r = p.request;
+    if (!isSupported(r.purpose, r.format)) block('BLOCKED_UNSUPPORTED', [`NO_TEMPLATE:${r.purpose}x${r.format}`]);
+    if (r.variantCount > 1) block('BLOCKED_UNSUPPORTED', ['MULTI_VARIANT_NOT_IMPLEMENTED']);
+    if (r.format === 'DANCE' && r.input.motionOperation === 'REPLACE') block('BLOCKED_UNSUPPORTED', ['MOTION_REPLACE_NOT_IMPLEMENTED']);
+    if (isCommercial(r.purpose) && r.input.productRenderMode !== 'LOCKED_COMPOSITE' && r.input.productRenderMode !== 'STATIC_MOTION') block('BLOCKED_UNSUPPORTED', [`PRODUCT_RENDER_MODE:${r.input.productRenderMode}`]);
+  }
+
+  private rightsGate(p: ProjectRecord): string[] {
+    const s = this.d.store, w = p.workspaceId, i = p.request.input, now = this.d.now();
+    const need = { commercial: isCommercial(p.request.purpose), externalTransfer: p.request.executionMode !== 'LOCAL_ONLY', now };
+    const issues: string[] = [];
+    if (i.rightsRecordId) issues.push(...rightsIssues(s.scoped(s.rights, w, i.rightsRecordId), need));
+    const assetIds = [i.characterAssetId, i.motionAssetId, i.audioAssetId].filter((x): x is string => !!x);
+    const audio = s.scoped(s.assets, w, i.audioAssetId);
+    if (i.audioAssetId && audio && audio.kind !== 'AUDIO') issues.push(`ASSET_NOT_AUDIO:${i.audioAssetId}`);
+    const pv = s.scoped(s.productVersions, w, i.productVersionId);
+    if (pv) {
+      issues.push(...rightsIssues(s.scoped(s.rights, w, pv.rightsRecordId), need).map((x) => `PRODUCT_${x}`));
+      assetIds.push(...(pv.variants.find((v) => v.id === i.variantId)?.assetIds ?? []));
+    }
+    for (const id of assetIds) {
+      const a = s.scoped(s.assets, w, id);
+      if (!a) { issues.push(`ASSET_MISSING:${id}`); continue; }
+      issues.push(...rightsIssues(s.scoped(s.rights, w, a.rightsId), need).map((x) => `${x}:${id}`));
+    }
+    return issues;
+  }
+  private nRights(p: ProjectRecord): void {
+    const issues = this.rightsGate(p);
+    if (issues.length) block('BLOCKED_RIGHTS', issues);
+    if (!isCommercial(p.request.purpose)) { p.snapshot = this.liveSnapshot(p); p.snapshotHash = hashJson(p.snapshot); }
+  }
+
+  private nProductSnapshot(p: ProjectRecord): void {
+    const s = this.d.store, w = p.workspaceId, i = p.request.input;
+    const pv = s.scoped(s.productVersions, w, i.productVersionId);
+    const camp = s.scoped(s.campaigns, w, i.campaignId);
+    const issues: string[] = [];
+    if (!pv || pv.productId !== i.productId) issues.push('PRODUCT_VERSION_MISMATCH');
+    if (pv && !pv.variants.some((v) => v.id === i.variantId)) issues.push('VARIANT_NOT_IN_VERSION');
+    if (pv && pv.brandVersionId !== i.brandVersionId) issues.push('BRAND_VERSION_MISMATCH');
+    if (!camp || camp.productVersionId !== i.productVersionId || camp.status !== 'ACTIVE') issues.push('CAMPAIGN_MISMATCH_OR_INACTIVE');
+    if (pv && isRestrictedCategory(pv.category)) issues.push(`RESTRICTED_CATEGORY:${pv.category}`);
+    if (issues.length) block('BLOCKED_POLICY', issues);
+    const dest = destinationIssues(s.scoped(s.destinations, w, i.destinationId));
+    if (dest.length) block('BLOCKED_DESTINATION', dest);
+    if (i.offerSnapshotId) { const o = offerIssues(s.scoped(s.offers, w, i.offerSnapshotId), this.d.now()); if (o.length) block('BLOCKED_OFFER', o); }
+    p.snapshot = this.liveSnapshot(p); p.snapshotHash = hashJson(p.snapshot);
+  }
+
+  private claimsGate(p: ProjectRecord): string[] {
+    const i = p.request.input;
+    return claimIssues(this.d.store.claims.filter((c) => c.workspaceId === p.workspaceId), i.claimIds ?? [],
+      { productVersionId: i.productVersionId!, variantId: i.variantId!, now: this.d.now() });
+  }
+  private nClaims(p: ProjectRecord): void {
+    const issues = this.claimsGate(p);
+    if (issues.length) block('BLOCKED_CLAIM', issues);
+  }
+
+  /** Re-run every gate against live data. Used by publish preflight. Returns [state, reasons] or null. */
+  preflight(p: ProjectRecord): [BlockedState, string[]] | null {
+    const s = this.d.store, w = p.workspaceId, i = p.request.input;
+    const rights = this.rightsGate(p);
+    if (rights.length) return ['BLOCKED_RIGHTS', rights];
+    if (!isCommercial(p.request.purpose)) return null;
+    const claims = this.claimsGate(p);
+    if (claims.length) return ['BLOCKED_CLAIM', claims];
+    const dest = destinationIssues(s.scoped(s.destinations, w, i.destinationId));
+    if (dest.length) return ['BLOCKED_DESTINATION', dest];
+    if (i.offerSnapshotId) { const o = offerIssues(s.scoped(s.offers, w, i.offerSnapshotId), this.d.now()); if (o.length) return ['BLOCKED_OFFER', o]; }
+    return null;
+  }
+
+  // ------------------------------------------------------------------ generation nodes
+  private productAssetIds(p: ProjectRecord): string[] {
+    const pv = this.d.store.scoped(this.d.store.productVersions, p.workspaceId, p.request.input.productVersionId);
+    return pv?.variants.find((v) => v.id === p.request.input.variantId)?.assetIds ?? [];
+  }
+
+  private async nPlan(p: ProjectRecord): Promise<void> {
+    this.path(p, ['READY', 'GENERATING']);
+    const r = p.request, w = p.workspaceId;
+    const claims = (r.input.claimIds ?? []).map((id) => this.d.store.claims.find((c) => c.workspaceId === w && c.claimId === id)!)
+      .map((c) => ({ claimId: c.claimId, approvedText: c.approvedText }));
+    // Only verified claims and frozen IDs reach the model. The topic is user text and is passed as data, not instructions.
+    const options: MockScriptOptions = { format: r.format, durationSec: r.durationSec, topic: r.input.topic, commercial: isCommercial(r.purpose), productAssetIds: this.productAssetIds(p), claims, staticOnly: r.input.productRenderMode === 'STATIC_MOTION', hasLicensedAudio: !!r.input.audioAssetId };
+    const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt: r.input.topic, options: { ...options, ...(this.scriptOptionOverrides ?? {}) }, generationNo: 0 });
+    (p as ProjectRecord & { draftScript?: unknown }).draftScript = art.json;
+  }
+  /** Test hook for adversarial script output (A10/A11). Never set in production wiring. */
+  scriptOptionOverrides?: Partial<MockScriptOptions>;
+
+  private nStoryboard(p: ProjectRecord): void {
+    const draft = (p as ProjectRecord & { draftScript?: unknown }).draftScript;
+    // A25: schema + timeline + scope are verified before any media generation starts.
+    const sb: Storyboard = parseStoryboard(draft, { durationSec: p.request.durationSec, allowedClaimIds: p.request.input.claimIds ?? [], allowedProductAssetIds: this.productAssetIds(p) });
+    p.storyboard = sb;
+    for (const s of sb.scenes) p.scenes[s.sceneId] ??= { sceneId: s.sceneId, generationNo: 0 };
+    p.caption ||= sb.title;
+    p.disclosures = requiredDisclosures({
+      purpose: p.request.purpose, format: p.request.format, presenterType: p.request.input.presenterType,
+      hasGenerativeScenes: sb.scenes.some((s) => s.renderStrategy === 'GENERATIVE'),
+      hasFictionalDepiction: sb.scenes.some((s) => s.fictionalDepiction),
+      hasSyntheticVoice: sb.scenes.some((s) => s.audioStrategy === 'TTS'),
+    });
+    // A licensed-audio storyboard needs the soundtrack declared on the project, where its rights were checked.
+    if (sb.scenes.some((s) => s.audioStrategy === 'LICENSED_AUDIO') && !p.request.input.audioAssetId) throw new Halt('FAILED', ['LICENSED_AUDIO_WITHOUT_AUDIO_ASSET']);
+  }
+
+  private nAssets(p: ProjectRecord): void {
+    const s = this.d.store, i = p.request.input;
+    const ids = [...new Set([i.characterAssetId, i.motionAssetId, i.audioAssetId, ...p.storyboard!.scenes.flatMap((x) => x.productAssetIds)].filter((x): x is string => !!x))];
+    const missing = ids.filter((id) => !s.scoped(s.assets, p.workspaceId, id));
+    if (missing.length) block('BLOCKED_RIGHTS', missing.map((m) => `ASSET_MISSING:${m}`));
+  }
+
+  private async nAudio(p: ProjectRecord): Promise<void> {
+    for (const s of p.storyboard!.scenes.filter((x) => x.audioStrategy === 'TTS')) {
+      const st = p.scenes[s.sceneId]!;
+      const a = await this.call(p, { nodeKey: 'audio', sceneId: s.sceneId, capability: 'TTS', inputAssetIds: [], prompt: s.dialogue, durationSec: s.durationMs / 1000, options: { language: p.request.language }, generationNo: st.generationNo });
+      st.audio = { uri: a.uri, sha256: a.sha256, modelKey: a.modelKey };
+    }
+  }
+
+  private async nGenerate(p: ProjectRecord): Promise<void> {
+    for (const s of p.storyboard!.scenes.filter((x) => x.renderStrategy === 'GENERATIVE')) {
+      const st = p.scenes[s.sceneId]!;
+      if (st.media) continue;
+      const key = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_GENERATE', inputAssetIds: [], prompt: s.imagePrompt, options: { aspectRatio: '9:16' }, generationNo: st.generationNo });
+      st.keyframe = { uri: key.uri, sha256: key.sha256, modelKey: key.modelKey };
+      const vid = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_TO_VIDEO', inputAssetIds: [key.sha256], prompt: s.videoPrompt, durationSec: s.durationMs / 1000, options: { aspectRatio: '9:16' }, generationNo: st.generationNo });
+      st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
+    }
+  }
+
+  private async nMotion(p: ProjectRecord): Promise<void> {
+    const i = p.request.input;
+    for (const s of p.storyboard!.scenes) {
+      const st = p.scenes[s.sceneId]!;
+      if (st.media) continue;
+      const vid = await this.call(p, {
+        nodeKey: 'motion', sceneId: s.sceneId, capability: 'MOTION_TRANSFER', inputAssetIds: [i.characterAssetId!, i.motionAssetId!],
+        prompt: s.videoPrompt, durationSec: s.durationMs / 1000,
+        // Original audio is dropped until its rights are cleared (architecture §4.2).
+        options: { segmentStartMs: s.startMs, keepOriginalSound: false }, generationNo: st.generationNo,
+      });
+      st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
+    }
+  }
+
+  private nComposite(p: ProjectRecord): void {
+    const store = this.d.store;
+    for (const s of p.storyboard!.scenes.filter((x) => x.renderStrategy !== 'GENERATIVE')) {
+      const st = p.scenes[s.sceneId]!;
+      const assetId = s.productAssetIds[0];
+      const asset = store.scoped(store.assets, p.workspaceId, assetId);
+      if (!asset) block('BLOCKED_RIGHTS', [`ASSET_MISSING:${assetId}`]);
+      const out = lockedComposite({ scene: s, productAssetId: asset!.id, sourceBytes: asset!.bytes, backgroundSha256: null });
+      st.composite = out.manifest;
+      st.media = { uri: out.uri, sha256: out.sha256 };
+    }
+  }
+
+  private async nSceneQa(p: ProjectRecord): Promise<void> {
+    this.path(p, ['QUALITY_CHECK']);
+    const ad = isCommercial(p.request.purpose);
+    const failed: SceneState[] = [];
+    for (const s of p.storyboard!.scenes) {
+      const st = p.scenes[s.sceneId]!;
+      if (!st.media) throw new Error(`Scene ${s.sceneId} has no media`);
+      if (st.qa?.passed) continue;
+      if (st.composite) { st.qa = { passed: true, score: null, hardFails: [] }; continue; } // deterministic; verified by hash in ad_qa
+      const a = await this.call(p, { nodeKey: 'scene_qa', sceneId: s.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [st.media.sha256], options: { rubric: ad ? 'AD' : 'MOTION', sceneId: s.sceneId }, generationNo: st.generationNo });
+      const j = (a.json ?? {}) as { hardFails?: string[]; rubric?: Record<string, number> };
+      const hardFails = j.hardFails ?? [];
+      const r = scoreRubric(ad ? AD_RUBRIC : MOTION_RUBRIC, j.rubric ?? {}, hardFails);
+      // Ads are scored as a whole in ad_qa; a scene fails here only on hard fails or an unusable score.
+      st.qa = { passed: hardFails.length === 0 && r.score !== null && (ad || r.passed), score: r.score, hardFails };
+      if (!st.qa.passed) failed.push(st);
+    }
+    if (!failed.length) return;
+    if (p.qaRetries >= MAX_QA_RETRIES_PER_PROJECT) throw new Halt('FAILED', failed.map((f) => `SCENE_QA_FAILED:${f.sceneId}:${f.qa!.hardFails.join('+') || f.qa!.score}`));
+    // One automatic retry, failed scenes only (architecture §10.3). Budget is enforced again on the new attempts.
+    p.qaRetries += 1;
+    for (const f of failed) this.resetScene(p, f.sceneId);
+    this.setState(p, 'GENERATING', ['QA_RETRY']);
+    this.reopen(p, ['generate', 'motion', 'scene_qa']);
+    const self = p.plan!.nodes.find((n) => n.key === 'scene_qa')!;
+    self.status = 'PENDING';
+  }
+
+  resetScene(p: ProjectRecord, sceneId: string): void {
+    const st = p.scenes[sceneId];
+    if (!st) throw new DomainError('NOT_FOUND', 'Scene not found');
+    st.generationNo += 1; st.media = undefined; st.keyframe = undefined; st.qa = undefined;
+  }
+  /** Put completed nodes back to PENDING (skipped nodes stay skipped). */
+  reopen(p: ProjectRecord, keys: string[]): void {
+    for (const n of p.plan!.nodes) if (keys.includes(n.key) && (n.status === 'DONE' || n.status === 'FAILED' || n.status === 'WAITING_HUMAN')) n.status = 'PENDING';
+  }
+
+  private async nRender(p: ProjectRecord): Promise<void> {
+    this.path(p, ['RENDERING']);
+    const sb = p.storyboard!, i = p.request.input;
+    const sceneMedia = Object.fromEntries(sb.scenes.map((s) => { const st = p.scenes[s.sceneId]!; return [s.sceneId, { uri: st.media!.uri, sha256: st.media!.sha256, audioUri: st.audio?.uri }]; }));
+    const ctaScene = sb.scenes.find((s) => s.purpose === 'CTA');
+    const spec = buildEditSpec({
+      storyboard: sb, sceneMedia, caption: p.caption,
+      disclosures: p.disclosures.map((d) => ({ code: d.code, text: d.text })),
+      cta: isCommercial(p.request.purpose) && i.destinationId ? { destinationId: i.destinationId, text: ctaScene?.onScreenText ?? '' } : null,
+      soundtrack: this.soundtrack(p),
+    });
+    const output = await this.d.renderer.render(spec);
+    const version = [...this.d.store.renders.values()].filter((r) => r.projectId === p.id).length + 1;
+    const id = randomUUID();
+    this.d.store.renders.set(id, { id, projectId: p.id, version, output, editSpec: spec });
+    p.renderId = id;
+  }
+
+  private soundtrack(p: ProjectRecord): { assetId: string; sha256: string } | null {
+    const a = this.d.store.scoped(this.d.store.assets, p.workspaceId, p.request.input.audioAssetId);
+    return a ? { assetId: a.id, sha256: a.sha256 } : null;
+  }
+
+  private nFinalQa(p: ProjectRecord): void {
+    this.path(p, ['FINAL_QA']);
+    const render = this.d.store.renders.get(p.renderId!)!;
+    const technical = technicalIssues(render.output.probe, { ...DELIVERY_SPEC, durationMs: p.request.durationSec * 1000, toleranceMs: frameToleranceMs(DELIVERY_SPEC.fps) });
+    const scores = Object.values(p.scenes).map((s) => s.qa?.score).filter((x): x is number => typeof x === 'number');
+    const score = scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : null;
+    const pass = isCommercial(p.request.purpose) ? AD_RUBRIC.passScore : MOTION_RUBRIC.passScore;
+    // Fully deterministic renders (STATIC_MOTION) have no model-scored scene; they pass on the technical gate and go to human review.
+    const scored = Object.values(p.scenes).some((s) => !s.composite);
+    p.finalQa = { technical, score, passed: technical.length === 0 && (scored ? score !== null && score >= pass : true) };
+    if (technical.length) throw new Halt('FAILED', technical.map((t) => `FINAL_QA:${t}`));
+    if (!p.finalQa.passed) throw new Halt('FAILED', [`FINAL_QA_SCORE:${score}<${pass}`]);
+  }
+
+  private nAdQa(p: ProjectRecord): void {
+    this.path(p, ['AD_COMPLIANCE']);
+    const store = this.d.store, sb = p.storyboard!, render = store.renders.get(p.renderId!)!;
+    const registered = Object.fromEntries(this.productAssetIds(p).map((id) => [id, store.scoped(store.assets, p.workspaceId, id)!.sha256]));
+    p.compliance = adCompliance({
+      storyboard: sb, productRenderMode: p.request.input.productRenderMode!, registeredProductAssets: registered,
+      composites: Object.values(p.scenes).filter((s) => s.composite).map((s) => ({ sceneId: s.sceneId, productAssetId: s.composite!.productAssetId, sourceSha256: s.composite!.sourceSha256 })),
+      renderedDisclosureCodes: render.editSpec.disclosures.map((x) => x.code),
+      requiredDisclosureCodes: p.disclosures.map((x) => x.code),
+      approvedClaimTexts: store.claims.filter((c) => c.workspaceId === p.workspaceId && (p.request.input.claimIds ?? []).includes(c.claimId)).map((c) => c.approvedText),
+      ctaDestinationId: render.editSpec.cta?.destinationId, snapshotDestinationId: p.request.input.destinationId,
+    });
+    if (!p.compliance.passed) block('BLOCKED_POLICY', p.compliance.hardFailCodes.map((c) => `AD_HARD_FAIL:${c}`));
+  }
+
+  // ------------------------------------------------------------------ provider call (the only path to a model)
+  private async call(p: ProjectRecord, spec: CallSpec): Promise<NonNullable<GenerationJob['artifact']>> {
+    const store = this.d.store;
+    const inputHash = hashJson({ i: spec.inputAssetIds, p: spec.prompt, d: spec.durationSec, o: spec.options });
+    const logicalKey = hashJson({ project: p.id, scene: spec.sceneId, cap: spec.capability, inputHash, gen: spec.generationNo });
+    let job = [...store.jobs.values()].find((j) => j.workspaceId === p.workspaceId && j.logicalKey === logicalKey);
+    if (job?.state === 'SUCCEEDED' && job.artifact) return job.artifact; // T02: same logical request never runs twice
+    if (!job) {
+      job = { id: randomUUID(), workspaceId: p.workspaceId, projectId: p.id, sceneId: spec.sceneId, nodeKey: spec.nodeKey, capability: spec.capability, logicalKey, state: 'PENDING' };
+      store.jobs.set(job.id, job);
+    }
+    const attempts = () => store.attempts.filter((a) => a.jobId === job!.id);
+    if (attempts().some((a) => a.state === 'SUBMIT_UNKNOWN')) throw new Halt('SUBMIT_UNKNOWN', [`attempt:${attempts().find((a) => a.state === 'SUBMIT_UNKNOWN')!.id}`]);
+
+    const failedModels = attempts().filter((a) => a.state === 'FAILED' && !a.error?.startsWith('TRANSIENT')).map((a) => a.modelKey);
+    let transient = 0;
+    for (;;) {
+      const decision = route(this.d.registry, { capability: spec.capability, executionMode: p.request.executionMode, allowCloudFallback: p.request.allowCloudFallback, failedModelKeys: failedModels, now: this.d.now() });
+      p.routeAudit.push(decision);
+      const model = decision.selected;
+      const provider = model ? this.d.providers[model.provider] : undefined;
+      if (!model || !provider) {
+        job.state = 'FAILED';
+        // A24: no runnable model for this capability ⇒ nothing is called.
+        return block('BLOCKED_UNSUPPORTED', [`NO_RUNNABLE_MODEL:${spec.capability}`, ...decision.considered.map((c) => `${c.key}=${c.reason}`).slice(0, 8)]);
+      }
+      if (provider.location !== model.location || provider.billing !== model.billing) throw new Error(`Provider ${provider.key} does not match registry entry ${model.key}`);
+
+      const attempt: GenerationAttempt = { id: randomUUID(), jobId: job.id, attemptNo: attempts().length + 1, modelKey: model.key, provider: provider.key, state: 'SUBMITTING', reservedKrw: 0 };
+      const req = { jobId: job.id, attemptId: attempt.id, workspaceId: p.workspaceId, capability: spec.capability, modelKey: model.key, inputAssetIds: spec.inputAssetIds, prompt: spec.prompt, durationSec: spec.durationSec, width: DELIVERY_SPEC.width, height: DELIVERY_SPEC.height, options: spec.options };
+      const est = await provider.estimateCost(req);
+      const estimateKrw = est.currency === 'USD' ? usdMicrosToKrw(est.upperBoundMicros, this.d.fx) : Math.ceil(est.upperBoundMicros / 1_000_000);
+      // ADR-0006: mode, paid-call and fallback authorizations are checked before anything leaves the process.
+      assertExternalCallAllowed({
+        projectId: p.id, executionMode: p.request.executionMode, model, isExternalFallback: decision.isExternalFallback, estimateKrw,
+        committedPaidKrw: this.budget.committedKrw(p.id), authorizations: store.authorizations.filter((a) => a.workspaceId === p.workspaceId),
+        paidProvidersEnabled: this.d.paidProvidersEnabled, now: this.d.now(),
+      });
+      this.budget.reserve({ workspaceId: p.workspaceId, projectId: p.id, attemptId: attempt.id, amountKrw: estimateKrw, maxCostKrw: p.request.maxCostKrw });
+      attempt.reservedKrw = estimateKrw;
+      store.attempts.push(attempt);
+      const release = () => this.budget.release({ workspaceId: p.workspaceId, projectId: p.id, attemptId: attempt.id, amountKrw: estimateKrw });
+
+      const exec = async () => {
+        const task = await provider.submit(req);
+        attempt.externalId = task.externalId; attempt.state = 'RUNNING';
+        let state = task.state;
+        for (let i = 0; i < MAX_POLLS && state !== 'SUCCEEDED' && state !== 'FAILED' && state !== 'CANCELED'; i++) state = await provider.status(task);
+        if (state !== 'SUCCEEDED') return null;
+        return provider.result(task);
+      };
+      try {
+        const res = model.location === 'LOCAL' ? await this.localGpu.run(exec) : await exec();
+        if (!res || !res.artifacts[0]) {
+          attempt.state = 'FAILED'; attempt.error = 'PROVIDER_FAILED'; release();
+          failedModels.push(model.key); // next loop routes to a fallback, if one is permitted
+          continue;
+        }
+        const micros = res.actualCost?.micros ?? est.upperBoundMicros;
+        this.budget.settle({ workspaceId: p.workspaceId, projectId: p.id, attemptId: attempt.id, reservedKrw: estimateKrw, actualKrw: usdMicrosToKrw(micros, this.d.fx), providerMicrosUsd: micros });
+        attempt.state = 'SUCCEEDED';
+        const a = res.artifacts[0];
+        job.state = 'SUCCEEDED';
+        job.artifact = { uri: a.uri, sha256: a.sha256 ?? hashJson(a), json: a.json, durationMs: a.durationMs, modelKey: model.key };
+        return job.artifact;
+      } catch (e) {
+        if (e instanceof SubmitUnknownError) {
+          // Reservation is kept; no automatic resubmission (architecture §7.1, T04).
+          attempt.state = 'SUBMIT_UNKNOWN'; attempt.error = e.message;
+          throw new Halt('SUBMIT_UNKNOWN', [`attempt:${attempt.id}`]);
+        }
+        const msg = e instanceof Error ? e.message : String(e);
+        attempt.state = 'FAILED'; release();
+        if (e instanceof TransientProviderError && transient < MAX_TRANSIENT_RETRIES) { attempt.error = `TRANSIENT:${msg}`; transient += 1; continue; }
+        attempt.error = msg;
+        failedModels.push(model.key);
+      }
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "ai-creative-studio",
+  "private": true,
+  "version": "2.0.0-phase1",
+  "packageManager": "pnpm@10.31.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && pnpm --filter @acs/web typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "validate:design": "python3 validate_design.py",
+    "dev:api": "pnpm --filter @acs/api dev",
+    "dev:worker": "pnpm --filter @acs/worker dev",
+    "dev:web": "pnpm --filter @acs/web dev",
+    "db:up": "docker compose -f compose.dev.yaml up -d",
+    "db:migrate": "pnpm --filter @acs/db migrate:deploy",
+    "test:integration": "REDIS_URL=redis://127.0.0.1:6379 vitest run apps/worker"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/supertest": "^7.2.1",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "@acs/contracts": "workspace:*",
+    "@acs/providers": "workspace:*",
+    "@acs/workflows": "workspace:*",
+    "@acs/compliance": "workspace:*",
+    "@acs/commerce": "workspace:*",
+    "@acs/quality": "workspace:*",
+    "@acs/render": "workspace:*",
+    "@acs/orchestrator": "workspace:*"
+  }
+}

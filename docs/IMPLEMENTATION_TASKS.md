@@ -1,0 +1,65 @@
+# 상세 구현 작업 목록
+
+2026-12-11 기준. 상태: ✅ 완료·검증 / 🟡 부분 / ⬜ 미착수. ID는 문서·코드 주석에서 참조한다.
+
+## Phase 1 (이번 단계)
+
+| ID | 작업 | 상태 | 위치 |
+|---|---|---|---|
+| P0-REVIEW | 설계 검토, 모순 25건 정리 | ✅ | `docs/DESIGN_REVIEW.md` |
+| P0-ADR | ADR 10건 | ✅ | `docs/adr/` |
+| P0-REPO | pnpm 모노레포, TS strict, Vitest, `.env.example`, `.gitignore` | ✅ | 루트 |
+| P0-CONTRACT | v2 프로젝트/스토리보드/제품 Zod 계약, JSON Schema와 동등성 테스트, 상태 머신, 오류→HTTP 매핑 | ✅ | `packages/contracts` |
+| P0-PROVIDER | `GenerationProvider`, 레지스트리 로더·정규화, 라우터, 외부 호출 가드, Mock Provider | ✅ | `packages/providers` |
+| P0-DAG | 템플릿 컴파일러, 조건 판정, 지원 매트릭스 | ✅ | `packages/workflows` |
+| P0-COMPLIANCE | 권리·claim·목적지·offer 게이트, 고지 템플릿, 광고 하드 실패, 승인 바인딩 | ✅ | `packages/compliance` |
+| P0-QUALITY | 기술 검사, 모션/광고 rubric | ✅ | `packages/quality` |
+| P0-RENDER | 잠금 합성 manifest, edit spec, Mock 렌더러 | 🟡 실제 FFmpeg 렌더 없음 | `packages/render` |
+| P0-ENGINE | 오케스트레이터, 예산 원장, GPU 세마포어, outbox, 승인·재생성·reconcile·발행 게이트 | ✅ (인메모리) | `packages/orchestrator` |
+| P0-DB | Prisma 스키마 44테이블, 마이그레이션 2건, 실제 Postgres 검증 | ✅ | `packages/db`, `docs/DB_MIGRATION_PLAN.md` |
+| P0-API | NestJS REST 9개 라우트 | 🟡 헤더 기반 임시 인증 | `apps/api` |
+| P0-WORKER | BullMQ 어댑터, 실제 Redis 통합 테스트 | 🟡 단일 프로세스 전용 | `apps/worker` |
+| P0-WEB | Next.js 뼈대(메뉴, 상태 표시) | 🟡 화면 없음 | `apps/web` |
+| P0-E2E | 제품 광고·댄스 mock end-to-end + 가드레일 테스트 | ✅ | `tests/e2e` |
+
+## Phase 2 (다음 단계 제안, 우선순위순)
+
+| ID | 작업 | 선행 | 완료 기준 |
+|---|---|---|---|
+| P1-DB-REPO | `InMemoryStore`를 Prisma 리포지토리로 교체. 예산 예약 행 잠금, 상태 전이 낙관적 잠금, outbox 동일 트랜잭션 | P0-DB | 같은 E2E 스위트가 Postgres에서 통과, 동시 예약 테스트를 실제 병렬 트랜잭션으로 |
+| P1-AUTH | 세션/OAuth 인증, 역할 미들웨어, 고객 검수자 범위 | P1-DB-REPO | 헤더 인증 제거, A29 API 테스트 |
+| P1-PRODUCT-API | 제품·브랜드·claim·캠페인·목적지 등록 API와 불변 버전 | P1-DB-REPO | COMM §7 라우트, A07·A08 API 테스트 |
+| P1-RENDER-FFMPEG | FFmpeg 렌더러(argv 호출, 격리 디렉터리), ffprobe + 전체 decode | — | 실제 1080×1920 30fps MP4, A26·T14 |
+| P1-COMPOSITE | 실제 PNG 잠금 합성, 제품 영역 픽셀 보존 검증 | P1-RENDER-FFMPEG | 원본 대비 제품 영역 차이 0, A11·A12 실제 이미지로 |
+| P1-POLL | 공급자 폴링 큐 분리, 지수 backoff, webhook 수신·서명·재생 방지 | P1-DB-REPO | T05, A28 |
+| P1-LOCAL-ADAPTERS | Ollama(SCRIPT), ComfyUI(이미지·Wan), mlx-audio/whisper 어댑터. 3초 smoke부터 | Mac 설치 | 로컬 댄스 3초 실제 생성, 메모리 압력 기록, T07 |
+| P1-QUOTE | 견적 갱신·가격 버전 기록, 레지스트리 DB 적재 | P1-DB-REPO | 유료 모델 1종이 가드 조건을 모두 만족하는 절차 문서화 |
+| P1-CLOUD-ADAPTER | fal 어댑터 1종(모션 전이). **실제 호출은 관리자 승인 후에만** | P1-QUOTE, P1-POLL, 계정 | SUBMIT_UNKNOWN reconcile 실동작, 청구 대사 |
+| P1-BENCH | 3~5초 벤치마크 경로(계약 밖), CSV 누적 | 어댑터 | `benchmark_template.csv` 형식 출력 |
+| P1-WEB | 프로젝트 위저드, 진행·비용 화면, 검수(원본/결과 비교)·승인 화면 | P1-AUTH | COMM §10 화면 1~4 |
+| P1-CLIENT-REVIEW | 고객 승인 흐름, CLIENT_AD 매트릭스 개방 | P1-PRODUCT-API | A22 고객/관리자 독립 승인 |
+| P1-FORMATS | UGC, COMEDY, DRAMA/SITCOM 제한형 템플릿 | 어댑터 | 형식별 E2E, A10·A13 |
+| P1-AFFILIATE | offer·제휴 링크, MANUAL 리포트 import, 매출 원장 | P1-PRODUCT-API | A15, A16, A19, A20 |
+| P1-PUBLISH | YouTube/Instagram 어댑터, 예약, PUBLISH_UNKNOWN. **테스트 계정 비공개 업로드부터, 관리자 승인 필수** | P1-AUTH, OAuth 심사 | A27, T11 실계정 |
+| P1-SECURITY | 업로드 MIME/크기, SSRF 차단, 경로 traversal, 프롬프트 주입 격리 | P1-PRODUCT-API | T13, A17 |
+| P0-V21 | 계약 v2.1: `audioAssetId`, `STATIC_MOTION`, 5~60초, DB 마이그레이션 | ✅ 완료 | `tests/e2e/v2_1.e2e.test.ts` |
+| P1-RIGHTS | 권리 묶음 모델(얼굴·안무·음원·영상 개별 권리) | C11 | 자산별 권리 범위 |
+| P1-OPS | 일·월 예산, 관측 지표, 백업 복원 리허설, v1.1→v2 변환 | P1-DB-REPO | ARCH §14.3 |
+
+## 인수 테스트 추적
+
+| 테스트 | 상태 | 비고 |
+|---|---|---|
+| A01–A06, A23–A25 | ✅ | 계약·컴파일러·E2E |
+| A07, A29 | 🟡 | 서비스·API 수준. 고객 검수 링크 화면은 없음 |
+| A08, A10–A14 | ✅ | A10은 어휘 규칙 기반(누락 가능, 사람 검수 병행). A11·A12는 해시 수준, 픽셀 검증 아님 |
+| A09, A22 | 🟡 | 캡션·CTA·권리·claim 변경과 재생성. 고객 승인은 미구현 |
+| A15 | 🟡 | 권리·claim·목적지 재검증. offer(품절·가격) 경로는 함수 테스트만 |
+| A16, A21 | 🟡 | MANUAL 어댑터와 비율 함수만 |
+| A18 | 🟡 | 동시 예약 상한. 다중 시안은 `BLOCKED_UNSUPPORTED` |
+| A27, A28 | 🟡 | mock 발행기·mock 공급자로 검증. webhook replay는 원장 멱등성까지만 |
+| A26 | 🟡 | 계약 길이·해상도 검사 로직. 실제 MP4 decode 없음 |
+| A30 | 🟡 | 광고·댄스 mock E2E. 드라마와 실제 발행 기록 없음 |
+| A17, A19, A20 | ⬜ | |
+| T01–T04, T06, T08–T10, T12 | ✅ | T06은 프로세스 내 세마포어 |
+| T05, T07, T11, T13, T14 | ⬜ | 실제 공급자·Mac·플랫폼·파일 필요 |
