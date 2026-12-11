@@ -30,5 +30,6 @@ Mock Provider 기반으로 제품 광고와 댄스 워크플로가 end-to-end로
 
 프로젝트 상태가 PostgreSQL 17에 저장된다. API와 워커를 별도 프로세스로 띄울 수 있고 재시작해도 이어서 진행한다. 실제 모델·유료 API·SNS 발행은 여전히 연결되어 있지 않다.
 
+- 테이블 설계서(테이블·컬럼 설명): `docs/DB_SCHEMA.md` — 같은 설명이 DB에 `COMMENT ON`으로 들어 있다
 - 결과와 검증: `docs/PHASE2_RESULTS.md` · 결정: `docs/adr/0011-prisma-persistence-unit-of-work.md`
 - 실행: `pnpm db:up && pnpm db:migrate && pnpm test:integration`

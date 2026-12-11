@@ -24,7 +24,22 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
     const [v] = await t.db.$queryRaw<{ v: string }[]>`SELECT current_setting('server_version') AS v`;
     expect(v!.v.startsWith('17.')).toBe(true);
     const [m] = await t.db.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM _prisma_migrations WHERE finished_at IS NOT NULL`;
-    expect(m!.n).toBe(5);
+    expect(m!.n).toBe(6);
+  });
+
+  it('every table, column and enum carries a COMMENT (what DataGrip shows)', async () => {
+    const missing = await t.db.$queryRaw<{ what: string }[]>`
+      SELECT 'table ' || c.relname AS what FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> '_prisma_migrations' AND obj_description(c.oid, 'pg_class') IS NULL
+      UNION ALL
+      SELECT 'column ' || c.relname || '.' || a.attname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+        WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> '_prisma_migrations' AND col_description(c.oid, a.attnum) IS NULL
+      UNION ALL
+      SELECT DISTINCT 'enum ' || t.typname FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace JOIN pg_enum e ON e.enumtypid = t.oid
+        WHERE n.nspname = 'public' AND obj_description(t.oid, 'pg_type') IS NULL`;
+    // A new column added without a description fails here: update prisma/schema-comments.txt and generate a comment migration.
+    expect(missing.map((x) => x.what)).toEqual([]);
   });
 
   it('product ad: every DAG node runs and the whole aggregate is stored in PostgreSQL', async () => {

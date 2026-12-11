@@ -102,7 +102,7 @@ Postgres 테스트는 실행할 때마다 임시 데이터베이스를 만들어
 ## 7. 실행 방법
 
 ```bash
-pnpm db:up && pnpm db:migrate        # PostgreSQL 17 + Redis, 마이그레이션 5개
+pnpm db:up && pnpm db:migrate        # PostgreSQL 17 + Redis, 마이그레이션 6개
 pnpm test                            # 인메모리 143개
 pnpm test:integration                # Postgres + BullMQ 14개 (.env의 DATABASE_URL 사용)
 

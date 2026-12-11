@@ -8,13 +8,17 @@
     "@prisma/client": "^6.19.3"
   },
   "devDependencies": {
-    "prisma": "^6.19.3"
+    "prisma": "^6.19.3",
+    "tsx": "^4.23.15"
   },
   "scripts": {
     "generate": "prisma generate",
     "migrate:deploy": "node --env-file=../../.env ./node_modules/prisma/build/index.js migrate deploy",
     "migrate:status": "node --env-file=../../.env ./node_modules/prisma/build/index.js migrate status",
     "migrate:diff": "prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url \"$SHADOW_DATABASE_URL\" --script",
-    "drift:check": "node --env-file=../../.env ./node_modules/prisma/build/index.js migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code"
+    "drift:check": "node --env-file=../../.env ./node_modules/prisma/build/index.js migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code",
+    "docs:comments": "node --env-file=../../.env --import tsx scripts/schema-docs.ts sql",
+    "docs:md": "node --env-file=../../.env --import tsx scripts/schema-docs.ts md",
+    "docs:check": "node --env-file=../../.env --import tsx scripts/schema-docs.ts check"
   }
 }
