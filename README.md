@@ -25,3 +25,10 @@ Mock Provider 기반으로 제품 광고와 댄스 워크플로가 end-to-end로
 - 설계 모순 검토: `docs/DESIGN_REVIEW.md` · ADR: `docs/adr/`
 - 작업 목록: `docs/IMPLEMENTATION_TASKS.md` · DB: `docs/DB_MIGRATION_PLAN.md`
 - 실행: `pnpm install && pnpm test`
+
+## 구현 현황 (Phase 2 — PostgreSQL 저장소, 2026-12-11)
+
+프로젝트 상태가 PostgreSQL 17에 저장된다. API와 워커를 별도 프로세스로 띄울 수 있고 재시작해도 이어서 진행한다. 실제 모델·유료 API·SNS 발행은 여전히 연결되어 있지 않다.
+
+- 결과와 검증: `docs/PHASE2_RESULTS.md` · 결정: `docs/adr/0011-prisma-persistence-unit-of-work.md`
+- 실행: `pnpm db:up && pnpm db:migrate && pnpm test:integration`

@@ -119,3 +119,16 @@ PASS  positive control: HYBRID + allow_cloud_fallback accepted
 - `product_claims`, `rights_records`의 상태 변경 이력 테이블이 없다(현재는 `audit_events`에 의존).
 - 인덱스는 FK와 주요 조회 키만 있으며 실제 쿼리 기준 튜닝은 하지 않았다.
 - 대량 데이터, 동시성, 백업·복원, Prisma 클라이언트 런타임 쿼리는 검증하지 않았다.
+
+## 9. Phase 2 추가 마이그레이션 (2026-12-11)
+
+| 마이그레이션 | 내용 |
+|---|---|
+| `20261211000300_runtime_state` | `projects.runtime_json`, `generation_jobs.scene_key`·`artifact_json`, `generation_attempts.reserved_krw`(+ 음수 금지 CHECK), enum 값 `AttemptState.SUBMITTING`·`NOT_ACCEPTED`, `DestinationKind.DESCRIPTION_URL` |
+| `20261211000400_project_lease` | `projects.lease_owner`·`lease_expires_at`(+ 둘이 함께 NULL이거나 함께 값이 있어야 한다는 CHECK) |
+
+개발 DB(PostgreSQL 17.12)에 5개 마이그레이션 적용, drift 없음, `verify_integrity.sql` 22 PASS / 0 FAIL.
+
+런타임 이름과 DB enum이 다른 곳은 저장 계층에서 변환한다: 작업 상태 `PENDING`↔`QUEUED`, 플랫폼 `YOUTUBE_SHORTS`↔`YOUTUBE`·`INSTAGRAM_REELS`↔`INSTAGRAM`, 발행 상태 `UNKNOWN`↔`PUBLISH_UNKNOWN`. 승인의 채널 목록은 `approvals.binding_json`, PUBLIC_PUBLISH 승인의 바인딩 해시는 `admin_authorizations.scope_json`에 둔다.
+
+8절의 공백 중 "`createPrismaClient()`로 실제 쿼리를 실행한 적이 없다"는 해소됐다. RLS와 애플리케이션 전용 DB 역할은 여전히 없다.

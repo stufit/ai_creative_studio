@@ -37,7 +37,7 @@ export function rig(o: { paidCloud?: boolean; paidEnabled?: boolean; onlyRealReg
 }
 
 export async function createAndRun(r: Rig, request: unknown, key = 'k1') {
-  const p = r.studio.createProject(DEMO.operator, request);
+  const p = await r.studio.createProject(DEMO.operator, request);
   await r.studio.runProject(DEMO.operator, p.id, key);
   await r.studio.drain();
   return p;

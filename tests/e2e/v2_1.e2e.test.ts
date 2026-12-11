@@ -16,8 +16,8 @@ describe('v2.1 dance with a licensed soundtrack', () => {
     // Swapping the audio file after approval voids the approval at publish time.
     const r2 = rig({ withPublisher: true });
     const q = await createAndRun(r2, example('entertainment_dance_audio'));
-    r2.studio.approveRender(DEMO.owner, q.id, { renderId: q.renderId!, channelIds: ['ch_youtube'] });
-    r2.studio.grantAuthorization(DEMO.owner, { projectId: q.id, kind: 'PUBLIC_PUBLISH' });
+    await r2.studio.approveRender(DEMO.owner, q.id, { renderId: q.renderId!, channelIds: ['ch_youtube'] });
+    await r2.studio.grantAuthorization(DEMO.owner, { projectId: q.id, kind: 'PUBLIC_PUBLISH' });
     r2.store.assets.get('audio_demo')!.sha256 = 'different-file';
     await expect(r2.studio.requestPublish(DEMO.owner, q.id)).rejects.toMatchObject({ reason: 'BOUND_DATA_CHANGED' });
     expect(r2.publisher.calls).toHaveLength(0);
@@ -31,7 +31,7 @@ describe('v2.1 dance with a licensed soundtrack', () => {
   });
   it('another workspace\'s audio asset is a 404 at creation; no soundtrack still runs silent', async () => {
     const r = rig();
-    expect(() => r.studio.createProject(DEMO.operator, example('entertainment_dance_audio', (x) => (x.input.audioAssetId = 'char_other')))).toThrow(/not found/i);
+    await expect((async () => r.studio.createProject(DEMO.operator, example('entertainment_dance_audio', (x) => (x.input.audioAssetId = 'char_other'))))()).rejects.toThrow(/not found/i);
     const p = await createAndRun(r, example('entertainment_dance'));
     expect(p.storyboard!.scenes.every((s) => s.audioStrategy === 'SILENT')).toBe(true);
     expect(r.store.renders.get(p.renderId!)!.editSpec.soundtrack).toBeNull();
@@ -72,8 +72,8 @@ describe('v2.1 duration range 5–60s', () => {
       expect(p.storyboard!.scenes.every((s) => s.durationMs >= 1000 && s.durationMs <= 10000)).toBe(true);
     }
   });
-  it('4s and 61s are rejected at creation', () => {
+  it('4s and 61s are rejected at creation', async () => {
     const r = rig();
-    for (const d of [4, 61]) expect(() => r.studio.createProject(DEMO.operator, example('entertainment_dance', (x) => (x.durationSec = d)))).toThrow(/Invalid project request/);
+    for (const d of [4, 61]) await expect((async () => r.studio.createProject(DEMO.operator, example('entertainment_dance', (x) => (x.durationSec = d))))()).rejects.toThrow(/Invalid project request/);
   });
 });

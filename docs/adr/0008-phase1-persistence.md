@@ -1,6 +1,6 @@
 # ADR-0008 Phase 1 저장소: 스키마는 PostgreSQL, 런타임은 인메모리
 
-상태: 채택 (임시)
+상태: 대체됨 — ADR-0011 (2026-12-11, PostgreSQL 저장소 연결 완료). 아래는 Phase 1 당시의 기록이다.
 
 **결정** DB 스키마와 마이그레이션은 완성해 실제 PostgreSQL 17에 적용·검증했다(`docs/DB_MIGRATION_PLAN.md`). 그러나 Phase 1의 오케스트레이터는 `InMemoryStore`에 상태를 둔다. 레코드 형태와 유일 키(logical key, ledger event key, 발행 idempotency key)는 DB 스키마와 맞췄다.
 

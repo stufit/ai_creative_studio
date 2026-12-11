@@ -1,4 +1,4 @@
-export interface QueueJob { name: 'project.advance'; projectId: string; dedupeId: string }
+export interface QueueJob { name: 'project.advance'; workspaceId: string; projectId: string; dedupeId: string }
 /** Delivery port. BullMQ implements it in apps/worker; tests use InMemoryQueue. PostgreSQL stays the source of truth. */
 export interface JobQueue { enqueue(job: QueueJob): Promise<void> }
 

@@ -16,7 +16,8 @@
     "dev:web": "pnpm --filter @acs/web dev",
     "db:up": "docker compose -f compose.dev.yaml up -d",
     "db:migrate": "pnpm --filter @acs/db migrate:deploy",
-    "test:integration": "REDIS_URL=redis://127.0.0.1:6379 vitest run apps/worker"
+    "test:integration": "REDIS_URL=redis://127.0.0.1:6379 node --env-file=.env node_modules/vitest/vitest.mjs run apps/worker tests/pg",
+    "test:db": "node --env-file=.env node_modules/vitest/vitest.mjs run tests/pg"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -34,6 +35,8 @@
     "@acs/commerce": "workspace:*",
     "@acs/quality": "workspace:*",
     "@acs/render": "workspace:*",
-    "@acs/orchestrator": "workspace:*"
+    "@acs/orchestrator": "workspace:*",
+    "@acs/db": "workspace:*",
+    "@acs/persistence": "workspace:*"
   }
 }

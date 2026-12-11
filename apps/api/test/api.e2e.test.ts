@@ -71,7 +71,7 @@ describe('REST API (NestJS) over the mock studio', () => {
   });
   it('without ACS_ALLOW_MOCK_PROVIDERS nothing can run (A24)', async () => {
     const studio = createStudio({ ACS_SEED_DEMO: 'true' });
-    const p = studio.createProject({ userId: 'user_operator', workspaceId: 'ws_demo' }, examples.entertainment_dance);
+    const p = await studio.createProject({ userId: 'user_operator', workspaceId: 'ws_demo' }, examples.entertainment_dance);
     await studio.runProject({ userId: 'user_operator', workspaceId: 'ws_demo' }, p.id, 'k'); await studio.drain();
     expect(p.state).toBe('BLOCKED_UNSUPPORTED');
   });
