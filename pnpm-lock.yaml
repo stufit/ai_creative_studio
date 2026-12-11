@@ -17,9 +17,15 @@ importers:
       '@acs/contracts':
         specifier: workspace:*
         version: link:packages/contracts
+      '@acs/db':
+        specifier: workspace:*
+        version: link:packages/db
       '@acs/orchestrator':
         specifier: workspace:*
         version: link:packages/orchestrator
+      '@acs/persistence':
+        specifier: workspace:*
+        version: link:packages/persistence
       '@acs/providers':
         specifier: workspace:*
         version: link:packages/providers
@@ -62,9 +68,15 @@ importers:
       '@acs/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@acs/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@acs/orchestrator':
         specifier: workspace:*
         version: link:../../packages/orchestrator
+      '@acs/persistence':
+        specifier: workspace:*
+        version: link:../../packages/persistence
       '@acs/providers':
         specifier: workspace:*
         version: link:../../packages/providers
@@ -121,9 +133,15 @@ importers:
       '@acs/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@acs/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@acs/orchestrator':
         specifier: workspace:*
         version: link:../../packages/orchestrator
+      '@acs/persistence':
+        specifier: workspace:*
+        version: link:../../packages/persistence
       '@acs/providers':
         specifier: workspace:*
         version: link:../../packages/providers
@@ -165,6 +183,9 @@ importers:
       prisma:
         specifier: ^6.19.3
         version: 6.19.3(typescript@5.9.3)
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
 
   packages/orchestrator:
     dependencies:
@@ -189,6 +210,21 @@ importers:
       '@acs/workflows':
         specifier: workspace:*
         version: link:../workflows
+
+  packages/persistence:
+    dependencies:
+      '@acs/compliance':
+        specifier: workspace:*
+        version: link:../compliance
+      '@acs/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@acs/db':
+        specifier: workspace:*
+        version: link:../db
+      '@acs/orchestrator':
+        specifier: workspace:*
+        version: link:../orchestrator
 
   packages/providers:
     dependencies:

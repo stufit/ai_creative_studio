@@ -119,3 +119,31 @@ PASS  positive control: HYBRID + allow_cloud_fallback accepted
 - `product_claims`, `rights_records`의 상태 변경 이력 테이블이 없다(현재는 `audit_events`에 의존).
 - 인덱스는 FK와 주요 조회 키만 있으며 실제 쿼리 기준 튜닝은 하지 않았다.
 - 대량 데이터, 동시성, 백업·복원, Prisma 클라이언트 런타임 쿼리는 검증하지 않았다.
+
+## 9. Phase 2 추가 마이그레이션 (2026-12-11)
+
+| 마이그레이션 | 내용 |
+|---|---|
+| `20261211000300_runtime_state` | `projects.runtime_json`, `generation_jobs.scene_key`·`artifact_json`, `generation_attempts.reserved_krw`(+ 음수 금지 CHECK), enum 값 `AttemptState.SUBMITTING`·`NOT_ACCEPTED`, `DestinationKind.DESCRIPTION_URL` |
+| `20261211000400_project_lease` | `projects.lease_owner`·`lease_expires_at`(+ 둘이 함께 NULL이거나 함께 값이 있어야 한다는 CHECK) |
+
+개발 DB(PostgreSQL 17.12)에 5개 마이그레이션 적용, drift 없음, `verify_integrity.sql` 22 PASS / 0 FAIL.
+
+런타임 이름과 DB enum이 다른 곳은 저장 계층에서 변환한다: 작업 상태 `PENDING`↔`QUEUED`, 플랫폼 `YOUTUBE_SHORTS`↔`YOUTUBE`·`INSTAGRAM_REELS`↔`INSTAGRAM`, 발행 상태 `UNKNOWN`↔`PUBLISH_UNKNOWN`. 승인의 채널 목록은 `approvals.binding_json`, PUBLIC_PUBLISH 승인의 바인딩 해시는 `admin_authorizations.scope_json`에 둔다.
+
+8절의 공백 중 "`createPrismaClient()`로 실제 쿼리를 실행한 적이 없다"는 해소됐다. RLS와 애플리케이션 전용 DB 역할은 여전히 없다.
+
+## 10. 테이블·컬럼 설명 (2026-12-11)
+
+- 설계서: `docs/DB_SCHEMA.md` — 테이블 44개, 컬럼 484개, enum 27개의 설명·타입·키·제약.
+- 마이그레이션 `20261211090446_schema_comments` — 모든 테이블·컬럼·enum에 `COMMENT ON`. 구조와 데이터는 바꾸지 않는다. DataGrip 등에서 설명이 보인다.
+- 원본은 `packages/db/prisma/schema-comments.txt` 하나다. 설계서와 마이그레이션 SQL은 `packages/db/scripts/schema-docs.ts`가 여기서 만든다.
+
+스키마를 바꿀 때의 절차:
+
+1. 구조 변경 마이그레이션을 만들고 적용한다.
+2. `schema-comments.txt`에 새 테이블·컬럼 설명을 적는다.
+3. `pnpm --filter @acs/db docs:comments <이름>` → `pnpm db:migrate` → `pnpm --filter @acs/db docs:md`
+4. `pnpm --filter @acs/db docs:check`로 DB의 주석이 원본과 일치하는지 확인한다.
+
+설명이 빠진 컬럼이 있으면 3번의 생성 단계가 거부하고, 통합 테스트(`tests/pg`)도 실패한다.

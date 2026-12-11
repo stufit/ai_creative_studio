@@ -23,13 +23,13 @@ export class ProjectsController {
   constructor(@Inject(STUDIO) private readonly studio: Studio) {}
 
   @Get('health')
-  health() { return { status: 'ok', phase: 1, paidProviders: false, publishing: false }; }
+  health() { return { status: 'ok', phase: 2, store: this.studio.durable ? 'postgresql' : 'in-memory', paidProviders: false, publishing: false }; }
 
   @Post('projects')
-  create(@Headers() h: Record<string, string>, @Body() body: unknown) { return view(this.studio.createProject(actor(h), body)); }
+  async create(@Headers() h: Record<string, string>, @Body() body: unknown) { return view(await this.studio.createProject(actor(h), body)); }
 
   @Get('projects/:id')
-  get(@Headers() h: Record<string, string>, @Param('id') id: string) { return view(this.studio.getProject(actor(h), id)); }
+  async get(@Headers() h: Record<string, string>, @Param('id') id: string) { return view(await this.studio.getProject(actor(h), id)); }
 
   @Post('projects/:id/run')
   @HttpCode(202)
@@ -54,14 +54,14 @@ export class ProjectsController {
   }
 
   @Post('projects/:id/renders/:renderId/approve')
-  approve(@Headers() h: Record<string, string>, @Param('id') id: string, @Param('renderId') renderId: string, @Body() body: { channelIds?: string[] }) {
-    const a = this.studio.approveRender(actor(h), id, { renderId, channelIds: body?.channelIds ?? [] });
+  async approve(@Headers() h: Record<string, string>, @Param('id') id: string, @Param('renderId') renderId: string, @Body() body: { channelIds?: string[] }) {
+    const a = await this.studio.approveRender(actor(h), id, { renderId, channelIds: body?.channelIds ?? [] });
     return { approvalId: a.id, bindingHash: a.bindingHash };
   }
 
   @Post('projects/:id/authorizations')
-  authorize(@Headers() h: Record<string, string>, @Param('id') id: string, @Body() body: { kind: 'PAID_API_CALL' | 'EXTERNAL_FALLBACK' | 'PUBLIC_PUBLISH'; maxAmountKrw?: number; expiresAt?: string }) {
-    const a = this.studio.grantAuthorization(actor(h), { projectId: id, ...body });
+  async authorize(@Headers() h: Record<string, string>, @Param('id') id: string, @Body() body: { kind: 'PAID_API_CALL' | 'EXTERNAL_FALLBACK' | 'PUBLIC_PUBLISH'; maxAmountKrw?: number; expiresAt?: string }) {
+    const a = await this.studio.grantAuthorization(actor(h), { projectId: id, ...body });
     return { authorizationId: a.id, kind: a.kind };
   }
 

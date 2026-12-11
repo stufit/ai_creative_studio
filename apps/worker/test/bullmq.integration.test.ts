@@ -21,8 +21,8 @@ describe.skipIf(!REDIS)('BullMQ delivery (real Redis)', () => {
   const until = async (cond: () => boolean) => { for (let i = 0; i < 400 && !cond(); i++) await new Promise((r) => setTimeout(r, 25)); };
 
   it('ad and dance projects reach REVIEW_REQUIRED through queued jobs, one DAG node per job', async () => {
-    const ad = studio.createProject(op, examples.own_product);
-    const dance = studio.createProject(op, examples.entertainment_dance);
+    const ad = await studio.createProject(op, examples.own_product);
+    const dance = await studio.createProject(op, examples.entertainment_dance);
     await studio.runProject(op, ad.id, 'bull-ad');
     await studio.runProject(op, dance.id, 'bull-dance');
     await until(() => ad.state === 'REVIEW_REQUIRED' && dance.state === 'REVIEW_REQUIRED');
@@ -30,6 +30,6 @@ describe.skipIf(!REDIS)('BullMQ delivery (real Redis)', () => {
     const counts = await queue.queue.getJobCounts('completed', 'failed');
     expect(counts.failed).toBe(0);
     expect(counts.completed).toBeGreaterThanOrEqual(26);
-    expect(studio.engine.localGpu.maxObserved).toBe(1);
+    expect(studio.localGpu.maxObserved).toBe(1);
   });
 });

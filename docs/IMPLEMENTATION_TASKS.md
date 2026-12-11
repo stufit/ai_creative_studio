@@ -26,7 +26,7 @@
 
 | ID | 작업 | 선행 | 완료 기준 |
 |---|---|---|---|
-| P1-DB-REPO | `InMemoryStore`를 Prisma 리포지토리로 교체. 예산 예약 행 잠금, 상태 전이 낙관적 잠금, outbox 동일 트랜잭션 | P0-DB | 같은 E2E 스위트가 Postgres에서 통과, 동시 예약 테스트를 실제 병렬 트랜잭션으로 |
+| P1-DB-REPO | **완료 (2026-12-11)** — `PrismaPersistence`. 예산 예약 행 잠금, `projects.version` 낙관적 잠금, outbox 동일 트랜잭션, 실행 lease. 결과: `docs/PHASE2_RESULTS.md` | P0-DB | Postgres 통합 테스트 14개 통과(실제 병렬 예약 포함) |
 | P1-AUTH | 세션/OAuth 인증, 역할 미들웨어, 고객 검수자 범위 | P1-DB-REPO | 헤더 인증 제거, A29 API 테스트 |
 | P1-PRODUCT-API | 제품·브랜드·claim·캠페인·목적지 등록 API와 불변 버전 | P1-DB-REPO | COMM §7 라우트, A07·A08 API 테스트 |
 | P1-RENDER-FFMPEG | FFmpeg 렌더러(argv 호출, 격리 디렉터리), ffprobe + 전체 decode | — | 실제 1080×1920 30fps MP4, A26·T14 |

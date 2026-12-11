@@ -10,7 +10,9 @@
     "@acs/providers": "workspace:*",
     "bullmq": "^6.7.13",
     "ioredis": "^6.1.1",
-    "@acs/api": "workspace:*"
+    "@acs/api": "workspace:*",
+    "@acs/db": "workspace:*",
+    "@acs/persistence": "workspace:*"
   },
   "scripts": {
     "dev": "ACS_ALLOW_MOCK_PROVIDERS=true ACS_SEED_DEMO=true tsx src/main.ts"

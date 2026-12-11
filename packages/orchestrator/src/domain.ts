@@ -25,17 +25,19 @@ export interface ProjectRecord {
   plan?: ExecutionPlan; snapshot?: unknown; snapshotHash?: string; storyboard?: Storyboard; scenes: Record<string, SceneState>;
   disclosures: Disclosure[]; caption: string; renderId?: string; approvedRenderId?: string; compliance?: AdComplianceReport;
   finalQa?: { technical: string[]; score: number | null; passed: boolean }; routeAudit: RouteDecision[]; qaRetries: number;
+  /** Raw SCRIPT output awaiting validation by the storyboard node. */
+  draftScript?: unknown;
   createdAt: string; updatedAt: string;
 }
 export type AttemptState = 'SUBMITTING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'SUBMIT_UNKNOWN' | 'NOT_ACCEPTED';
-export interface GenerationAttempt { id: string; jobId: string; attemptNo: number; modelKey: string; provider: string; externalId?: string; state: AttemptState; reservedKrw: number; error?: string }
-export interface GenerationJob { id: string; workspaceId: string; projectId: string; sceneId: string | null; nodeKey: string; capability: string; logicalKey: string; state: 'PENDING' | 'SUCCEEDED' | 'FAILED'; artifact?: { uri: string; sha256: string; json?: unknown; durationMs?: number; modelKey: string } }
+export interface GenerationAttempt { id: string; jobId: string; attemptNo: number; modelKey: string; provider: string; location: 'LOCAL' | 'CLOUD'; externalId?: string; state: AttemptState; reservedKrw: number; error?: string }
+export interface GenerationJob { id: string; workspaceId: string; projectId: string; sceneId: string | null; nodeKey: string; capability: string; logicalKey: string; inputHash: string; state: 'PENDING' | 'SUCCEEDED' | 'FAILED'; artifact?: { uri: string; sha256: string; json?: unknown; durationMs?: number; modelKey: string } }
 export interface LedgerEntry { eventKey: string; workspaceId: string; projectId: string; attemptId: string | null; type: 'RESERVE' | 'SETTLE' | 'RELEASE'; amountKrw: number; providerMicrosUsd: number | null; fxUsdKrw: number; at: string }
 export interface RenderRecord { id: string; projectId: string; version: number; output: RenderOutput; editSpec: EditSpec }
 export interface Approval { id: string; projectId: string; renderId: string; kind: 'ADMIN' | 'CLIENT'; reviewerId: string; bindingHash: string; channelIds: string[]; approvedAt: string; revokedAt?: string; revokeReason?: string }
-export interface PublishJob { id: string; projectId: string; renderId: string; channelId: string; idempotencyKey: string; state: 'PENDING' | 'PUBLISHED' | 'FAILED' | 'UNKNOWN'; externalPostId?: string; error?: string }
+export interface PublishJob { id: string; projectId: string; renderId: string; channelId: string; approvalId: string; authorizationId: string; bindingHash: string; publishedAt?: string; idempotencyKey: string; state: 'PENDING' | 'PUBLISHED' | 'FAILED' | 'UNKNOWN'; externalPostId?: string; error?: string }
 export interface AuditEvent { workspaceId: string; actorId: string; action: string; entityId: string; at: string; data?: unknown }
-export interface OutboxEvent { id: string; type: 'project.advance'; projectId: string; publishedAt?: string }
+export interface OutboxEvent { id: string; type: 'project.advance'; workspaceId: string; projectId: string; publishedAt?: string }
 
 /**
  * Phase-1 persistence: process-local maps behind the same shapes as packages/db (ADR-0008).

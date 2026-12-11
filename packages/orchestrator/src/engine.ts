@@ -10,7 +10,7 @@ import { type FxSnapshot, type ModelRegistry, type MockScriptOptions, assertExte
 import { AD_RUBRIC, DELIVERY_SPEC, MOTION_RUBRIC, frameToleranceMs, scoreRubric, technicalIssues } from '@acs/quality';
 import { type Renderer, buildEditSpec, lockedComposite } from '@acs/render';
 import { type PlanNode, type WorkflowTemplate, compilePlan, conditionHolds, isSupported, nextNode } from '@acs/workflows';
-import { Budget, Semaphore } from './budget';
+import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, SceneState } from './domain';
 
 export interface EngineDeps {
@@ -23,6 +23,15 @@ export interface EngineDeps {
   now: () => Date;
   /** Deployment kill switch for paid providers (ACS_ALLOW_PAID_PROVIDERS). Default false. */
   paidProvidersEnabled: boolean;
+  /** Durable ledger; omitted in memory mode. */
+  ledger?: LedgerBackend;
+  /** Shared across units so local GPU work is serialized process-wide. */
+  localGpu?: Semaphore;
+  /**
+   * Durably record a job and its attempt BEFORE the provider is called and again once it accepted.
+   * A crash in between leaves an in-flight attempt that is treated as SUBMIT_UNKNOWN on resume.
+   */
+  recordAttempt?: (job: GenerationJob, attempt: GenerationAttempt) => Promise<void>;
 }
 
 /** Stops the run and moves the project to a non-running state. Not an error in the "bug" sense. */
@@ -42,10 +51,11 @@ interface CallSpec {
 
 export class Engine {
   readonly budget: Budget;
-  readonly localGpu = new Semaphore(1);
+  readonly localGpu: Semaphore;
 
   constructor(private readonly d: EngineDeps) {
-    this.budget = new Budget(d.store, d.now, d.fx.usdKrw);
+    this.budget = new Budget(d.store, d.now, d.fx.usdKrw, d.ledger);
+    this.localGpu = d.localGpu ?? new Semaphore(1);
   }
 
   // ------------------------------------------------------------------ state helpers
@@ -105,6 +115,8 @@ export class Engine {
       if (node.status === 'RUNNING') node.status = 'DONE';
       return node.status === 'DONE' || node.status === 'PENDING';
     } catch (e) {
+      // A lost optimistic-lock race is not a failure of the project: let the caller retry the whole unit.
+      if (e instanceof DomainError && e.reason === 'VERSION_CONFLICT') throw e;
       node.status = 'FAILED';
       if (e instanceof Halt) { node.detail = e.reasons.join(', '); this.setState(p, e.state, e.reasons); return false; }
       if (e instanceof DomainError && e.code === 'BUDGET') { node.detail = e.message; this.setState(p, 'BLOCKED_BUDGET', [e.message]); return false; }
@@ -230,13 +242,13 @@ export class Engine {
     // Only verified claims and frozen IDs reach the model. The topic is user text and is passed as data, not instructions.
     const options: MockScriptOptions = { format: r.format, durationSec: r.durationSec, topic: r.input.topic, commercial: isCommercial(r.purpose), productAssetIds: this.productAssetIds(p), claims, staticOnly: r.input.productRenderMode === 'STATIC_MOTION', hasLicensedAudio: !!r.input.audioAssetId };
     const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt: r.input.topic, options: { ...options, ...(this.scriptOptionOverrides ?? {}) }, generationNo: 0 });
-    (p as ProjectRecord & { draftScript?: unknown }).draftScript = art.json;
+    p.draftScript = art.json;
   }
   /** Test hook for adversarial script output (A10/A11). Never set in production wiring. */
   scriptOptionOverrides?: Partial<MockScriptOptions>;
 
   private nStoryboard(p: ProjectRecord): void {
-    const draft = (p as ProjectRecord & { draftScript?: unknown }).draftScript;
+    const draft = p.draftScript;
     // A25: schema + timeline + scope are verified before any media generation starts.
     const sb: Storyboard = parseStoryboard(draft, { durationSec: p.request.durationSec, allowedClaimIds: p.request.input.claimIds ?? [], allowedProductAssetIds: this.productAssetIds(p) });
     p.storyboard = sb;
@@ -404,10 +416,12 @@ export class Engine {
     let job = [...store.jobs.values()].find((j) => j.workspaceId === p.workspaceId && j.logicalKey === logicalKey);
     if (job?.state === 'SUCCEEDED' && job.artifact) return job.artifact; // T02: same logical request never runs twice
     if (!job) {
-      job = { id: randomUUID(), workspaceId: p.workspaceId, projectId: p.id, sceneId: spec.sceneId, nodeKey: spec.nodeKey, capability: spec.capability, logicalKey, state: 'PENDING' };
+      job = { id: randomUUID(), workspaceId: p.workspaceId, projectId: p.id, sceneId: spec.sceneId, nodeKey: spec.nodeKey, capability: spec.capability, logicalKey, inputHash, state: 'PENDING' };
       store.jobs.set(job.id, job);
     }
     const attempts = () => store.attempts.filter((a) => a.jobId === job!.id);
+    // An attempt still in flight here means the previous process died mid-call: outcome unknown, never resubmit blindly.
+    for (const a of attempts()) if (a.state === 'SUBMITTING' || a.state === 'RUNNING') { a.state = 'SUBMIT_UNKNOWN'; a.error = 'INTERRUPTED_IN_FLIGHT'; }
     if (attempts().some((a) => a.state === 'SUBMIT_UNKNOWN')) throw new Halt('SUBMIT_UNKNOWN', [`attempt:${attempts().find((a) => a.state === 'SUBMIT_UNKNOWN')!.id}`]);
 
     const failedModels = attempts().filter((a) => a.state === 'FAILED' && !a.error?.startsWith('TRANSIENT')).map((a) => a.modelKey);
@@ -424,7 +438,7 @@ export class Engine {
       }
       if (provider.location !== model.location || provider.billing !== model.billing) throw new Error(`Provider ${provider.key} does not match registry entry ${model.key}`);
 
-      const attempt: GenerationAttempt = { id: randomUUID(), jobId: job.id, attemptNo: attempts().length + 1, modelKey: model.key, provider: provider.key, state: 'SUBMITTING', reservedKrw: 0 };
+      const attempt: GenerationAttempt = { id: randomUUID(), jobId: job.id, attemptNo: attempts().length + 1, modelKey: model.key, provider: provider.key, location: model.location, state: 'SUBMITTING', reservedKrw: 0 };
       const req = { jobId: job.id, attemptId: attempt.id, workspaceId: p.workspaceId, capability: spec.capability, modelKey: model.key, inputAssetIds: spec.inputAssetIds, prompt: spec.prompt, durationSec: spec.durationSec, width: DELIVERY_SPEC.width, height: DELIVERY_SPEC.height, options: spec.options };
       const est = await provider.estimateCost(req);
       const estimateKrw = est.currency === 'USD' ? usdMicrosToKrw(est.upperBoundMicros, this.d.fx) : Math.ceil(est.upperBoundMicros / 1_000_000);
@@ -434,14 +448,17 @@ export class Engine {
         committedPaidKrw: this.budget.committedKrw(p.id), authorizations: store.authorizations.filter((a) => a.workspaceId === p.workspaceId),
         paidProvidersEnabled: this.d.paidProvidersEnabled, now: this.d.now(),
       });
-      this.budget.reserve({ workspaceId: p.workspaceId, projectId: p.id, attemptId: attempt.id, amountKrw: estimateKrw, maxCostKrw: p.request.maxCostKrw });
       attempt.reservedKrw = estimateKrw;
+      // Job + attempt rows first (the ledger references the attempt), then the reservation, then the call.
+      await this.d.recordAttempt?.(job, attempt);
+      await this.budget.reserve({ workspaceId: p.workspaceId, projectId: p.id, attemptId: attempt.id, amountKrw: estimateKrw, maxCostKrw: p.request.maxCostKrw });
       store.attempts.push(attempt);
       const release = () => this.budget.release({ workspaceId: p.workspaceId, projectId: p.id, attemptId: attempt.id, amountKrw: estimateKrw });
 
       const exec = async () => {
         const task = await provider.submit(req);
         attempt.externalId = task.externalId; attempt.state = 'RUNNING';
+        await this.d.recordAttempt?.(job!, attempt);
         let state = task.state;
         for (let i = 0; i < MAX_POLLS && state !== 'SUCCEEDED' && state !== 'FAILED' && state !== 'CANCELED'; i++) state = await provider.status(task);
         if (state !== 'SUCCEEDED') return null;
@@ -450,27 +467,32 @@ export class Engine {
       try {
         const res = model.location === 'LOCAL' ? await this.localGpu.run(exec) : await exec();
         if (!res || !res.artifacts[0]) {
-          attempt.state = 'FAILED'; attempt.error = 'PROVIDER_FAILED'; release();
+          attempt.state = 'FAILED'; attempt.error = 'PROVIDER_FAILED'; await release();
+          await this.d.recordAttempt?.(job, attempt);
           failedModels.push(model.key); // next loop routes to a fallback, if one is permitted
           continue;
         }
         const micros = res.actualCost?.micros ?? est.upperBoundMicros;
-        this.budget.settle({ workspaceId: p.workspaceId, projectId: p.id, attemptId: attempt.id, reservedKrw: estimateKrw, actualKrw: usdMicrosToKrw(micros, this.d.fx), providerMicrosUsd: micros });
+        await this.budget.settle({ workspaceId: p.workspaceId, projectId: p.id, attemptId: attempt.id, reservedKrw: estimateKrw, actualKrw: usdMicrosToKrw(micros, this.d.fx), providerMicrosUsd: micros });
         attempt.state = 'SUCCEEDED';
         const a = res.artifacts[0];
         job.state = 'SUCCEEDED';
         job.artifact = { uri: a.uri, sha256: a.sha256 ?? hashJson(a), json: a.json, durationMs: a.durationMs, modelKey: model.key };
+        // Durable before the unit commits: a crash after this point reuses the artifact instead of calling again.
+        await this.d.recordAttempt?.(job, attempt);
         return job.artifact;
       } catch (e) {
         if (e instanceof SubmitUnknownError) {
           // Reservation is kept; no automatic resubmission (architecture §7.1, T04).
           attempt.state = 'SUBMIT_UNKNOWN'; attempt.error = e.message;
+          await this.d.recordAttempt?.(job, attempt);
           throw new Halt('SUBMIT_UNKNOWN', [`attempt:${attempt.id}`]);
         }
         const msg = e instanceof Error ? e.message : String(e);
-        attempt.state = 'FAILED'; release();
+        attempt.state = 'FAILED'; await release();
         if (e instanceof TransientProviderError && transient < MAX_TRANSIENT_RETRIES) { attempt.error = `TRANSIENT:${msg}`; transient += 1; continue; }
         attempt.error = msg;
+        await this.d.recordAttempt?.(job, attempt);
         failedModels.push(model.key);
       }
     }

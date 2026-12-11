@@ -3,32 +3,32 @@ import { DomainError } from '@acs/contracts';
 import { Budget, InMemoryStore, Semaphore } from '@acs/orchestrator';
 import { DEMO, NOW, createAndRun, disableModel, example, rig } from './helpers';
 
-const code = (fn: () => unknown): string => { try { fn(); } catch (e) { return (e as DomainError).code; } return 'NO_ERROR'; };
+const code = async (fn: () => unknown): Promise<string> => { try { await fn(); } catch (e) { return (e as DomainError).code; } return 'NO_ERROR'; };
 const codeAsync = async (fn: () => Promise<unknown>): Promise<string> => { try { await fn(); } catch (e) { return `${(e as DomainError).code}:${(e as DomainError).reason ?? ''}`; } return 'NO_ERROR'; };
 const ad = (patch: (x: any) => void = () => {}) => example('own_product', patch);
 const dance = (patch: (x: any) => void = () => {}) => example('entertainment_dance', patch);
 
 describe('project creation contract (HTTP 422 / 404 / 403)', () => {
-  it('A02 A03 A04 A05 A06 are rejected as VALIDATION before anything is stored', () => {
+  it('A02 A03 A04 A05 A06 are rejected as VALIDATION before anything is stored', async () => {
     const r = rig();
     const bad = [
       example('affiliate_ugc', (x) => delete x.input.affiliateLinkId), dance((x) => (x.input.productId = 'p')), dance((x) => delete x.input.motionAssetId),
       dance((x) => (x.allowCloudFallback = true)), ad((x) => (x.autoPublish = true)), ad((x) => (x.engine = 'STORY')),
     ];
-    for (const b of bad) expect(code(() => r.studio.createProject(DEMO.operator, b))).toBe('VALIDATION');
+    for (const b of bad) expect(await code(() => r.studio.createProject(DEMO.operator, b))).toBe('VALIDATION');
     expect(r.store.projects.size).toBe(0);
   });
   it('A07 T12 other-workspace IDs look like missing rows; non-members and viewers cannot act', async () => {
     const r = rig();
-    expect(code(() => r.studio.createProject(DEMO.operator, dance((x) => (x.input.characterAssetId = 'char_other'))))).toBe('NOT_FOUND');
-    expect(code(() => r.studio.createProject(DEMO.outsider, dance()))).toBe('NOT_FOUND');
-    expect(code(() => r.studio.createProject(DEMO.viewer, dance()))).toBe('FORBIDDEN');
-    expect(code(() => r.studio.createProject({ userId: 'nobody', workspaceId: 'ws_demo' }, dance()))).toBe('NOT_FOUND');
-    const p = r.studio.createProject(DEMO.operator, dance());
-    expect(code(() => r.studio.getProject(DEMO.outsider, p.id))).toBe('NOT_FOUND');
+    expect(await code(() => r.studio.createProject(DEMO.operator, dance((x) => (x.input.characterAssetId = 'char_other'))))).toBe('NOT_FOUND');
+    expect(await code(() => r.studio.createProject(DEMO.outsider, dance()))).toBe('NOT_FOUND');
+    expect(await code(() => r.studio.createProject(DEMO.viewer, dance()))).toBe('FORBIDDEN');
+    expect(await code(() => r.studio.createProject({ userId: 'nobody', workspaceId: 'ws_demo' }, dance()))).toBe('NOT_FOUND');
+    const p = await r.studio.createProject(DEMO.operator, dance());
+    expect(await code(() => r.studio.getProject(DEMO.outsider, p.id))).toBe('NOT_FOUND');
     expect(await codeAsync(() => r.studio.runProject(DEMO.outsider, p.id, 'k'))).toBe('NOT_FOUND:');
     expect(r.store.audit.some((a) => a.action === 'access.denied' && a.entityId === p.id)).toBe(true); // A29
-    expect(code(() => r.studio.grantAuthorization(DEMO.operator, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 1000 }))).toBe('FORBIDDEN');
+    expect(await code(() => r.studio.grantAuthorization(DEMO.operator, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 1000 }))).toBe('FORBIDDEN');
   });
 });
 
@@ -109,8 +109,8 @@ describe('paid calls, budget and external fallback need admin authorization (ADR
   });
   it('authorization alone is not enough while the deployment switch is off', async () => {
     const r = paidRig(false);
-    const p = r.studio.createProject(DEMO.operator, cloudAd());
-    r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 15000 });
+    const p = await r.studio.createProject(DEMO.operator, cloudAd());
+    await r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 15000 });
     await r.studio.runProject(DEMO.operator, p.id, 'k'); await r.studio.drain();
     expect(p.stateReasons[0]).toBe('EXTERNAL_CALL_BLOCKED:PAID_DISABLED');
     expect(paid(r).submitCount()).toBe(0);
@@ -118,10 +118,10 @@ describe('paid calls, budget and external fallback need admin authorization (ADR
   it('owner authorization + switch on → runs, reserves, settles, stays under the cap', async () => {
     const r = paidRig(true);
     const p = await createAndRun(r, cloudAd());
-    r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 15000 });
+    await r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 15000 });
     await r.studio.runProject(DEMO.operator, p.id, 'k2'); await r.studio.drain();
     expect(p.state).toBe('REVIEW_REQUIRED');
-    const c = r.studio.costs(DEMO.operator, p.id);
+    const c = await r.studio.costs(DEMO.operator, p.id);
     expect(c.settledKrw).toBeGreaterThan(0);
     expect(c.committedKrw).toBe(c.settledKrw); // every reservation was released on settle
     expect(c.settledKrw).toBeLessThanOrEqual(15000);
@@ -129,19 +129,19 @@ describe('paid calls, budget and external fallback need admin authorization (ADR
   });
   it('authorized amount smaller than the estimate → blocked mid-run without overspending', async () => {
     const r = paidRig(true);
-    const p = r.studio.createProject(DEMO.operator, cloudAd());
-    r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 400 });
+    const p = await r.studio.createProject(DEMO.operator, cloudAd());
+    await r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 400 });
     await r.studio.runProject(DEMO.operator, p.id, 'k'); await r.studio.drain();
     expect(p.stateReasons[0]).toBe('APPROVAL_REQUIRED:PAID_API_CALL_AMOUNT');
-    expect(r.studio.costs(DEMO.operator, p.id).committedKrw).toBeLessThanOrEqual(400);
+    expect((await r.studio.costs(DEMO.operator, p.id)).committedKrw).toBeLessThanOrEqual(400);
   });
   it('project budget cap → BLOCKED_BUDGET, committed never exceeds maxCostKrw', async () => {
     const r = paidRig(true);
-    const p = r.studio.createProject(DEMO.operator, cloudAd((x) => (x.maxCostKrw = 500)));
-    r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 50000 });
+    const p = await r.studio.createProject(DEMO.operator, cloudAd((x) => (x.maxCostKrw = 500)));
+    await r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PAID_API_CALL', maxAmountKrw: 50000 });
     await r.studio.runProject(DEMO.operator, p.id, 'k'); await r.studio.drain();
     expect(p.state).toBe('BLOCKED_BUDGET');
-    expect(r.studio.costs(DEMO.operator, p.id).committedKrw).toBeLessThanOrEqual(500);
+    expect((await r.studio.costs(DEMO.operator, p.id)).committedKrw).toBeLessThanOrEqual(500);
   });
   it('T03 A18 concurrent reservations cannot jointly exceed the cap; replays are idempotent', async () => {
     const store = new InMemoryStore();
@@ -149,8 +149,8 @@ describe('paid calls, budget and external fallback need admin authorization (ADR
     const results = await Promise.allSettled(Array.from({ length: 10 }, (_, i) => Promise.resolve().then(() => b.reserve({ workspaceId: 'w', projectId: 'p', attemptId: `a${i}`, amountKrw: 3000, maxCostKrw: 15000 }))));
     expect(results.filter((x) => x.status === 'fulfilled')).toHaveLength(5);
     expect(b.committedKrw('p')).toBe(15000);
-    b.settle({ workspaceId: 'w', projectId: 'p', attemptId: 'a0', reservedKrw: 3000, actualKrw: 2500, providerMicrosUsd: 1_724_138 });
-    b.settle({ workspaceId: 'w', projectId: 'p', attemptId: 'a0', reservedKrw: 3000, actualKrw: 2500, providerMicrosUsd: 1_724_138 }); // A28 replay
+    await b.settle({ workspaceId: 'w', projectId: 'p', attemptId: 'a0', reservedKrw: 3000, actualKrw: 2500, providerMicrosUsd: 1_724_138 });
+    await b.settle({ workspaceId: 'w', projectId: 'p', attemptId: 'a0', reservedKrw: 3000, actualKrw: 2500, providerMicrosUsd: 1_724_138 }); // A28 replay
     expect(b.committedKrw('p')).toBe(14500);
     expect(b.settledKrw('p')).toBe(2500);
   });
@@ -164,7 +164,7 @@ describe('paid calls, budget and external fallback need admin authorization (ADR
     p = await createAndRun(r, ad((x) => (x.allowCloudFallback = true)));
     expect([p.state, p.stateReasons[0], r.providers['mock-cloud']!.submitCount()]).toEqual(['BLOCKED_POLICY', 'APPROVAL_REQUIRED:EXTERNAL_FALLBACK', 0]);
     // owner authorizes → only the failed job moves to cloud
-    r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'EXTERNAL_FALLBACK' });
+    await r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'EXTERNAL_FALLBACK' });
     await r.studio.runProject(DEMO.operator, p.id, 'k2'); await r.studio.drain();
     expect(p.state).toBe('REVIEW_REQUIRED');
     expect(r.providers['mock-cloud']!.submits.map((s) => s.capability)).toEqual(['IMAGE_TO_VIDEO']);
@@ -179,7 +179,7 @@ describe('HYBRID with no runnable local model (planned cloud use is also blocked
     r = rig(); disableModel(r, 'mock.local');
     p = await createAndRun(r, ad((x) => (x.allowCloudFallback = true)));
     expect([p.state, p.stateReasons[0], r.submits()]).toEqual(['BLOCKED_POLICY', 'APPROVAL_REQUIRED:EXTERNAL_FALLBACK', 0]);
-    r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'EXTERNAL_FALLBACK' });
+    await r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'EXTERNAL_FALLBACK' });
     await r.studio.runProject(DEMO.operator, p.id, 'k2'); await r.studio.drain();
     expect(p.state).toBe('REVIEW_REQUIRED');
     expect(r.providers['mock-local']!.submitCount()).toBe(0);
@@ -188,6 +188,13 @@ describe('HYBRID with no runnable local model (planned cloud use is also blocked
 });
 
 describe('idempotency, retries and unknown outcomes', () => {
+  it('a queued run cannot be started a second time under a different key', async () => {
+    const r = rig();
+    const p = await r.studio.createProject(DEMO.operator, dance());
+    await r.studio.runProject(DEMO.operator, p.id, 'k1');
+    expect(await codeAsync(() => r.studio.runProject(DEMO.operator, p.id, 'k2'))).toBe('CONFLICT:');
+    expect(r.store.outbox).toHaveLength(1);
+  });
   it('T02 same Idempotency-Key returns the same run and causes no extra calls', async () => {
     const r = rig();
     const p = await createAndRun(r, dance(), 'same');
@@ -259,7 +266,7 @@ describe('approval binding and publishing', () => {
   const approved = async (o: Parameters<typeof rig>[0] = {}, channels = ['ch_youtube', 'ch_instagram']) => {
     const r = rig(o);
     const p = await createAndRun(r, ad());
-    r.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: channels });
+    await r.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: channels });
     return { r, p };
   };
   it('T08 A22 regenerating one scene re-runs only that scene and voids the approval', async () => {
@@ -275,7 +282,7 @@ describe('approval binding and publishing', () => {
   });
   it('T10 A09 caption change after approval → back to review', async () => {
     const { r, p } = await approved();
-    r.studio.updateCaption(DEMO.operator, p.id, '새 캡션');
+    await r.studio.updateCaption(DEMO.operator, p.id, '새 캡션');
     expect([p.state, r.store.approvals[0]!.revokeReason]).toEqual(['REVIEW_REQUIRED', 'CAPTION_CHANGED']);
   });
   it('publishing is disabled when no publisher is configured (Phase-1 default wiring)', async () => {
@@ -286,17 +293,17 @@ describe('approval binding and publishing', () => {
     const r = rig({ withPublisher: true });
     const p = await createAndRun(r, ad());
     expect(await codeAsync(() => r.studio.requestPublish(DEMO.owner, p.id))).toBe('CONFLICT:');
-    expect(code(() => r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' }))).toBe('CONFLICT');
-    r.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: ['ch_youtube'] });
+    expect(await code(() => r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' }))).toBe('CONFLICT');
+    await r.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: ['ch_youtube'] });
     expect(await codeAsync(() => r.studio.requestPublish(DEMO.owner, p.id))).toBe('APPROVAL_REQUIRED:PUBLIC_PUBLISH');
-    expect(code(() => r.studio.grantAuthorization(DEMO.operator, { projectId: p.id, kind: 'PUBLIC_PUBLISH' }))).toBe('FORBIDDEN');
+    expect(await code(() => r.studio.grantAuthorization(DEMO.operator, { projectId: p.id, kind: 'PUBLIC_PUBLISH' }))).toBe('FORBIDDEN');
     expect(r.publisher.calls).toHaveLength(0);
     expect(p.state).toBe('APPROVED');
   });
   it('A09 A15 bound data changed after approval (CTA destination, rights) → publish refused, approval void', async () => {
     for (const mutate of [(s: InMemoryStore) => (s.destinations.get('dest_demo')!.ref = 'changed-link'), (s: InMemoryStore) => (s.rights.get('rights_demo')!.status = 'EXPIRED'), (s: InMemoryStore) => (s.claims[0]!.status = 'REJECTED')]) {
       const { r, p } = await approved({ withPublisher: true });
-      r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' });
+      await r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' });
       mutate(r.store);
       expect(await codeAsync(() => r.studio.requestPublish(DEMO.owner, p.id))).toBe('CONFLICT:BOUND_DATA_CHANGED');
       expect([p.state, r.publisher.calls.length, p.approvedRenderId]).toEqual(['REVIEW_REQUIRED', 0, undefined]);
@@ -306,7 +313,7 @@ describe('approval binding and publishing', () => {
   });
   it('approved + authorized → mock publish; A27 partial failure retries only the failed platform', async () => {
     const { r, p } = await approved({ withPublisher: true });
-    r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' });
+    await r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' });
     r.publisher.failChannels.add('ch_instagram');
     expect((await r.studio.requestPublish(DEMO.owner, p.id)).state).toBe('PARTIALLY_PUBLISHED');
     r.publisher.failChannels.clear();

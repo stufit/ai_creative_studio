@@ -136,6 +136,8 @@ enum AttemptState {
   UNKNOWN
   CANCELED
   SUBMIT_UNKNOWN
+  SUBMITTING
+  NOT_ACCEPTED
 }
 
 enum LedgerType {
@@ -192,6 +194,7 @@ enum DestinationKind {
   LANDING
   SHOP_TAG
   CLIENT_HANDOFF
+  DESCRIPTION_URL
 }
 
 enum ProductRenderMode {
@@ -460,6 +463,9 @@ model Project {
   configJson          Json                 @map("config_json")
   snapshotJson        Json?                @map("snapshot_json")
   snapshotHash        String?              @map("snapshot_hash")
+  runtimeJson         Json?                @map("runtime_json")
+  leaseOwner          String?              @map("lease_owner")
+  leaseExpiresAt      DateTime?            @map("lease_expires_at") @db.Timestamptz(6)
   state               ProjectState         @default(DRAFT)
   stateReason         String?              @map("state_reason")
   version             Int                  @default(1)
@@ -553,6 +559,8 @@ model GenerationJob {
   state              JobState            @default(QUEUED)
   logicalKey         String              @map("logical_key")
   inputHash          String              @map("input_hash")
+  sceneKey           String?             @map("scene_key")
+  artifactJson       Json?               @map("artifact_json")
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   projectId          String              @map("project_id") @db.Uuid
@@ -580,6 +588,7 @@ model GenerationAttempt {
   workflowHash      String?           @map("workflow_hash")
   executionLocation ExecutionLocation @map("execution_location")
   externalId        String?           @map("external_id")
+  reservedKrw       Int               @default(0) @map("reserved_krw")
   state             AttemptState      @default(QUEUED)
   errorCode         String?           @map("error_code")
   errorDetail       Json?             @map("error_detail")
