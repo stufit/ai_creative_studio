@@ -20,7 +20,8 @@ function weekStart(d: Date): Date {
   return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() - dow) - 9 * 3_600_000);
 }
 const kstDay = (d: Date) => new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
-const when = (p: PostView) => p.scheduledAtUtc ?? p.publishedAt;
+/** Published posts sit at their actual publish time (publish-now / mock publish happen before the scheduled slot). */
+const when = (p: PostView) => (p.publishedAt && p.state === 'PUBLISHED' ? p.publishedAt : p.scheduledAtUtc ?? p.publishedAt);
 const PROBLEM = ['FAILED', 'PUBLISH_UNKNOWN', 'RECONCILING', 'BLOCKED'];
 
 /** W09 publish schedule and post management (docs/PLATFORM_WEB_DESIGN.md §5.9, §6.4). */
@@ -176,14 +177,14 @@ function Calendar({ week, posts, onWeek, onPick }: { week: Date; posts: PostView
               {items.map((p) => (
                 <button key={p.id} type="button" onClick={() => onPick(p)} title={`${PLATFORM_LABEL[p.platform]} · ${p.projectTitle ?? ''} · UTC ${when(p)}`}
                   className={`${s.ev} ${PROBLEM.includes(p.state) ? s.evProblem : s[`ev${p.platform}`]} ${p.state === 'SCHEDULED' ? s.evScheduled : ''}`}>
-                  {kst(when(p), 'time')} {PLATFORM_SHORT[p.platform]} {p.projectTitle}{p.renderVersion ? ` v${p.renderVersion}` : ''}{p.state === 'SCHEDULED' ? ' ⏱' : ''}
+                  {kst(when(p), 'time')} {PLATFORM_SHORT[p.platform]} {p.projectTitle}{p.renderVersion ? ` v${p.renderVersion}` : ''}{p.state === 'SCHEDULED' ? ' ⏱' : ''}{PROBLEM.includes(p.state) ? ' ⚠' : ''}
                 </button>
               ))}
             </div>
           );
         })}
       </div>
-      <p className="muted" style={{ fontSize: 'var(--text-xs)' }}>채움 = 게시됨 · 흐림⏱ = 예약 · 점선 = 수동 링크 · 빨강 = 실패·불명</p>
+      <p className="muted" style={{ fontSize: 'var(--text-xs)' }}>색 = 플랫폼(YouTube 빨강 · Instagram 보라) · 채움 = 게시됨 · 흐림⏱ = 예약 · 점선 = 수동 링크 · 연한 빨강 윤곽⚠ = 실패·불명</p>
       {unscheduled.length > 0 && <Alert tone="warning">시각이 정해지지 않은 예약 {unscheduled.length}건이 있습니다. “예약” 탭에서 시각을 정하세요.</Alert>}
     </>
   );

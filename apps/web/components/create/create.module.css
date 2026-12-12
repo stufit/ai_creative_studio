@@ -33,8 +33,8 @@
 .ruleHead h3 { margin: 0; font-size: var(--text-md); }
 
 @media (max-width: 767px) {
-  .conceptGrid { grid-template-columns: 1fr; }
-  .ruleList { grid-template-columns: 1fr; }
+  .conceptGrid { grid-template-columns: minmax(0, 1fr); }
+  .ruleList { grid-template-columns: minmax(0, 1fr); }
   .steps { flex-wrap: nowrap; overflow-x: auto; }
   .step { white-space: nowrap; }
   .footer { position: sticky; bottom: 64px; background: var(--color-bg); padding: var(--space-2) 0; }

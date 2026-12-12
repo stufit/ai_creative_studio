@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '../../lib/api';
 import { type Board, type BoardCard, type LocalQueue, opsApi } from '../../lib/api-ops';
 import { krw, relative } from '../../lib/format';
@@ -40,6 +40,20 @@ export function BoardView() {
   };
   usePolling(load, 5_000, [purpose]);
 
+  // `/board?highlight=<projectId>` (the wizard lands here after a concept is selected): mark that card, open its column
+  // tab on mobile and scroll it into view once. Read from location to avoid a Suspense boundary for useSearchParams.
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const scrolled = useRef(false);
+  useEffect(() => { setHighlight(new URLSearchParams(window.location.search).get('highlight')); }, []);
+  useEffect(() => {
+    if (!highlight || !board || scrolled.current) return;
+    const col = board.columns.find((c) => c.cards.some((x) => x.id === highlight));
+    if (!col) return;
+    if (mobile) setTab(col.key);
+    scrolled.current = true;
+    requestAnimationFrame(() => document.getElementById(`board-card-${highlight}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  }, [highlight, board, mobile]);
+
   const canCancel = me.can('project.run');
   async function doCancel() {
     if (!cancelTarget) return;
@@ -65,7 +79,7 @@ export function BoardView() {
   );
 
   const cardEl = (c: BoardCard) => (
-    <article key={c.id} className={s.card} aria-label={c.title ?? '제목 없음'}>
+    <article key={c.id} id={`board-card-${c.id}`} className={`${s.card} ${c.id === highlight ? s.cardHighlight : ''}`} aria-label={c.title ?? '제목 없음'} aria-current={c.id === highlight ? 'true' : undefined}>
       <Link className={s.cardTitle} href={`/library/${c.id}`}>{c.title ?? c.topic ?? '제목 없음'}</Link>
       <span className="row" style={{ gap: 4 }}>
         <Chip>{PURPOSE_LABEL[c.purpose] ?? c.purpose}</Chip>

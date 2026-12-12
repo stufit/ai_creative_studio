@@ -14,7 +14,8 @@ const BLOCKER: Record<string, string> = { HARD_FAIL: '하드 실패', NO_RENDER:
  * end, and never while a hard fail exists (reasons are shown instead). The OWNER's approval also records PUBLIC_PUBLISH.
  */
 export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: ReviewDetail; watched: boolean; mobile?: boolean; onDone: () => void }) {
-  const [channels, setChannels] = useState<string[]>(() => detail.channels.map((c) => c.id));
+  // Nothing is pre-selected: the approval binds exactly the channels a person ticks (approval binding, ADR-0010).
+  const [channels, setChannels] = useState<string[]>([]);
   const [at, setAt] = useState('');
   const [confirmWatched, setConfirmWatched] = useState(false);
   const [grantPublish, setGrantPublish] = useState(true);

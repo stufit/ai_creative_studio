@@ -213,10 +213,10 @@ textarea.input { padding: var(--space-2) var(--space-3); min-height: 96px; resiz
 .kv { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: var(--space-2) var(--space-6); font-size: var(--text-sm); }
 .kv dt { color: var(--color-text-muted); }
 .kv dd { margin: 0; }
-@media (max-width: 480px) { .kv { grid-template-columns: 1fr; gap: 0; } .kv dd { margin-bottom: var(--space-2); } }
+@media (max-width: 480px) { .kv { grid-template-columns: minmax(0, 1fr); gap: 0; } .kv dd { margin-bottom: var(--space-2); } }
 
 /* ---------------------------------------------------------------- app shell (see components/shell) */
-.shell { display: grid; grid-template-columns: var(--sidebar-width) 1fr; min-height: 100vh; }
+.shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100vh; }
 .shell__sidebar {
   position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
   background: var(--color-surface); border-right: 1px solid var(--color-border); padding: var(--space-4);
@@ -233,7 +233,7 @@ textarea.input { padding: var(--space-2) var(--space-3); min-height: 96px; resiz
 .shell__backdrop { display: none; }
 
 @media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
   .shell__topbar {
     display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
     position: sticky; top: 0; z-index: 20; height: var(--topbar-height); padding: 0 var(--gutter);
@@ -328,7 +328,7 @@ textarea.input { padding: var(--space-2) var(--space-3); min-height: 96px; resiz
 
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
-@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } }
 .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-4); }
 .toolbar .field { min-width: 140px; }
 .section-title { font-size: var(--text-md); font-weight: var(--weight-bold); margin-bottom: var(--space-3); }
