@@ -6,7 +6,7 @@ import { api, apiFetch } from '../../lib/api';
 import { usePolling } from '../../lib/hooks';
 import { ROLE_LABEL } from '../../lib/roles';
 import { useSession } from '../../lib/session-context';
-import { Badge, Button } from '../ui';
+import { Button } from '../ui';
 import { BOTTOM_TABS, NAV, type NavItem, isActive } from './nav';
 
 interface NavCounts { review: number | null; notifications: number | null }
@@ -73,13 +73,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
+        {/* Compact account row: the nav above keeps the remaining height and scrolls on its own (운영 menu stays reachable). */}
         <div className="shell__account">
-          <span className="shell__account-name">{me.user.displayName}</span>
-          <span className="muted">{me.user.email}</span>
-          <span className="row">
-            {role && <Badge tone="primary">{ROLE_LABEL[role]}</Badge>}
-          </span>
-          <Button variant="secondary" size="sm" onClick={logout} loading={leaving}>로그아웃</Button>
+          <div className="shell__account-who" title={me.user.email ?? undefined}>
+            <span className="shell__account-name">{me.user.displayName}</span>
+            <span className="shell__account-meta">{role ? ROLE_LABEL[role] : ''}{role ? ' · ' : ''}{me.user.email}</span>
+          </div>
+          <Button variant="ghost" size="sm" onClick={logout} loading={leaving}>로그아웃</Button>
         </div>
       </aside>
       <div className="shell__main">

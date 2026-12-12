@@ -10,6 +10,8 @@ export default {
   poweredByHeader: false,
   // Dev server reached as http://127.0.0.1:<port> (loopback) as well as localhost.
   allowedDevOrigins: ['127.0.0.1'],
+  // The dev badge sat on top of the sidebar's account row (bottom-left).
+  devIndicators: { position: 'bottom-right' },
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${API}/:path*` }];
   },

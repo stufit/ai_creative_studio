@@ -4,7 +4,7 @@ import { errorMessage } from '../../lib/api';
 import { type ReviewDetail, reviewApi } from '../../lib/api-review';
 import { fromKstInput, kst, shortHash } from '../../lib/format';
 import { PLATFORM_LABEL, POST_STATE_LABEL } from '../../lib/labels';
-import { Alert, Badge, Button, Checkbox } from '../ui';
+import { Alert, Badge, Button, Checkbox, TextArea } from '../ui';
 import s from './review.module.css';
 
 const BLOCKER: Record<string, string> = { HARD_FAIL: '하드 실패', NO_RENDER: '렌더 없음' };
@@ -46,6 +46,7 @@ export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: Revi
   if (!detail.approvable.ok) {
     return <p className="muted">지금은 승인할 수 없습니다: {detail.approvable.blockers.map((b) => BLOCKER[b] ?? b).join(', ')}</p>;
   }
+  const blocked = detail.channels.filter((c) => !c.rightsAllowed);
   const ready = watched && (mobile || confirmWatched) && channels.length > 0;
   const approve = async () => {
     setBusy(true); setError(null);
@@ -66,10 +67,18 @@ export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: Revi
         <span className="muted">게시 채널</span>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           {detail.channels.map((c) => (
-            <Checkbox key={c.id} checked={channels.includes(c.id)} onChange={(e) => setChannels((x) => (e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id)))}
+            <Checkbox key={c.id} checked={channels.includes(c.id)} disabled={!c.rightsAllowed}
+              onChange={(e) => setChannels((x) => (e.target.checked ? [...x, c.id] : x.filter((y) => y !== c.id)))}
+              hint={c.rightsAllowed ? undefined : `권리 미허용: ${c.blockedBy.map((b) => b.label ?? b.rightsId).join(', ')}`}
               label={`${PLATFORM_LABEL[c.platform] ?? c.platform} ${c.displayName ?? ''}${c.publishMode === 'MANUAL' ? ' (수동)' : ''}`} />
           ))}
         </div>
+        {blocked.length > 0 && (
+          <Alert tone="warning">
+            <span>권리 기록이 허용하지 않는 플랫폼은 승인할 수 없습니다: {[...new Set(blocked.map((c) => PLATFORM_LABEL[c.platform] ?? c.platform))].join(', ')}.
+              {' '}설정 › 캐릭터·음성·권리에서 허용 플랫폼을 고친 새 권리 기록을 쓰거나 이 채널을 빼고 승인하세요.</span>
+          </Alert>
+        )}
       </div>
       <label className="field">
         <span className="field__label">예약 시각 (KST, API 채널) — 비우면 게시 일정에서 지정</span>
@@ -90,6 +99,32 @@ export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: Revi
       <Button block={mobile} onClick={approve} loading={busy} disabled={!ready}>{at ? '승인하고 예약' : '승인'}</Button>
       {mobile && !watched && <p className="muted">끝까지 재생한 뒤 승인할 수 있습니다.</p>}
       <p className="muted">캡션·장면·채널·상품/claim/가격·권리가 바뀌면 이 승인은 자동으로 무효가 됩니다.</p>
+    </div>
+  );
+}
+
+/**
+ * W08 반려 (§5.8-5): the reviewer records why the current render is refused; the project leaves review (board: blocked
+ * lane). Shown only while the render awaits review and the person may approve.
+ */
+export function RejectPanel({ detail, onDone }: { detail: ReviewDetail; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!detail.permissions.approve || detail.project.state !== 'REVIEW_REQUIRED' || !detail.render) return null;
+  if (!open) return <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>반려…</Button>;
+  return (
+    <div className="stack">
+      <TextArea label="반려 사유" hint="500자 이하. 기록에 남고 보드의 차단 레인에 표시됩니다." maxLength={500} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+      {error && <Alert tone="danger">{error}</Alert>}
+      <div className="row">
+        <Button variant="danger" size="sm" loading={busy} disabled={!reason.trim()} onClick={async () => {
+          setBusy(true); setError(null);
+          try { await reviewApi.reject(detail.project.id, detail.render!.id, reason.trim()); onDone(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+        }}>반려하기</Button>
+        <Button variant="ghost" size="sm" onClick={() => { setOpen(false); setReason(''); }}>취소</Button>
+      </div>
     </div>
   );
 }

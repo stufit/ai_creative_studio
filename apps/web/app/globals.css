@@ -218,15 +218,20 @@ textarea.input { padding: var(--space-2) var(--space-3); min-height: 96px; resiz
 /* ---------------------------------------------------------------- app shell (see components/shell) */
 .shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100vh; }
 .shell__sidebar {
-  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
-  background: var(--color-surface); border-right: 1px solid var(--color-border); padding: var(--space-4);
+  position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--color-surface); border-right: 1px solid var(--color-border); padding: var(--space-3) var(--space-4);
 }
 .shell__brand { display: flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-bold); padding: var(--space-2); color: var(--color-text); text-decoration: none; }
 .shell__brand-mark { width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--color-primary); color: var(--color-on-primary); display: grid; place-items: center; font-size: var(--text-xs); }
-.shell__nav { flex: 1; min-height: 0; margin-top: var(--space-4); overflow-y: auto; }
+.shell__nav { flex: 1 1 auto; min-height: 0; margin-top: var(--space-2); overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--space-2); }
 .shell__nav-placeholder { min-height: 100%; border: 1px dashed var(--color-border); border-radius: var(--radius-md); }
-.shell__account { border-top: 1px solid var(--color-border); padding-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); }
-.shell__account-name { font-weight: var(--weight-medium); }
+.shell__account {
+  flex: none; border-top: 1px solid var(--color-border); padding-top: var(--space-2); margin-top: var(--space-2);
+  display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm);
+}
+.shell__account-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.shell__account-name { font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell__account-meta { font-size: var(--text-xs); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell__topbar { display: none; }
 .shell__main { min-width: 0; }
 .shell__content { max-width: var(--content-max); margin: 0 auto; padding: var(--space-8) var(--gutter); }
@@ -256,10 +261,10 @@ textarea.input { padding: var(--space-2) var(--space-3); min-height: 96px; resiz
 /* ---------------------------------------------------------------- platform web shared (nav, states, tables, tabs, modal) */
 .skip-link { position: absolute; left: -999px; top: 0; z-index: 100; background: var(--color-surface); padding: var(--space-2) var(--space-3); }
 .skip-link:focus { left: var(--space-2); }
-.nav-group { margin-bottom: var(--space-3); }
+.nav-group { margin-bottom: var(--space-2); }
 .nav-group ul { list-style: none; margin: 0; padding: 0; }
-.nav-group__label { font-size: var(--text-xs); color: var(--color-text-subtle); padding: var(--space-2) var(--space-2) var(--space-1); }
-.nav-link { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 6px var(--space-2); border-radius: var(--radius-sm); color: var(--color-text); text-decoration: none; font-size: var(--text-sm); }
+.nav-group__label { font-size: var(--text-xs); color: var(--color-text-subtle); padding: var(--space-1) var(--space-2) 2px; }
+.nav-link { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 5px var(--space-2); border-radius: var(--radius-sm); color: var(--color-text); text-decoration: none; font-size: var(--text-sm); }
 .nav-link:hover { background: var(--color-surface-muted); }
 .nav-link[aria-current='page'] { background: var(--color-primary-soft); color: var(--color-primary); font-weight: var(--weight-medium); }
 .nav-link--indent { padding-left: var(--space-5); }

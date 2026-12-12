@@ -98,7 +98,8 @@ export function RightsPicker({ rights, value, onChange, onCreated, canWrite, def
               try {
                 const r = await catalogApi.createRights({
                   label: [f.label.trim(), f.selfShot && defaultSubject === 'OWN_PHOTO' ? '촬영자 본인' : '', f.logoConsent ? '상표·로고 노출 동의' : ''].filter(Boolean).join(' · ').slice(0, 120), subjectType: defaultSubject, commercialAllowed: true, generativeProcessingAllowed: f.generative, externalTransferAllowed: f.external,
-                  allowedPlatforms: ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS'],
+                  // Same default as 설정 › 권리: API platforms + TikTok; '기타' only when ticked there.
+                  allowedPlatforms: ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS', 'TIKTOK'],
                 });
                 await onCreated(); onChange(r.id); setOpen(false);
               } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }

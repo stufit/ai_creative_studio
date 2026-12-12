@@ -24,7 +24,8 @@ export function errorMessage(e: unknown): string {
     case 401: return '로그인이 필요합니다.';
     case 403: return '이 작업을 할 권한이 없습니다.';
     case 404: return '찾을 수 없거나 접근할 수 없는 항목입니다.';
-    case 409: return `현재 상태에서는 할 수 없는 작업입니다. (${e.reason ?? e.message})`;
+    // Domain refusals that already carry a Korean explanation (e.g. RIGHTS_PLATFORM_NOT_ALLOWED) are shown as is.
+    case 409: return /[가-힣]/.test(e.message) ? e.message : `현재 상태에서는 할 수 없는 작업입니다. (${e.reason ?? e.message})`;
     case 422: return '입력값을 확인하세요.';
     case 429: return e.message || '요청이 너무 많습니다. 잠시 후 다시 시도하세요.';
     default: return e.status >= 500 ? '서버 오류가 발생했습니다.' : e.message;

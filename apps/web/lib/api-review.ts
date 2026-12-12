@@ -15,7 +15,7 @@ export interface ReviewScene {
 }
 export interface ReviewRender {
   id: string; version: number; sha256: string; bytes: number; probe: { width?: number; height?: number; fps?: number; durationMs?: number; [k: string]: unknown } | null;
-  editSpecHash: string; mock: boolean; cause: string | null; parentRenderId: string | null; createdAt: string | null;
+  editSpecHash: string; mock: boolean; playable: boolean; cause: string | null; parentRenderId: string | null; createdAt: string | null;
 }
 export interface CheckItem { key: string; label: string; status: 'pass' | 'fail' | 'warn' | 'info'; detail: string }
 export interface ReviewPost { id: string; channelId: string | null; platform: string; kind: string; state: string; stateReason: string | null; scheduledAtUtc: string | null; scheduleLocal: string | null }
@@ -42,7 +42,11 @@ export interface ReviewDetail {
   checklist: CheckItem[];
   product: { name: string; source: string } | null;
   originals: { assetId: string; kind: string; mime: string; sha256: string; size: number }[];
-  channels: { id: string; platform: string; displayName: string | null; publishMode: 'API' | 'MANUAL' }[];
+  channels: {
+    id: string; platform: string; displayName: string | null; publishMode: 'API' | 'MANUAL';
+    /** false = some rights record of the project does not allow this platform (approval is refused). */
+    rightsAllowed: boolean; blockedBy: { rightsId: string; label: string | null }[];
+  }[];
   approval: { id: string; renderId: string; bindingHash: string; channelIds: string[]; approvedAt: string } | null;
   approvals: { id: string; renderId: string; kind: string; approvedAt: string; revokedAt: string | null; revokeReason: string | null }[];
   posts: ReviewPost[];
@@ -73,5 +77,8 @@ export const reviewApi = {
     apiFetch<FeedbackPreview>(`/v1/review/${enc(id)}/scenes/${enc(sceneId)}/feedback/preview`, { method: 'POST', body: { text, adjacentSceneIds } }),
   commitFeedback: (id: string, sceneId: string, token: string, text: string) =>
     apiFetch<{ feedback: FeedbackRecord; revokedApprovalIds: string[]; canceledPosts: number; state: string }>(`/v1/review/${enc(id)}/scenes/${enc(sceneId)}/feedback/commit`, { method: 'POST', body: { token, text } }),
+  reject: (id: string, renderId: string, reason: string) =>
+    apiFetch<{ state: string; stateReasons: string[]; canceledPosts: number }>(`/v1/review/${enc(id)}/reject`, { method: 'POST', body: { renderId, reason } }),
+  renderUrl: (id: string, renderId: string) => `${API_BASE}/v1/review/${enc(id)}/renders/${enc(renderId)}/content`,
   assetUrl: (id: string, assetId: string) => `${API_BASE}/v1/review/${enc(id)}/assets/${enc(assetId)}/content`,
 };

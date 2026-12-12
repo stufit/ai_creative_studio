@@ -85,7 +85,7 @@ export function RightsSettings() {
 }
 
 function NewRights({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<void> }) {
-  const [f, setF] = useState({ label: '', subjectType: 'OWN_PHOTO', commercial: true, generative: false, external: false, yt: true, ig: true, expires: '' });
+  const [f, setF] = useState({ label: '', subjectType: 'OWN_PHOTO', commercial: true, generative: false, external: false, yt: true, ig: true, tt: true, other: false, expires: '' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -96,7 +96,7 @@ function NewRights({ onClose, onDone }: { onClose: () => void; onDone: () => Pro
         try {
           await catalogApi.createRights({
             label: f.label.trim(), subjectType: f.subjectType, commercialAllowed: f.commercial, generativeProcessingAllowed: f.generative, externalTransferAllowed: f.external,
-            allowedPlatforms: [...(f.yt ? ['YOUTUBE_SHORTS'] : []), ...(f.ig ? ['INSTAGRAM_REELS'] : [])], expiresAt: fromKstInput(f.expires),
+            allowedPlatforms: [...(f.yt ? ['YOUTUBE_SHORTS'] : []), ...(f.ig ? ['INSTAGRAM_REELS'] : []), ...(f.tt ? ['TIKTOK'] : []), ...(f.other ? ['OTHER'] : [])], expiresAt: fromKstInput(f.expires),
           });
           await onDone();
         } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
@@ -111,9 +111,12 @@ function NewRights({ onClose, onDone }: { onClose: () => void; onDone: () => Pro
         <Checkbox label="상업적 이용 허용" checked={f.commercial} onChange={(e) => setF({ ...f, commercial: e.target.checked })} />
         <Checkbox label="생성형 가공 허용" checked={f.generative} onChange={(e) => setF({ ...f, generative: e.target.checked })} />
         <Checkbox label="외부 API 전송 허용" hint="기본 꺼짐" checked={f.external} onChange={(e) => setF({ ...f, external: e.target.checked })} />
-        <div className="row">
+        <span className="muted">게시 허용 플랫폼 — 승인·게시 때 프로젝트가 쓰는 모든 권리가 채널의 플랫폼을 허용해야 합니다</span>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
           <Checkbox label="YouTube" checked={f.yt} onChange={(e) => setF({ ...f, yt: e.target.checked })} />
           <Checkbox label="Instagram" checked={f.ig} onChange={(e) => setF({ ...f, ig: e.target.checked })} />
+          <Checkbox label="TikTok (수동 게시)" checked={f.tt} onChange={(e) => setF({ ...f, tt: e.target.checked })} />
+          <Checkbox label="기타 플랫폼 (수동 게시)" checked={f.other} onChange={(e) => setF({ ...f, other: e.target.checked })} />
         </div>
         <TextField label="만료 (선택)" type="datetime-local" value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} />
       </div>

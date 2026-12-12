@@ -6,7 +6,7 @@ import { useApi, useIsMobile, usePolling } from '../../lib/hooks';
 import { duration, kst, krw, shortHash } from '../../lib/format';
 import { EXECUTION_LABEL, FORMAT_LABEL, PURPOSE_LABEL, RENDER_CAUSE_LABEL, STATE_LABEL, stateTone } from '../../lib/labels';
 import { Alert, Badge, Button, Card, Chip, ErrorState, Loading, PageHeader, StatTile } from '../ui';
-import { ApprovePanel } from './ApprovePanel';
+import { ApprovePanel, RejectPanel } from './ApprovePanel';
 import { FeedbackPanel } from './FeedbackPanel';
 import { ReviewPlayer } from './ReviewPlayer';
 import s from './review.module.css';
@@ -95,6 +95,7 @@ export function ReviewScreen({ projectId }: { projectId: string }) {
   const d = data, p = d.project;
   const watched = !!d.render && watchedRender === d.render.id;
   const selected = d.scenes.find((x) => x.sceneId === scene) ?? null;
+  const rejected = p.state === 'FAILED' && p.stateReasons[0] === 'REVIEW_REJECTED';
   const after = (msg: string) => { setNotice(msg); void reload(); };
   const header = (
     <PageHeader title={`검수 · ${p.title}${d.render ? ` v${d.render.version}` : ''}`}
@@ -103,18 +104,20 @@ export function ReviewScreen({ projectId }: { projectId: string }) {
   );
   const player = running || !d.render ? (
     <div className={s.player}><div className={s.mockFrame}><Loading label={running ? `${STATE_LABEL[p.state] ?? p.state} — 새 버전을 만드는 중입니다` : '렌더 없음'} /></div></div>
-  ) : <ReviewPlayer render={d.render} durationSec={p.durationSec} onWatched={() => setWatchedRender(d.render!.id)} fullscreen={mobile} />;
+  ) : <ReviewPlayer render={d.render} durationSec={p.durationSec} src={d.render.playable ? reviewApi.renderUrl(p.id, d.render.id) : undefined} onWatched={() => setWatchedRender(d.render!.id)} fullscreen={mobile} />;
 
   if (mobile) {
     return (
       <div className="stack">
         {header}
         {notice && <Alert tone="success">{notice}</Alert>}
+        {rejected && <Alert tone="danger">반려됨: {p.stateReasons.slice(1).join(' ')}</Alert>}
         {player}
         <Timeline scenes={d.scenes} selected={scene} onSelect={setScene} compact />
         <Card><Checklist items={d.checklist.filter((c) => c.status !== 'info')} /></Card>
         {d.permissions.feedback && !running && <Card><FeedbackPanel detail={d} scene={selected} onDone={() => after('재생성을 요청했습니다. 기존 승인은 무효가 되었습니다.')} compact /></Card>}
         <Card><ApprovePanel detail={d} watched={watched} mobile onDone={() => after('승인했습니다.')} /></Card>
+        <Card><RejectPanel detail={d} onDone={() => after('반려했습니다. 보드의 차단 레인에 표시됩니다.')} /></Card>
       </div>
     );
   }
@@ -123,6 +126,7 @@ export function ReviewScreen({ projectId }: { projectId: string }) {
     <div className="stack">
       {header}
       {notice && <Alert tone="success">{notice}</Alert>}
+      {rejected && <Alert tone="danger">반려됨: {p.stateReasons.slice(1).join(' ') || '사유 없음'} — 다시 실행하면 재검증 후 검수 대기로 돌아옵니다.</Alert>}
       {d.hardFails.length > 0 && <Alert tone="danger">하드 실패 {d.hardFails.length}건: {d.hardFails.map((f) => f.code).join(', ')} — 승인할 수 없습니다.</Alert>}
       <div className={s.layout}>
         <Card>
@@ -185,6 +189,7 @@ export function ReviewScreen({ projectId }: { projectId: string }) {
         <Card>
           <h2 className="section-title">승인</h2>
           <ApprovePanel detail={d} watched={watched} onDone={() => after('승인했습니다.')} />
+          <RejectPanel detail={d} onDone={() => after('반려했습니다. 보드의 차단 레인에 표시됩니다.')} />
           <div className={s.clientSlot}><b>고객 승인</b> — 후속 범위(고객사 광고) 자리</div>
         </Card>
       </div>
