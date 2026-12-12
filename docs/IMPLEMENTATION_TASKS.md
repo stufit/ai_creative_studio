@@ -38,8 +38,8 @@
 | P1-QUOTE | 견적 갱신·가격 버전 기록, 레지스트리 DB 적재 | P1-DB-REPO | 유료 모델 1종이 가드 조건을 모두 만족하는 절차 문서화 |
 | P1-CLOUD-ADAPTER | fal 어댑터 1종(모션 전이). **실제 호출은 관리자 승인 후에만** | P1-QUOTE, P1-POLL, 계정 | SUBMIT_UNKNOWN reconcile 실동작, 청구 대사 |
 | P1-BENCH | 3~5초 벤치마크 경로(계약 밖), CSV 누적 | 어댑터 | `benchmark_template.csv` 형식 출력 |
-| P1-WEB | ⬜ 웹 UX 설계서 확정 대기 (2026-12-12). 프로젝트 위저드, 진행·비용 화면, 검수(원본/결과 비교)·승인, 고객 승인 링크 화면. 공통 기반(P0-WEB)과 API(`/v1/projects` 목록, 고객 링크)는 준비됨. 카탈로그 등록·검수/비용 상세 API 초안은 로컬 브랜치 `stufit/wip/platform-web-screen-apis`(미검증)에 보관 | P1-AUTH | COMM §10 화면 1~4 |
-| P1-CLIENT-REVIEW | 고객 승인 흐름, CLIENT_AD 매트릭스 개방 | P1-PRODUCT-API | A22 고객/관리자 독립 승인 |
+| P1-WEB | 운영 웹. [플랫폼 웹 설계](PLATFORM_WEB_DESIGN.md) §10에 따라 아래 P1-WEB-01~17로 나눈다. 권장 첫 묶음: 01→02→03→04→05→06→07→08→12. 공통 기반(P0-WEB, `ec892a8`)과 세션 인증(P1-AUTH, `e2268bd`) 완료 | P1-AUTH | 화면별 완료 기준(설계서 §10) |
+| P1-CLIENT-REVIEW | **후속 범위(고객사 광고)** — 고객 승인 흐름, CLIENT_AD 매트릭스 개방, 고객 검수 화면. 플랫폼 웹 1차 범위에서 제외하고 화면 자리만 둔다([설계서 §4.3](PLATFORM_WEB_DESIGN.md#43-고객사-광고후속-자리)) | P1-PRODUCT-API, 별도 결정 | A22 고객/관리자 독립 승인 |
 | P1-FORMATS | UGC, COMEDY, DRAMA/SITCOM 제한형 템플릿 | 어댑터 | 형식별 E2E, A10·A13 |
 | P1-AFFILIATE | offer·제휴 링크, MANUAL 리포트 import, 매출 원장 | P1-PRODUCT-API | A15, A16, A19, A20 |
 | P1-PUBLISH | YouTube/Instagram 어댑터, 예약, PUBLISH_UNKNOWN. **테스트 계정 비공개 업로드부터, 관리자 승인 필수** | P1-AUTH, OAuth 심사 | A27, T11 실계정 |
@@ -47,6 +47,29 @@
 | P0-V21 | 계약 v2.1: `audioAssetId`, `STATIC_MOTION`, 5~60초, DB 마이그레이션 | ✅ 완료 | `tests/e2e/v2_1.e2e.test.ts` |
 | P1-RIGHTS | 권리 묶음 모델(얼굴·안무·음원·영상 개별 권리) | C11 | 자산별 권리 범위 |
 | P1-OPS | 일·월 예산, 관측 지표, 백업 복원 리허설, v1.1→v2 변환 | P1-DB-REPO | ARCH §14.3 |
+
+### P1-WEB 세분화 (2026-12-12, [플랫폼 웹 설계 §10](PLATFORM_WEB_DESIGN.md#10-구현-순서-제안))
+
+| ID | 화면·작업 | 선행 | 완료 기준 |
+|---|---|---|---|
+| P1-WEB-01 | 앱 셸(좌측 메뉴, 모바일 하단 탭, 세션, 공통 오류·빈 화면, SSE/polling) | P1-AUTH | 권한별 메뉴 숨김, 키보드·대비 기본 |
+| P1-WEB-02 | 기능 상태 + `GET /support-matrix` | 01 | 미지원 조합이 운영 화면 선택지에 없음 |
+| P1-WEB-03 | 제작 보드(칸반, 차단 레인, 로컬 GPU 큐 중계) | 01, P1-LOCAL-WORKER | 상태→칸 매핑, 워커 끊김 표시 |
+| P1-WEB-04 | 생성 위저드 + 시안 3종(`concept_drafts`) | 02 | 1개 선택 시 예산 1회 예약, 나머지 보관 |
+| P1-WEB-05 | 검수·승인(원본/결과, 장면 타임라인, 체크리스트, 캡션, 승인+발행 허가) | 03 | A09 UI 경로 |
+| P1-WEB-06 | 사람 장면 피드백([HF-01~11](HUMAN_SCENE_FEEDBACK.md)), `scene_feedback`, 미리보기 토큰 | 05 | 규칙별 거부, 예산 예약, 승인 무효화, 예약 취소 |
+| P1-WEB-07 | 모바일 승인 | 05 | 재생 완료 전 승인 불가, 하드 실패 시 승인 숨김 |
+| P1-WEB-08 | 콘텐츠 라이브러리 + 영상 상세 + 게시용 다운로드 | 05 | 미승인 버전·채널 다운로드 403 |
+| P1-WEB-09 | 상품 등록(직접 촬영), 마스크·파생 에셋 승인 | P1-PRODUCT-API, P1-COMPOSITE | 공급자 참고 이미지의 합성 입력 거부 |
+| P1-WEB-10 | 주장·증빙, claim 후보 | 09 | 후보가 LLM 입력에 들어가지 않음 |
+| P1-WEB-11 | 상품 등록(쿠팡 URL): 수동 경로 먼저, API는 계정 검증 후 | 10, P1-AFFILIATE | URL 파싱 시 외부 요청 0, A16 |
+| P1-WEB-12 | 게시 일정, `posts`, 수동 링크 등록, 외부 영상 등록 | 08 | 외부 등록에 시스템 렌더 거부, 수동 게시는 바인딩 채널 필요 |
+| P1-WEB-13 | 채널 연결 + API 예약 게시 연결 | 12, P1-PUBLISH | 비공개 테스트 업로드, 토큰 만료 알림, A27 |
+| P1-WEB-14 | 알림 센터 + 홈 + 웹 푸시 | 03 | 종류별 생성·중복 제거 |
+| P1-WEB-15 | 시리즈·자동화 규칙 | 04, 12, 14 | 일일 상한, 승인 전 예약 0건, 유료 규칙은 허가 대기 |
+| P1-WEB-16 | 추적 링크·랜딩 | 11, 12, 랜딩 정책 확인 | 비콘에 IP·쿠키 없음, 자동 리디렉트 없음 |
+| P1-WEB-17 | 성과 + 리포트 업로드 | 16, P1-AFFILIATE | A19·A20·A21 UI 경로 |
+| 후속 | 고객사 광고 화면(P1-CLIENT-REVIEW) | 별도 결정 | A22·A29 |
 
 ## 인수 테스트 추적
 

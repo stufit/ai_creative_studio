@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>성과 · 와이어프레임</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<!-- 정적 와이어프레임. 데이터는 모두 가상 예시이며 실제 상품·성과가 아니다. 원본 조각에서 생성됨. -->
+<div class="app">
+<nav class="side"><div class="logo">AI Creative Studio</div><a href="#">홈</a><div class="grp">제작</div><a class="" href="board.html"><span>제작 보드</span></a><a class="sub" href="wizard.html"><span>새 영상 만들기</span></a><a class="sub" href="#"><span>시리즈·자동화</span></a><a class="" href="library.html"><span>콘텐츠 라이브러리</span></a><a class="" href="review.html"><span>검수 대기</span><span class="n">3</span></a><div class="grp">게시</div><a class="" href="publish.html"><span>게시 일정</span></a><a class="sub" href="#"><span>추적 링크·랜딩</span></a><div class="grp">상품</div><a class="" href="product.html"><span>상품</span></a><a class="sub" href="#"><span>주장·증빙</span></a><a class="sub" href="#"><span>브랜드</span></a><div class="grp">분석</div><a class="on" href="performance.html"><span>성과</span></a><a class="" href="#"><span>비용</span></a><div class="grp">운영</div><a class="" href="#"><span>알림 센터</span><span class="n">5</span></a><a class="" href="#"><span>설정</span></a><a class="later" href="#"><span>고객사 (후속)</span></a></nav>
+<main class="main">
+<style>
+.kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr)); gap:10px; }
+.funnel { display:grid; grid-template-columns: repeat(5,1fr); gap:6px; align-items:end; }
+.fs { text-align:center; font-size:12px; }
+.fs .b { background:var(--accent); border-radius:4px 4px 0 0; margin:0 auto; width:70%; }
+@media (max-width:767px){ .funnel{grid-template-columns:repeat(5,1fr)} .fs{font-size:10px} }
+</style>
+<div class="top"><h1>성과</h1><span class="chip acc">최근 30일 ▾</span><span class="chip">플랫폼 ▾</span><span class="chip">상품 출처: 쿠팡 제휴 ▾</span><span class="btn desktop-only">리포트 업로드</span></div>
+<div class="kpis">
+  <div class="card kpi"><span class="l">조회</span><span class="v">48,210</span><span class="small faint">YT·IG API · 3시간 전</span></div>
+  <div class="card kpi"><span class="l">클릭 (랜딩, 동의 범위)</span><span class="v">612</span><span class="small faint">1st-party 비콘</span></div>
+  <div class="card kpi"><span class="l">CTR</span><span class="v">1.27%</span><span class="small faint">같은 범위만 계산</span></div>
+  <div class="card kpi"><span class="l">구매 (귀속 가능)</span><span class="v">19</span><span class="small faint">파트너스 CSV 12-10</span></div>
+  <div class="card kpi"><span class="l">수수료 미확정</span><span class="v">17,340원</span><span class="small faint">pending</span></div>
+  <div class="card kpi"><span class="l">수수료 확정</span><span class="v">8,120원</span><span class="small faint">confirmed</span></div>
+  <div class="card kpi"><span class="l">공헌이익 (확정 기준)</span><span class="v">2,870원</span><span class="small faint">변동비 5,250원 차감</span></div>
+</div>
+<div class="card" style="margin-top:12px">
+  <h3>퍼널 <span class="small muted">조회 → 클릭 → 구매 → 확정</span></h3>
+  <div class="funnel" style="height:160px">
+    <div class="fs"><div class="b" style="height:120px"></div>조회<br><b>48,210</b></div>
+    <div class="fs"><div class="b" style="height:60px"></div>클릭<br><b>612</b> <span class="faint">1.27%</span></div>
+    <div class="fs"><div class="b" style="height:28px"></div>구매<br><b>19</b> <span class="faint">3.1%</span></div>
+    <div class="fs"><div class="b" style="height:12px;background:var(--ok)"></div>확정 주문<br><b>9</b></div>
+    <div class="fs"><div class="b" style="height:4px;background:var(--line)"></div>반품·취소<br><b>1</b></div>
+  </div>
+  <div class="note warn" style="margin-top:10px">구매·수수료는 서브ID가 있는 영상만 영상별로 귀속됩니다. 나머지는 캠페인 단위 합계로만 표시합니다. 기간·범위가 다른 단계는 비율을 계산하지 않습니다.</div>
+</div>
+<div class="card" style="margin-top:12px">
+  <h3>영상별</h3>
+  <table class="resp">
+    <thead><tr><th>영상</th><th>플랫폼</th><th class="num">조회 7d</th><th class="num">클릭</th><th class="num">CTR</th><th class="num">구매</th><th class="num">수수료 P / C</th><th class="num">변동비</th><th class="num">공헌이익</th><th>귀속</th></tr></thead>
+    <tbody>
+      <tr><td class="span2"><b>거치대 30초 v2</b></td><td data-l=""><span class="pf yt">YT</span></td><td class="num" data-l="조회">21,400</td><td class="num" data-l="클릭">288</td><td class="num" data-l="CTR">1.35%</td><td class="num" data-l="구매">9</td><td class="num" data-l="수수료">8,070 / 4,020</td><td class="num" data-l="변동비">1,750</td><td class="num" data-l="공헌이익">2,270</td><td data-l=""><span class="chip ok">서브ID</span></td></tr>
+      <tr><td class="span2"><b>거치대 30초 v2</b></td><td data-l=""><span class="pf ig">IG</span></td><td class="num" data-l="조회">9,800</td><td class="num" data-l="클릭">141</td><td class="num" data-l="CTR">1.44%</td><td class="num" data-l="구매">6</td><td class="num" data-l="수수료">5,380 / 4,100</td><td class="num" data-l="변동비">0</td><td class="num" data-l="공헌이익">4,100</td><td data-l=""><span class="chip ok">서브ID</span></td></tr>
+      <tr><td class="span2"><b>거치대 30초 v2</b></td><td data-l=""><span class="pf tt manual">TT</span></td><td class="num null" data-l="조회">—</td><td class="num" data-l="클릭">74</td><td class="num null" data-l="CTR">—</td><td class="num null" data-l="구매">—</td><td class="num null" data-l="수수료">— / —</td><td class="num faint" data-l="변동비">2,100 ↓</td><td class="num null" data-l="공헌이익">—</td><td data-l=""><span class="chip">캠페인</span></td></tr>
+      <tr style="background:#fafbfc"><td class="span2"><b>캠페인 귀속 합계</b> · 무선 충전 거치대</td><td></td><td class="num null" data-l="조회">—</td><td class="num" data-l="클릭">109</td><td class="num null" data-l="CTR">—</td><td class="num" data-l="구매">4</td><td class="num" data-l="수수료">3,890 / 0</td><td class="num" data-l="변동비">3,500</td><td class="num" data-l="공헌이익">−3,500</td><td><span class="chip">캠페인</span></td></tr>
+    </tbody>
+  </table>
+  <div class="row" style="margin-top:8px"><span class="anno">— = 데이터 없음(null), 0과 구분</span><span class="anno">↓ 귀속 불가 행의 비용은 캠페인 합계에 포함(공통비 1,400 + TT 2,100)</span><span class="anno">공헌이익 = 확정 수수료 − 변동비 (COMM §8)</span><span class="anno">광고비 0이면 ROAS 표시 안 함</span></div>
+</div>
+<div class="card desktop-only" style="margin-top:12px">
+  <h3>리포트 업로드 (dry run → commit)</h3>
+  <div class="row small"><span class="chip">파트너스 CSV · 2026-11</span><span>신규 42 · 중복 0 · 수정(revision) 3 · 합계 확정 8,120원</span><span class="btn pri" style="margin-left:auto">반영</span></div>
+  <div class="small faint" style="margin-top:6px">데이터 신선도: YouTube Analytics 3시간 전 · Instagram Insights 5시간 전 · 랜딩 실시간 · 파트너스 12-10</div>
+</div>
+</main>
+</div>
+<nav class="bottomnav"><a class="on" href="#"><b>⌂</b>홈</a><a class="" href="review.html"><b>✓</b>검수</a><a class="" href="board.html"><b>▦</b>보드</a><a class="" href="library.html"><b>▤</b>라이브러리</a><a class="" href="#"><b>🔔</b>알림</a></nav>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>상품 등록 · 와이어프레임</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<!-- 정적 와이어프레임. 데이터는 모두 가상 예시이며 실제 상품·성과가 아니다. 원본 조각에서 생성됨. -->
+<div class="app">
+<nav class="side"><div class="logo">AI Creative Studio</div><a href="#">홈</a><div class="grp">제작</div><a class="" href="board.html"><span>제작 보드</span></a><a class="sub" href="wizard.html"><span>새 영상 만들기</span></a><a class="sub" href="#"><span>시리즈·자동화</span></a><a class="" href="library.html"><span>콘텐츠 라이브러리</span></a><a class="" href="review.html"><span>검수 대기</span><span class="n">3</span></a><div class="grp">게시</div><a class="" href="publish.html"><span>게시 일정</span></a><a class="sub" href="#"><span>추적 링크·랜딩</span></a><div class="grp">상품</div><a class="on" href="product.html"><span>상품</span></a><a class="sub" href="#"><span>주장·증빙</span></a><a class="sub" href="#"><span>브랜드</span></a><div class="grp">분석</div><a class="" href="performance.html"><span>성과</span></a><a class="" href="#"><span>비용</span></a><div class="grp">운영</div><a class="" href="#"><span>알림 센터</span><span class="n">5</span></a><a class="" href="#"><span>설정</span></a><a class="later" href="#"><span>고객사 (후속)</span></a></nav>
+<main class="main">
+<div class="top"><h1>새 상품</h1><span class="btn">취소</span><span class="btn pri">버전 저장</span></div>
+<div class="tabs"><span class="on">쿠팡 URL</span><span>직접 촬영</span><span class="faint">고객사 (후속)</span></div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+  <div class="card">
+    <h3>1. 상품 URL</h3>
+    <div class="field"><label>쿠팡 상품 URL</label><div class="input">https://www.coupang.com/vp/products/1234567890?itemId=…</div></div>
+    <div class="row small"><span class="chip ok">상품 ID 1234567890 · 옵션 9876 파싱됨</span><span class="faint">상세페이지는 요청하지 않음</span></div>
+    <div class="note warn" style="margin-top:10px">파트너스 공식 API 미연결 — 수동 입력으로 진행합니다. <a href="#">커머스 계정 설정</a></div>
+    <h3 style="margin-top:14px">2. 상품 정보 <span class="chip">정보 출처: 수동</span></h3>
+    <div class="field"><label>상품명</label><div class="input">무선 충전 거치대 15W</div></div>
+    <div class="row" style="gap:12px">
+      <div class="field" style="flex:1"><label>가격 (원)</label><div class="input">29,900</div></div>
+      <div class="field" style="flex:1"><label>확인 시각</label><div class="input">2026-12-12 14:20 (자동)</div></div>
+    </div>
+    <div class="field"><label>파트너스에서 만든 공식 링크</label><div class="input">https://link.coupang.com/a/xxxxx</div></div>
+    <div class="row small"><span class="chip ok">공식 링크 형식</span><span class="chip">재고: 확인 필요</span></div>
+    <div class="field" style="margin-top:10px"><label>카테고리</label><div class="input">일반 (GENERAL)</div></div>
+  </div>
+  <div class="card">
+    <h3>3. 상세페이지 문구 → 주장 후보</h3>
+    <div class="small muted">붙여 넣은 문구는 생성에 쓰이지 않습니다. 증빙을 붙여 승인한 문구만 광고에 쓸 수 있습니다.</div>
+    <div class="input area" style="margin:8px 0">고속 15W 충전 지원. 갤럭시·아이폰 모두 호환. 미끄럼 방지 실리콘 패드. 국내 최저가!</div>
+    <table>
+      <thead><tr><th>후보</th><th>위험</th><th>상태</th></tr></thead>
+      <tbody>
+        <tr><td>고속 15W 충전 지원</td><td><span class="chip warn">성능</span></td><td><span class="chip">증빙 필요</span></td></tr>
+        <tr><td>갤럭시·아이폰 모두 호환</td><td><span class="chip bad">호환성</span></td><td><span class="chip">증빙 필요</span></td></tr>
+        <tr><td>미끄럼 방지 실리콘 패드</td><td><span class="chip">재질</span></td><td><span class="chip">증빙 필요</span></td></tr>
+        <tr><td>국내 최저가</td><td><span class="chip bad">최저가</span></td><td><span class="chip bad">기본 차단</span></td></tr>
+      </tbody>
+    </table>
+    <div class="small" style="margin-top:6px"><a href="#">주장·증빙 화면에서 승인 →</a></div>
+    <h3 style="margin-top:14px">4. 이미지</h3>
+    <div class="row">
+      <div style="width:80px"><div class="thumb" style="height:80px">공급자</div><span class="chip">참고용</span></div>
+      <div class="small muted" style="flex:1">공급자 이미지는 생성·합성 입력으로 쓸 수 없습니다 (가공권 미확인).</div>
+    </div>
+    <div class="row" style="margin-top:8px"><span class="btn pri">실물 사서 직접 촬영하기 →</span></div>
+    <div class="small muted" style="margin-top:6px">상품 출처 = 쿠팡 제휴 · 이미지 출처 = 직접 촬영 (분리 기록)</div>
+  </div>
+</div>
+
+<h2 style="font-size:16px;margin:22px 0 8px">직접 촬영 탭 — 각도별 업로드와 배경 분리</h2>
+<div class="card">
+  <div class="row small" style="margin-bottom:10px"><span class="chip acc">상품 출처: 쿠팡 제휴(직접 구매)</span><span class="chip">이미지 출처: 직접 촬영</span><span class="chip warn">제휴 고지 필요</span></div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">
+    <div><div class="thumb" style="height:120px">정면</div><div class="row small" style="margin-top:4px"><span class="chip ok">마스크 승인</span></div></div>
+    <div><div class="thumb" style="height:120px">좌측</div><div class="row small" style="margin-top:4px"><span class="chip warn">마스크 확인</span></div></div>
+    <div><div class="thumb" style="height:120px">우측</div><div class="row small" style="margin-top:4px"><span class="chip">업로드됨</span></div></div>
+    <div><div class="thumb" style="height:120px">후면</div><div class="row small" style="margin-top:4px"><span class="chip ok">마스크 승인</span></div></div>
+    <div><div class="thumb" style="height:120px;border:2px dashed var(--line);background:#fafbfc">+ 디테일</div></div>
+    <div><div class="thumb" style="height:120px;border:2px dashed var(--line);background:#fafbfc">+ 패키지</div></div>
+  </div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-top:14px">
+    <div>
+      <div class="small muted">좌측 — 원본 / 마스크 오버레이 / 투명 PNG</div>
+      <div class="row" style="margin-top:6px;flex-wrap:nowrap">
+        <div class="thumb" style="height:130px;flex:1">원본</div>
+        <div class="thumb" style="height:130px;flex:1;background:#c6d3f7">오버레이</div>
+        <div class="thumb" style="height:130px;flex:1;background:conic-gradient(#eee 25%,#fff 0 50%,#eee 0 75%,#fff 0) 0 0/16px 16px">RGBA</div>
+      </div>
+    </div>
+    <div>
+      <div class="row"><span class="btn">마스크 업로드</span><span class="btn dis" title="검증된 모델 등록 시에만 표시">자동 분리</span><span class="btn ok">마스크 승인</span></div>
+      <div class="small muted" style="margin-top:8px">승인된 투명 PNG만 LOCKED_COMPOSITE 입력이 됩니다. 원본·파생 해시를 따로 기록합니다.</div>
+      <div class="field" style="margin-top:10px"><label>권리</label>
+        <div class="small">☑ 촬영자 = 본인 &nbsp; ☑ 생성형 가공 허용 &nbsp; ☐ 외부 API 전송 허용 (LOCAL_ONLY면 불필요)</div>
+      </div>
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px"><span class="anno">자동 분리 버튼은 세그멘테이션 모델이 레지스트리에 등록·검증된 경우에만 노출 (와이어프레임에선 비활성 표시)</span></div>
+</div>
+</main>
+</div>
+<nav class="bottomnav"><a class="on" href="#"><b>⌂</b>홈</a><a class="" href="review.html"><b>✓</b>검수</a><a class="" href="board.html"><b>▦</b>보드</a><a class="" href="library.html"><b>▤</b>라이브러리</a><a class="" href="#"><b>🔔</b>알림</a></nav>
+</body>
+</html>
