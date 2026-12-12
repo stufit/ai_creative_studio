@@ -12,3 +12,5 @@
 **이유** ARCH §2.1, §8.2, COMM §3.3, T01, A05.
 
 **결과** 같은 capability라도 결과가 동등하다고 가정하지 않으므로 fallback은 실패한 job 하나에만 적용된다.
+
+v2.1 설계 확장은 HYBRID의 기본 LOCAL_FIRST 외 비용·품질·속도·균형·수동 장면 정책을 정의한다. 현행 EXTERNAL_FALLBACK 의무와 LOCAL_ONLY 차단을 그대로 적용한다. [라우팅 계약](../../LOCAL_INFERENCE_DESIGN.md#프로필과-라우팅).

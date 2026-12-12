@@ -1,0 +1,27 @@
+{
+  "profileKey": "flux2.klein4b.mlx",
+  "capability": "IMAGE_EDIT",
+  "modelDir": "/Users/stufit/AIStudio/models/mlx-community/flux2-klein-4b-4bit",
+  "parameters": {
+    "prompt": "Change the humidifier body colour to pastel mint green. Keep the table, the mist, the lighting and the composition unchanged.",
+    "seed": 42
+  },
+  "output": {
+    "width": 480,
+    "height": 848
+  },
+  "inputs": [
+    {
+      "role": "source_image",
+      "assetId": "smoke_image_480x848",
+      "path": "/Users/stufit/AIStudio/cache/smoke/light/image-480x848/image.png"
+    }
+  ],
+  "outDir": "/Users/stufit/AIStudio/cache/smoke/light/image-edit-480x848",
+  "options": {
+    "steps": 4,
+    "guidance": 1.0,
+    "computePrecision": null,
+    "defaultSeed": 0
+  }
+}

@@ -8,6 +8,7 @@
     "@acs/contracts": "workspace:*",
     "@acs/orchestrator": "workspace:*",
     "@acs/providers": "workspace:*",
+    "@acs/render": "workspace:*",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-express": "^11.2.12",

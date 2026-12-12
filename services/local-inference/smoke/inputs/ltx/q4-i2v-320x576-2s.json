@@ -1,0 +1,24 @@
+{
+  "profileKey": "ltx25.mlx.q4",
+  "capability": "IMAGE_TO_VIDEO",
+  "modelDir": "/Users/stufit/AIStudio/models/dgrauet/ltx-2.5-mlx-q4",
+  "parameters": {
+    "prompt": "The sun slowly sinks behind the hills while the tree sways in a light breeze and thin clouds drift across the sky, gentle wind sound.",
+    "seed": 42
+  },
+  "output": {
+    "width": 320,
+    "height": 576,
+    "fps": 24,
+    "durationMs": 2000
+  },
+  "inputs": [
+    {
+      "role": "keyframe",
+      "assetId": "smoke_ltx_keyframe",
+      "path": "/Users/stufit/orca/ai_creative_studio/services/local-inference/smoke/inputs/ltx/keyframe-576x1024.png"
+    }
+  ],
+  "outDir": "/Users/stufit/AIStudio/cache/smoke/ltx/q4-i2v-320x576-2s",
+  "options": {}
+}

@@ -40,6 +40,12 @@ const mutations: [string, string, (x: any) => void, boolean][] = [
   ['v2.1 duration 60', 'entertainment_dance', (x) => (x.durationSec = 60), true],
   ['v2.1 audioAssetId on dance', 'entertainment_dance', (x) => (x.input.audioAssetId = 'a'), true],
   ['v2.1 STATIC_MOTION product mode', 'own_product', (x) => (x.input.productRenderMode = 'STATIC_MOTION'), true],
+  ['commercial with composite layers', 'own_product', (x) => {
+    x.input.compositeBackgroundAssetId = 'background';
+    x.input.compositeOcclusionAssetId = 'mask';
+  }, true],
+  ['entertainment with composite background', 'entertainment_dance', (x) => (x.input.compositeBackgroundAssetId = 'background'), false],
+  ['entertainment with composite mask', 'entertainment_dance', (x) => (x.input.compositeOcclusionAssetId = 'mask'), false],
   ['STATIC_MOTION on entertainment', 'entertainment_dance', (x) => (x.input.productRenderMode = 'STATIC_MOTION'), false],
   ['schemaVersion 3.0', 'own_product', (x) => (x.schemaVersion = '3.0'), false],
   ['duplicate claim ids', 'own_product', (x) => (x.input.claimIds = ['a', 'a']), false],

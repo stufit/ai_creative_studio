@@ -1,0 +1,21 @@
+{
+  "profileKey": "flux2.klein4b.mlx",
+  "capability": "IMAGE_GENERATE",
+  "modelDir": "/Users/stufit/AIStudio/models/mlx-community/flux2-klein-4b-4bit",
+  "parameters": {
+    "prompt": "A small white portable mini humidifier on a wooden bedside table, a soft plume of mist rising, warm morning light, shallow depth of field, clean product photography, no text, no logo",
+    "seed": 42
+  },
+  "output": {
+    "width": 768,
+    "height": 1344
+  },
+  "inputs": [],
+  "outDir": "/Users/stufit/AIStudio/cache/smoke/light/image-768x1344",
+  "options": {
+    "steps": 4,
+    "guidance": 1.0,
+    "computePrecision": null,
+    "defaultSeed": 0
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "profileKey": "whisper.local",
+  "capability": "STT",
+  "modelDir": "/Users/stufit/AIStudio/models/mlx-community/whisper-turbo",
+  "parameters": {
+    "language": "ko"
+  },
+  "output": {},
+  "inputs": [
+    {
+      "role": "audio",
+      "assetId": "smoke_tts_0_6b_ko",
+      "path": "/Users/stufit/AIStudio/cache/smoke/light/tts-0.6b-ko/audio.wav"
+    }
+  ],
+  "outDir": "/Users/stufit/AIStudio/cache/smoke/light/stt-roundtrip-0.6b",
+  "options": {
+    "wordTimestamps": true,
+    "conditionOnPreviousText": true,
+    "fp16": true
+  }
+}

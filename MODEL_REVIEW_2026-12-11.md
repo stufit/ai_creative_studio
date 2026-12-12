@@ -1,89 +1,53 @@
-# AI Shortform Studio — 모델 및 가격 재검토 v1.1
+# AI Creative Studio v2.1 모델 및 가격 검토
 
-기준일: 2026-12-11. 기존 v1.0 보존, v1.1 별도 파일. 모든 가격은 공개 자료의 해당 공급자/endpoint 기준 USD이며 실제 계정 청구 미검증. 환율 1,450원은 비교용 고정 가정. 최신 출시 여부는 확인 가능한 공식/공급자 자료 범위이며 모든 시장 모델의 완전한 전수조사나 실제 생성 품질 순위가 아니다.
+공개 문서 확인일 **2026-12-12**. 이전 12-11 파일명을 유지해 기존 링크를 보존했다. 활성 워크플로 기준은 `model-registry.example.json`의 `executionProfiles`와 `designRoutingCandidates`다. 레지스트리는 원본 ID, 실행 backend, 플랫폼·양자화, 기능, 배포 제한, 출처와 날짜를 함께 저장한다. `OFFICIAL_DOCS`는 모델사·공식 통합 문서, `PROVIDER_DOCS`는 중개 API 문서, `COMMUNITY_DOCS`는 포트 작성자의 문서다. `UNVERIFIED` 및 `EXPERIMENTAL`은 운영 후보 자격이 없다. M1 Max 실측은 전 모델 미실시다.
 
-## 1. 변경 결정
+## 영상
 
-| 영역 | 기존 | v1.1 결정 | 이유 |
-|---|---|---|---|
-| 대본 | Qwen3 / 상용 LLM 미지정 | Sol 6.2, Flash-Lite / 로컬 Qwen3.5 9B + Qwen4 비교 | 정확한 API ID, 신규 35B-A3B, 비용과 Mac 부하 분리 |
-| 캐릭터 이미지 | Nano Banana 2 | Nano Banana 3 우선, 2.1 fallback | 12/8 출시, Cloud 1K 출력 발표가 동일 |
-| 이미지 대체 | GPT Image 계열 | GPT Image 2.6 Flare/Sunburst | 신규 API 확인, Flare 가격 quote 필요 |
-| 로컬 이미지 | FLUX.1 Schnell | FLUX.2 Klein 4B 우선, FLUX 3 Image Klein 실험 | 4B Apache-2.0, 3 라이선스 및 Mac 호환 검증 전 운영 금지 |
-| 춤 | Kling V3 Std/Pro | 유지 (2.6 경제형) | Kling 4.0 일반 I2V와 동작 전이 기능 차이 |
-| 원본 인물 교체 | Wan2.2 Animate Replace | 유지, Wan Animate 2 비교 | 최신 motion과 원본 배경 replacement 기능 동일 아님 |
-| 일반 영상 | fal I2V/Omni 미지정 | Omni 1.2, Kling 4 Flash, H3 Max, Wan 3.0 | 명확한 endpoint/공개가 |
-| 핵심 장면 | 미지정 | Kling 4.0, Seedance 2.5 Flash/US | 비싼 모델은 전체 영상 대신 중요 씬 |
-| 음성 | ElevenLabs 미지정 | v4 Turbo 우선, v4 감정 표현 비교 | 공개 API 문자 비용 절반 |
-| 립싱크 | 미지정 | Act-Two, H3 Max Lip Sync P2 | 성격 다른 입력 유형을 분리 |
-| 검수 | Gemini 미지정 | 3.8 Flash + FFprobe, 4 Hydrogen 비교 | 영상 입력·공개 가격 확인; 3.5는 fallback |
-| STT | Whisper | 유지 / 신규 Gemini 3.5 Transcribe 비교 후보 | 로컬 타임스탬프 및 비용. 최신 모델의 한국어 이점 미실측 |
+| 모델 / 실행 경로 | 확인 내용 및 제약 | 과금 |
+|---|---|---|
+| LTX-2.5 22B Dev / Distilled / Pretrained | 공식 카드에서 공개 가중치와 분리 파일 확인. Distilled의 transformer는 8-step, CFG=1. 2.5 API 공개는 2026-08-11, ComfyUI Day-0 발표는 08-12 표기. 가중치의 정확한 첫 게시 시각은 별도 확정하지 않았다. 동기화된 음성·영상, T2V/I2V, A2V, 모델 맞춤 그래프. 공식 다운로드와 런타임의 MPS 지원은 별개. [모델 카드](https://huggingface.co/Lightricks/LTX-2.5) · [API 변경 이력](https://docs.ltx.io/changelog) · [ComfyUI](https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui) | 로컬 API 사용료 없음. LTX-2.x 라이선스 및 장비 원가 별도 |
+| LTX-2.3 22B Distilled / Distilled 1.1 | 2026-03-05 API 출시. 공식 카드에 Dev, Distilled, Distilled 1.1 및 LoRA가 각각 있다. 2.3 비교 baseline은 변환 manifest를 확인한 뒤 기록. [가중치](https://huggingface.co/Lightricks/LTX-2.3) · [출시](https://docs.ltx.io/changelog/2026/3/5) | 로컬 전력·장비, LTX-2 Community |
+| LTX MLX Native | dgrauet Python 포트는 2.5 및 2.3 Q4/Q8와 호스트 Metal을 지원한다고 문서화. 2.5 pack 약 47/75GB, 2.3 약 12/26GB. 같은 포트에서 공개한 M1 Max Q8 I2V 사례는 576×1024, 241프레임에 701→563초(fp16 opt-in), ACS 실측 없음. Swift MLX 포트도 비교 대상. [Python 포트](https://github.com/dgrauet/ltx-2-mlx) · [Swift 포트](https://github.com/VincentGourbin/ltx-video-swift-mlx) | community code 및 변환 가중치 약정 분리 |
+| LTX Desktop | 공식 앱, 공식 도움말 2.3 Fast/Pro 안내. macOS 26+의 Apple Silicon 로컬 모드, 32GB 최소 권장 및 48GB 권장, 100GB 이상 여유 공간. 64GB 장치도 실제 build별 지원/peak 확인. 수동 품질 비교. [Desktop](https://github.com/Lightricks/LTX-Desktop) · [모델 도움말](https://help.ltx.io/hc/en-us/articles/37117785781906-Which-model-runs-in-LTX-Desktop) | 로컬 및 선택적 크레딧 모드 분리 |
+| LTX Motion Transfer / A2V | 2.5 Motion Transfer 전용 ComfyUI 그래프는 look still + driving video + motion caption + 전용 IC-LoRA가 필요하다. Union Control은 pose/depth/canny, Motion Control은 sparse tracks. 공식 A2V는 승인 음성·참조 이미지로 생성. MLX 2.5 Distilled A2V Q8는 포트의 실험 상태. Dub-It은 2.3 beta로 영상+교체 대사를 받는다. [호환 표](https://docs.ltx.io/open-source-model/reference/workflow-asset-compatibility/) · [A2V](https://docs.ltx.io/open-source-model/usage-guides/audio-to-video) · [Dub-It](https://docs.ltx.io/open-source-model/feature-guides/audio/dub-it-beta) | 로컬 우선 실험. IC-LoRA 가중치/입력 권리 확인 |
+| LTX 공식 API | `ltx-2-5-fast/pro`, `ltx-2-3-fast/pro`. 2.5 Fast 720p/1080p 24/25fps 6~20초, 그 외 높은 FPS·해상도는 6/8/10초. Pro 6/8/10초. A2V는 최소 입력 2초, tier별 최대 10/20초. 2.3 Fast는 A2V 대상에서 제외. [2.5](https://docs.ltx.io/models/ltx-2-5) · [2.3](https://docs.ltx.io/models/ltx-2-3) · [A2V 요청](https://docs.ltx.io/api-documentation/api-reference/async-video-generation/submit-audio-to-video) | 720p I2V 2.5 Fast/Pro $0.09/$0.12, 2.3 Fast/Pro $0.03/$0.04 per output s. A2V는 per input audio s, CSV에서 별도. [요금](https://docs.ltx.io/pricing/) |
+| Wan2.2 TI2V-5B / Animate-14B | TI2V 2025-07-28, 720p/24fps, 이미지·텍스트 입력. Animate 2025-09-19, 댄스/표정과 교체 두 모드. 원본 reference는 NVIDIA용. Comfy MPS와 Spielberg Q4 MLX는 검증 대상. 포트는 M4 Pro 48GB 검사, 필요한 파일 약 30GB 및 디스크 40GB를 문서화. [공식 업스트림](https://github.com/Wan-Video/Wan2.2) · [포트](https://github.com/dtellz/spielberg) | Apache-2.0 원본. API `wan2.2-animate-move` 및 `wan2.2-animate-mix` quote 확인. [Alibaba 문서](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/video-generate-edit-model) |
+| Wan Animate 2 / Wan 3.0 | Animate 2 공식 ComfyUI 튜토리얼과 BF16/distilled/INT8 파일이 확인된다. driving video 직접 입력 및 새 배경·시점, 교체 능력과 MPS는 미확인. Wan 3.0 일반 I2V는 별도 모델. Animate 2의 정확한 출시일과 Apple 메모리는 UNVERIFIED. [Animate 2](https://docs.comfy.org/tutorials/video/wan/wan-animate-2) · [가중치](https://huggingface.co/Comfy-Org/Wan-Animate-2) · [Wan 3.0](https://fal.ai/wan-3) | Animate 2 로컬 비용, Wan 3.0 API 계정 견적 |
+| Kling V3 Motion Control / Kling 4.0·Flash | 공개 개발 자료에서 V3 Standard/Pro 전용 motion-control와 V4 I2V ID를 확인. Kling 4.0 I2V 3–30초/720p~4K, Flash는 별도 720p 경로. 모델사 직계약 요금·V4 전용 Motion Control 상태 미확인. [공급사 IR](https://ir.kuaishou.com/system/files-encrypted/nasdaq_kms/assets/2026/04/24/18-14-04-Eng%20Annual%20report%202025.pdf#page=11) · [V3 API](https://fal.ai/kling-motion-control) · [V4 API](https://fal.ai/models/kling/v4/image-to-video/api) | fal V4 Flash $0.094/출력 초, 일반 V4는 720p $0.157/출력 초. V3 Standard/Pro는 $0.126/$0.168 per video second 공개. 각 계정 견적 및 실제 과금 초 확인. [Flash 가격](https://fal.ai/models/kling/v4/flash/image-to-video) |
+| Gemini Omni 1.2 Flash / Veo 3.1 | `gemini-omni-1.2-flash` GA 2026-11-05, 3–15초, 편집·연장·업스케일 기능별 제약. Veo Cloud `veo-3.1-fast-generate-001` 등 4/6/8초, 참조 이미지 8초. Google Flow는 수동 비교. [Omni](https://docs.cloud.google.com/gemini/platform/models/gemini/omni-1-2-flash) · [Veo](https://docs.cloud.google.com/gemini/platform/models/veo/3-1-generate) | Omni 입력/텍스트 출력/영상 출력 $1.50/$9/$12 per MTok. Veo는 해상도·음성별 Cloud 공개 count를 기록하고 계정 quote에서 단위를 확인한다. [Cloud 요금](https://cloud.google.com/model-garden/pricing?hl=en) |
+| Seedance 2.5 | 2026-07-31 발표, 최대 30초 모델 및 연장, 멀티모달 참조. Volcengine 문서 `doubao-seedance-2-5-260628`. fal Flash/US 공급 조건은 별도. [ByteDance](https://seed.bytedance.com/en/blog/one-take-creation-flexible-referencing-introducing-seedance-2-5) · [Volcengine API](https://docs.volcengine.com/docs/lake-ai-service/video-generation-enhanced-edition-basic-edition?lang=en) | CNY/MTok와 영상 입력 조건, 지역·모델 종류별 quote. USD 초당으로 임의 환산하지 않는다. [Volcengine 요금](https://www.volcengine.com/product/doubao) |
 
-## 2. 비교 기준 및 주의
+LTX 공식 2.5 Python 기준은 NVIDIA 32GB+ VRAM·시스템 RAM 32GB 최소, A100 80GB 또는 H100과 시스템 RAM 64GB+ 권장이다. Mac이나 MLX 포트에는 별도 기준을 적용한다. [공식 시스템 요구사항](https://docs.ltx.io/open-source-model/getting-started/system-requirements/).
 
-- Google Flow 구독, Google Cloud Gemini for business, Gemini Developer API는 서로 다른 가격/인증/모델 가용성을 가질 수 있다. Nano Banana 3는 확인된 Cloud 경로로 지정한다. 소비자 구독의 API 크레딧 전환을 가정하지 않는다.
-- Nano Banana 3의 발표가는 1K 이미지 출력 예시다. 모든 9:16 해상도/입력/추론을 포함한 고정 장당 단가가 아니다. NB2/2 Lite와 GPT Image 2.6은 토큰 기반으로 실제 usage를 기록한다.
-- H3 Max 이전 할인 768p $0.02 대신 현재 공개 정상가 $0.08을 사용한다. 오래된 검색 결과와 현재 페이지가 상충하면 현재 endpoint와 견적을 우선한다.
-- Omni 1.2는 영상 출력 $12/100만 토큰, 이전 1.1 $17.50. 720p 기준 약 $0.069504/초(출력만). 가격 비교에서 입력 영상·추론 비용을 생략할 수 없다.
-- Kling V4 4K/HDR 및 Seedance 고해상도는 기본 1080×1920 납품 목적에 비용 부담이 있어 기본 비활성. 최신 비디오 생성 모델이 전용 모션 전이를 지원한다는 의미는 아니다.
-- FLUX 3 가중치 공개와 상업 SaaS 허용은 별개. 자격과 사용 범위 확인 전 비활성화. M1 Max에서 BF16/FP8/NVFP4 속도·호환 실측 없음.
-- Qwen4 설치 태그는 확인되나 64GB Mac의 실제 메모리, 한국어 대본 품질, Ollama 버전 호환성을 검증해야 한다. `qwen4`의 digest 고정 전 운영 금지. 일반 대본은 9B부터 시작.
-- 최신 Claude 계열은 선택적 대본 adapter로 등록했다. 신규 STT, 기타 독점 영상 모델 등은 필수 의존성으로 추가하지 않았다. 경쟁 제품 전수 비교 대신 해당 MVP에 필요한 기능의 검증 가능한 경로와 예산 통제를 우선한다. 가격 미확정 모델은 무료로 처리하지 않는다.
+## 이미지
 
-## 2.1 최신 LLM/TTS 추가 검토
+| 모델 | 결과 |
+|---|---|
+| Nano Banana 3 / 2.1 | Google Cloud global `gemini-nano-banana-3`(2026-12-08), `gemini-nano-banana-2.1`(2026-10-06). 1K 약 $0.034 출력, 표준 입력 $1.50/MTok 및 텍스트 출력 $7.50/MTok 별도. 각 해상도/tier, 마스크/레이어 제약 확인. Google Developer API, Cloud, Flow는 분리. [NB3](https://docs.cloud.google.com/gemini/platform/models/gemini/nano-banana-3) · [NB2.1](https://docs.cloud.google.com/gemini/platform/models/gemini/nano-banana-2-1) · [요금](https://cloud.google.com/model-garden/pricing?hl=en) |
+| Nano Banana 2 / 2 Lite / 원본 | `gemini-3.1-flash-image` 2026-02-26 발표/05-28 Cloud GA, `gemini-3.1-flash-lite-image` 2026-06-23 Cloud GA, `gemini-2.5-flash-image` 2025-08-26 발표/10-02 Cloud GA. Cloud 표준 이미지 출력 $60/$30/$30 per MTok. 출력 과금 이외 입력/추론 별도. 모델별 입력 이미지 수·마스크·해상도·배율을 맞춰 교차 확인. [NB2](https://blog.google/innovation-and-ai/technology/ai/nano-banana-2/) · [원본 발표](https://blog.google/products-and-platforms/products/gemini/updated-image-editing-model/) · [Cloud 수명주기](https://docs.cloud.google.com/gemini/platform/models/model-versions) · [요금](https://cloud.google.com/model-garden/pricing?hl=en) |
+| GPT Image 2.6 | 2026-11-04 `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` 출시. 표준 이미지 입력/출력 $8/$30 per MTok, 텍스트 입력 $5 per MTok. 직접 Image API와 fal 가격은 분리하고 제품 잠금 합성 유지. [모델·API](https://developers.openai.com/api/docs/guides/image-generation) · [단가](https://developers.openai.com/api/docs/pricing) |
+| FLUX.2 Klein 4B | 2026-01-15, `black-forest-labs/FLUX.2-klein-4B` Apache-2.0, text/image·편집. BFL ~13GB는 소비자 GPU 기준. Mac 실제 peak·다운로드 총량 미확정. 9B 별도 비상업 가중치. [발표](https://bfl.ai/blog/flux2-klein-towards-interactive-visual-intelligence) · [가중치](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) |
+| FLUX 3 Image Klein | 2026-10-15 BFL 최신 확인 공개 이미지 가중치 계열, 5.6B base/distilled 및 API `flux-3-image-klein` 1K $0.009부터. 가중치 공개 조건은 별도 Kommunity License. Mac 실행/승인 검증 후 비교. 12-03 출시 FLUX 3.1 Image는 별도 API 및 상용 가중치 계약 경로. [3.1 발표](https://bfl.ai/blog/flux-3-1) · [발표·가격](https://bfl.ai/blog/flux-3-image-klein/) · [가중치](https://huggingface.co/black-forest-labs/flux-3-image-klein) |
+| Qwen Image Edit 2511 | `Qwen/Qwen-Image-Edit-2511`, 공개 Apache-2.0. 제품 이미지 편집 비교. MPS/MLX 선택 profile, memory·정확한 크기 및 모델 변경 내역 검증 대기. [가중치](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) |
 
-- Claude Sonnet 5.5 (입력/출력 $2/$10 per MTok)는 GPT-6.2 Sol과 같은 표준 토큰 가격으로 대본 품질 A/B 비교 후보. Opus 5.5 $4/$20, Fable 5.2 $8/$40, Haiku 5.5 $0.10/$0.50부터. 공급자 추가 자체가 필요하진 않으므로 초기에는 Sol과 Sonnet 중 하나만 통합한다. [S57]
-- Gemini 4 Hydrogen은 11월 12일 공개, 영상 입력과 structured output을 지원한다. Cloud 공개 global 표의 입력/출력 $2.70/$13.50 per MTok. Neon도 공개되었으나 $5.40/$27로 일반 QA의 기본값으로는 채택하지 않는다. Cloud 3.8 Flash는 12/31까지 $0.75/$3.75, 2027년부터 $1.50/$7.50. QA 기본 후보는 3.8, 최신 Hydrogen은 비교용. 3.8/4의 실제 가격은 계정 tier에 맞춰 재조회. [S27,S29,S58–S60]
-- Gemini 3.8 Flash TTS: Developer API 12월 말까지 입력 $0.50/MTok, 출력 $9/MTok, 2027년 $1/$18. 10초 출력 환산 $0.00225 → $0.0045. ElevenLabs는 문자 단위라 실제 동일 한국어 대사 및 발화 길이로 비교한다. [S55]
-- Runway Gen-4.5와 Aleph 2.0도 카탈로그에 있음. 전자는 가격 재확인 후보, 후자는 영상 편집 $0.28/초 공개가. 초기 I2V는 기존에 확보한 가격/기능 후보 우선. [S52]
+## 음성, 대본 및 검수
 
-## 3. 가격 데이터 사용법
+| 계열 | 확인 내용 |
+|---|---|
+| Qwen3-TTS | 2026-01-22 12Hz 0.6B/1.7B. `Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice` 내레이션·고정 preset·감정. 0.6B CustomVoice는 경량 비교, 1.7B VoiceDesign은 설명→음성, 0.6B/1.7B Base는 reference audio/transcript 기반 복제. 한국어·중국어·영어 포함 10개 언어. MLX Audio의 별도 `mlx-community/*-bf16` pack. 1.7B CustomVoice main weights 3.83GB, tokenizer/패키지 합산과 실제 peak는 실측 대기. [Qwen](https://github.com/QwenLM/Qwen3-TTS) · [MLX Audio](https://github.com/Neywa-Labs/mlx-audio/blob/main/docs/models/tts/qwen3-tts.md) · [파일 크기](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16/blob/main/model.safetensors) |
+| 상용 TTS | `eleven_v4`·`eleven_v4_turbo` 2026-09-28 발표 기준, $0.08/$0.04 per 1k chars 공개. 최신 확인 Alibaba `qwen-audio-3.1-tts-plus` 비교, 계정 가격 및 상업권 확인 필요. Gemini 3.8 Flash TTS는 토큰 기반이므로 직접 음성 길이·비용 비교. [ElevenLabs](https://elevenlabs.io/blog/eleven-v4) · [단가](https://elevenlabs.io/pricing/api) · [Alibaba](https://www.alibabacloud.com/help/en/model-studio/qwen-audio-realtime-user-guides) |
+| OpenAI / Claude | `gpt-6.2-sol`·`gpt-6.2-astra` 2026-11-17 변경 이력, $2/$10 및 $8/$40 per MTok 표준. Claude `claude-sonnet-5-5`·`claude-opus-5-5` 09-28/09-22, $2/$10 및 $4/$20, Fable 5.2 $8/$40와 Haiku 5.5 시작가 $0.10/$0.50. 정책·구조화 출력·긴 컨텍스트·캐시 옵션은 개별 검증. [OpenAI](https://developers.openai.com/api/docs/changelog) · [Claude](https://platform.claude.com/docs/en/models/overview) |
+| Gemini QA | `gemini-4-hydrogen`, `gemini-4-neon` 비교, `gemini-3.8-flash` 저비용 QA 후보. 4 Carbon/Argon은 별도 비교 프로필; 12-01 이후 Cloud global 표준 $7.20/$36 per MTok. Video QA는 프레임, 원본 SKU·확인된 claim과 병행한다. [모델 수명주기](https://docs.cloud.google.com/gemini/platform/models/model-versions) · [요금](https://cloud.google.com/model-garden/pricing?hl=en) |
+| 로컬 LLM/VLM | `Qwen/Qwen3.5-9B`와 Ollama `qwen3.5:9b` 태그 6.6~7.6GB, 작은 context부터. `Qwen/Qwen4-35B-A3B` 멀티모달 2026-12-04, Apache-2.0. Qwen4는 활성 전문가 수와 전체 가중치 로딩이 다르므로 Mac RSS/peak·VLM 입력·구조 출력 확인 후 비교. [Ollama](https://ollama.com/library/qwen3.5) · [Qwen4](https://huggingface.co/Qwen/Qwen4-35B-A3B) · [출시](https://huggingface.co/blog/qwen4) |
+| Whisper STT | OpenAI Whisper `turbo`와 MLX variant `mlx-community/whisper-turbo`. Upstream MIT 및 ~6GB GPU 자료는 M1 MLX 실측과 별개. 한국어 상품명, 단어 타임스탬프·TTS alignment 정확도 시험. [Whisper](https://github.com/openai/whisper) · [MLX 모델](https://huggingface.co/mlx-community/whisper-turbo) |
 
-`model-pricing.csv`는 UTF-8 BOM으로 저장된 가격 구성요소 표다. 동일 key의 여러 행은 해상도 선택지 또는 별도 토큰 구성요소다. 초당 환산값과 토큰 값, 1K 이미지 환산값과 원 토큰 요금을 동시에 합산하지 않는다. `quote_required`는 유료 실행 차단 상태다. `model-registry.example.json`은 공급자별 정확한 ID/가격/후보 순서를 기록한다. 모든 모델은 disabled. 개발자는 계정·권리·가격·벤치마크 통과 시에만 enabled로 변경한다. fal estimate 및 provider usage 조회 결과를 저장하고 실제 청구를 reconcile한다.
+## 가격 해석과 남은 검증
 
-## 4. 30초 제작비 비교 및 테스트 순서
+CSV는 UTF-8 BOM. `LEGACY_SNAPSHOT` 85행은 2026-12-11 당시의 공급자 스냅샷, `PUBLIC_REFERENCE`는 이번 검토에서 재확인한 구성요소다. 가격·지역·서비스 약관이 다른 중개 route는 별도 계정 견적을 필요로 한다. 원본 모델의 공개 가중치 가격, 상용 API 단가, 실제 전력·작업당 원가를 구분한다. 중복될 수 있는 토큰 및 해상도 환산 행은 같은 견적에서 중복 산입하지 않는다.
 
-기술 설계서 §13.1.1~13.1.3에 일반 영상, 텍스트·이미지·음성 및 총원가 표를 추가했다. §13.3에 로컬/상용 쌍별 비교를 추가했다. P0는 기존 Wan/Kling 모션 비교를 우선한다. P1에서는 Nano Banana 3/2.1과 GPT Image 2.6, Omni 1.2/Kling 4/H3 Max/Wan 3.0, Qwen3.5/Qwen4, v4/v4 Turbo를 같은 입력으로 시험한다. 최신 모델의 품질이 더 좋다는 결론은 아직 실측 전이다.
+공식 출시일, 모델 세부 revision·로컬 quant 용량·최소/권장 메모리 중 공개 근거가 없는 필드는 null 또는 UNVERIFIED다. 특히 Wan 포트·LTX 2.5 Q4/Q8·신규 FLUX와 Qwen4의 M1 호환성, 리소스 최대치, 계정별 비용 및 사용 권리, 고객 SaaS 가능성을 확인해야 한다. [비용 시나리오](PRODUCTION_COST_MODEL.md) · [벤치마크](LTX_WAN_BENCHMARK_PLAN.md) · [라이선스](MODEL_LICENSE_REVIEW.md).
 
-## 5. 공식 출처 (신규 검토)
+## 이전 검토 출처
 
-- [S25] Nano Banana 3 공개 및 1K 요금: https://cloud.google.com/blog/products/ai-machine-learning/announcing-nano-banana-3
-- [S26] Nano Banana 3 모델 ID 및 개발 가이드: https://docs.cloud.google.com/gemini/platform/models/gemini/nano-banana-3
-- [S27] Google Cloud 표준/Flex/Priority 가격: https://cloud.google.com/model-garden/pricing?hl=ko
-- [S28] Nano Banana 3 API 개발 가이드: https://docs.cloud.google.com/gemini/platform/models/guides/gemini-nano-banana-3
-- [S29] Google Cloud 모델 수명주기: https://docs.cloud.google.com/gemini/platform/models/model-versions
-- [S30] GPT-6.2 Sol API, 표준 가격: https://developers.openai.com/api/docs/models/gpt-6.2-sol
-- [S31] OpenAI 표준 가격, GPT-6.2 Astra 및 Image: https://developers.openai.com/api/docs/pricing?image-pricing-expanded=true&latest-pricing-expanded=true
-- [S32] GPT Image 2.6 API: https://fal.ai/gpt-image-2.6
-- [S33] Gemini 3.5 Flash 모델: https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-flash
-- [S34] Gemini Omni 1.2 Flash 모델: https://docs.cloud.google.com/gemini/platform/models/gemini/omni-1-2-flash
-- [S35] Kling 4.0 I2V 현재 가격: https://fal.ai/models/kling/v4/image-to-video
-- [S36] Kling 4.0 Flash I2V: https://fal.ai/models/kling/v4/flash/image-to-video
-- [S37] H3 Max I2V 현재 가격: https://fal.ai/models/minimax/h3-max/image-to-video
-- [S38] Wan 3.0 API 및 해상도 가격: https://fal.ai/wan-3
-- [S39] Seedance 2.5 US I2V: https://fal.ai/models/bytedance/seedance-2.5/us/image-to-video
-- [S40] Seedance 2.5 Flash I2V: https://fal.ai/models/bytedance/seedance-2.5/flash/image-to-video
-- [S41] ElevenLabs API 요금: https://elevenlabs.io/pricing/api
-- [S42] ElevenLabs 모델 및 ID: https://elevenlabs.io/docs/overview/models/
-- [S43] Qwen4 공식 출시 및 가중치: https://github.com/QwenLM/Qwen4
-- [S44] Ollama Qwen4 패키지: https://ollama.com/library/qwen4
-- [S45] Qwen3.5 태그와 용량: https://ollama.com/library/qwen3.5
-- [S46] FLUX.2 Klein ComfyUI 공식 템플릿: https://docs.comfy.org/tutorials/flux/flux-2-klein
-- [S47] FLUX.2 Klein 4B Apache-2.0 / 9B 제한: https://huggingface.co/black-forest-labs/FLUX.2-klein-4B
-- [S48] FLUX 3 Image Klein 최신 가중치 및 라이선스: https://huggingface.co/black-forest-labs/flux-3-image-klein
-- [S49] FLUX 3 Kommunity License 전문: https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md
-- [S50] Qwen3-TTS 공식 저장소: https://github.com/QwenLM/Qwen3-TTS
-- [S51] MLX Audio Qwen3-TTS 호환 모델: https://github.com/Blaizzy/mlx-audio/blob/main/docs/models/tts/qwen3-tts.md
-- [S52] Runway 모델 가격 및 ID: https://docs.dev.runwayml.com/guides/models/
-- [S53] H3 Max 이미지 기반 lip sync: https://fal.ai/models/minimax/h3-max/lip-sync/image-to-video
-- [S54] fal 비용 조회 및 estimate API: https://fal.ai/docs/documentation/model-apis/pricing
-- [S55] Gemini 3.8 Flash 등 Developer API 가격: https://ai.google.dev/gemini-api/docs/pricing?sid=4323e669-367d-4e2f-b0be-2b51d68ae70f
-- [S56] GPT Image 2.6 Sunburst 공개 토큰 단가: https://fal.ai/learn/tools/best-text-to-image-apis-2026
-- [S12] Kling Motion Control: https://fal.ai/kling-motion-control
-- [S14] Wan Replace: https://fal.ai/models/fal-ai/wan/v2.2-14b/animate/replace
-- [S3] Wan Animate 2: https://docs.comfy.org/tutorials/video/wan/wan-animate-2
-
-- [S57] Claude 최신 API 모델 및 기본 단가: https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content
-- [S58] Gemini 4 Hydrogen 모델/동영상 QA/structured output: https://docs.cloud.google.com/gemini/platform/models/gemini/4-hydrogen
-- [S59] Gemini 4 모델 전체 목록: https://docs.cloud.google.com/gemini/platform/models/google-models
-- [S60] Gemini 4 SDK 마이그레이션: https://docs.cloud.google.com/gemini/platform/models/start/get-started-with-gemini-4
+기존 비교 후보와 공급자별 과거 단가의 URL은 CSV 및 기존 architecture S1~S60에 보존했다.

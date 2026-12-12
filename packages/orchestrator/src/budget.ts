@@ -53,9 +53,10 @@ export class Budget {
   }
   /** Record the actual charge and free the reservation. Failed-but-billed attempts are settled too. */
   async settle(p: { workspaceId: string; projectId: string; attemptId: string; reservedKrw: number; actualKrw: number; providerMicrosUsd: number | null }): Promise<void> {
-    if (await this.append({ eventKey: `settle:${p.attemptId}`, workspaceId: p.workspaceId, projectId: p.projectId, attemptId: p.attemptId, type: 'SETTLE', amountKrw: p.actualKrw, providerMicrosUsd: p.providerMicrosUsd })) {
-      await this.release({ ...p, amountKrw: p.reservedKrw });
-    }
+    await this.append({ eventKey: `settle:${p.attemptId}`, workspaceId: p.workspaceId, projectId: p.projectId, attemptId: p.attemptId, type: 'SETTLE', amountKrw: p.actualKrw, providerMicrosUsd: p.providerMicrosUsd });
+    // Always, not only when the SETTLE row is new: a process that died between the two rows is finished by the replay
+    // (a resumed attempt settles again). Both rows are unique per attempt, so a full replay changes nothing.
+    await this.release({ ...p, amountKrw: p.reservedKrw });
   }
 }
 

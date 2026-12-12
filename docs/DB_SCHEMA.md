@@ -1050,7 +1050,7 @@ AI 모델 등록부를 DB에 적재하기 위한 테이블. 현재 런타임은 
 
 **미사용(예약)** · 시스템·감사
 
-공급자가 보낸 웹훅 수신 기록. 같은 웹훅이 두 번 와도 한 번만 처리하기 위한 테이블이다(P1-POLL). 전역 테이블이다.
+공급자가 보낸 웹훅을 한 번만 처리하기 위해 예약한 전역 테이블이다. 수신·서명 검증은 P1-CLOUD-ADAPTER에서 구현한다. 현재 작업 조회와 lease 갱신은 [ADR-0012](adr/0012-provider-polling.md)를 따른다.
 
 | 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
 |---|---|---|---|---|---|
@@ -1150,3 +1150,8 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 | `Role` | `OWNER` `OPERATOR` `CLIENT_REVIEWER` `VIEWER` | 워크스페이스 안에서의 역할. OWNER만 관리자 허가를 낼 수 있다. |
 | `StockStatus` | `IN_STOCK` `OUT_OF_STOCK` `UNKNOWN` | 판매 조건의 재고 상태. |
 | `Style` | `REALISTIC` `ANIMATION_3D` `ANIMATION_2D` `CINEMATIC` `MIXED` | 시각적 스타일. |
+
+
+## v2.1 추론 설계 연계
+
+이 문서의 물리 스키마는 현재 Prisma/SQL 기준이다. 모델 revision, Worker job ID, resource usage, 라우팅 결정 및 라이선스 evidence는 [v2.1 제안](../LOCAL_INFERENCE_DESIGN.md#저장소-변경-판단)에서 기존 작업·시도·원장·승인 기록에 연결한다. 이 변경에 따른 Prisma 또는 migration은 포함되지 않았다.

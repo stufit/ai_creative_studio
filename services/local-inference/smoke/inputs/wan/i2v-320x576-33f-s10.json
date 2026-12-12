@@ -1,0 +1,29 @@
+{
+  "profileKey": "wan22.ti2v.mlx.q8",
+  "capability": "IMAGE_TO_VIDEO",
+  "modelDir": "/Users/stufit/AIStudio/models/Anes1032/Wan2.2-TI2V-5B-mlx-q8",
+  "parameters": {
+    "prompt": "The orange ball slowly rolls to the right across the grey floor, soft studio light, static camera",
+    "seed": 42
+  },
+  "output": {
+    "width": 320,
+    "height": 576,
+    "fps": 24,
+    "durationMs": 1333
+  },
+  "inputs": [
+    {
+      "role": "keyframe",
+      "assetId": "smoke_wan_keyframe",
+      "path": "/Users/stufit/orca/ai_creative_studio/services/local-inference/smoke/inputs/wan/keyframe_480x832.png"
+    }
+  ],
+  "outDir": "/Users/stufit/AIStudio/cache/jobs/smoke-wan-i2v-320x576-33f-s10/out",
+  "options": {
+    "steps": 10,
+    "guideScale": 5.0,
+    "tokenizerDir": "../../google/umt5-xxl",
+    "t5Dtype": "bfloat16"
+  }
+}

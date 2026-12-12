@@ -1,0 +1,724 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "v2.1 proposed profile and routing design contracts",
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "modelId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modelVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "executionBackend": {
+          "enum": [
+            "COMFY_UI",
+            "MLX_NATIVE",
+            "OLLAMA",
+            "LOCAL_HTTP",
+            "LOCAL_CLI",
+            "CLOUD_API",
+            "MOCK"
+          ]
+        },
+        "executionMode": {
+          "enum": [
+            "LOCAL",
+            "CLOUD"
+          ]
+        },
+        "supportedPlatforms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "supportedArchitectures": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "appleSilicon": {
+          "enum": [
+            "DOCUMENTED",
+            "EXPERIMENTAL",
+            "UNVERIFIED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "m1MaxStatus": {
+          "enum": [
+            "VERIFIED",
+            "UNVERIFIED",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "releasedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "apiEndpoint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "downloadUrl": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uri"
+        },
+        "modelCapabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "AUDIO_DRIVEN_LIPSYNC",
+              "AUDIO_TO_VIDEO",
+              "BACKGROUND_PRESERVATION",
+              "CHARACTER_ANIMATION",
+              "CHARACTER_REPLACEMENT",
+              "EMOTIONAL_TTS",
+              "FACE_EXPRESSION_TRANSFER",
+              "FIXED_VOICE",
+              "IMAGE_EDIT",
+              "IMAGE_GENERATE",
+              "IMAGE_TO_VIDEO",
+              "MOTION_TRANSFER",
+              "MULTILINGUAL_TTS",
+              "PERFORMANCE_TRANSFER",
+              "POSE_CONDITIONING",
+              "QUALITY_CHECK",
+              "SCRIPT",
+              "STT",
+              "TEXT_TO_VIDEO",
+              "TTS",
+              "VIDEO_EDIT",
+              "VOICE_CLONE",
+              "VOICE_DESIGN"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "AUDIO_DRIVEN_LIPSYNC",
+              "AUDIO_TO_VIDEO",
+              "BACKGROUND_PRESERVATION",
+              "CHARACTER_ANIMATION",
+              "CHARACTER_REPLACEMENT",
+              "EMOTIONAL_TTS",
+              "FACE_EXPRESSION_TRANSFER",
+              "FIXED_VOICE",
+              "IMAGE_EDIT",
+              "IMAGE_GENERATE",
+              "IMAGE_TO_VIDEO",
+              "MOTION_TRANSFER",
+              "MULTILINGUAL_TTS",
+              "PERFORMANCE_TRANSFER",
+              "POSE_CONDITIONING",
+              "QUALITY_CHECK",
+              "SCRIPT",
+              "STT",
+              "TEXT_TO_VIDEO",
+              "TTS",
+              "VIDEO_EDIT",
+              "VOICE_CLONE",
+              "VOICE_DESIGN"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "supportedQuantizations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "supportedResolutions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "supportedFrameRates": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "uniqueItems": true
+        },
+        "minDurationSec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "maxDurationSec": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "minimumMemoryGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "recommendedMemoryGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "estimatedPeakMemoryGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "downloadSizeGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "pricing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "unit": {
+                "enum": [
+                  "output_second",
+                  "input_audio_second",
+                  "image_output_1k_approx",
+                  "text_input_million_tokens",
+                  "input_million_tokens",
+                  "output_million_tokens",
+                  "input_million_tokens_floor",
+                  "output_million_tokens_floor",
+                  "image_input_million_tokens",
+                  "image_output_million_tokens",
+                  "thousand_characters",
+                  "text_output_million_tokens",
+                  "video_output_million_tokens",
+                  "provider_count",
+                  "provider_video_second"
+                ]
+              },
+              "priceUsd": {
+                "type": "number",
+                "minimum": 0
+              },
+              "option": {
+                "type": "string"
+              },
+              "sourceUrl": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "required": [
+              "unit",
+              "priceUsd",
+              "option",
+              "sourceUrl"
+            ]
+          }
+        },
+        "license": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "runtimeLicense": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "commercialUsePolicy": {
+          "enum": [
+            "UNVERIFIED",
+            "APPROVED",
+            "PROHIBITED"
+          ]
+        },
+        "saasUsagePolicy": {
+          "enum": [
+            "UNVERIFIED",
+            "APPROVED",
+            "PROHIBITED"
+          ]
+        },
+        "licenseVerificationStatus": {
+          "enum": [
+            "UNVERIFIED",
+            "VERIFIED",
+            "DENIED"
+          ]
+        },
+        "availabilityStatus": {
+          "enum": [
+            "DISABLED",
+            "AVAILABLE",
+            "DEPRECATED"
+          ]
+        },
+        "verificationStatus": {
+          "enum": [
+            "OFFICIAL_DOCS",
+            "PROVIDER_DOCS",
+            "COMMUNITY_DOCS",
+            "EXPERIMENTAL",
+            "UNVERIFIED"
+          ]
+        },
+        "benchmarkStatus": {
+          "enum": [
+            "NOT_RUN",
+            "FAILED",
+            "PASSED"
+          ]
+        },
+        "sourceUrls": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://"
+          },
+          "uniqueItems": true
+        },
+        "verifiedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "limitations": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fallbackModels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "productionEnabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "modelId",
+        "modelVersion",
+        "provider",
+        "executionBackend",
+        "executionMode",
+        "supportedPlatforms",
+        "supportedArchitectures",
+        "appleSilicon",
+        "m1MaxStatus",
+        "releasedAt",
+        "apiEndpoint",
+        "downloadUrl",
+        "modelCapabilities",
+        "capabilities",
+        "supportedQuantizations",
+        "supportedResolutions",
+        "supportedFrameRates",
+        "minDurationSec",
+        "maxDurationSec",
+        "minimumMemoryGb",
+        "recommendedMemoryGb",
+        "estimatedPeakMemoryGb",
+        "downloadSizeGb",
+        "pricing",
+        "license",
+        "runtimeLicense",
+        "commercialUsePolicy",
+        "saasUsagePolicy",
+        "licenseVerificationStatus",
+        "availabilityStatus",
+        "verificationStatus",
+        "benchmarkStatus",
+        "sourceUrls",
+        "verifiedAt",
+        "limitations",
+        "fallbackModels",
+        "productionEnabled"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "executionBackend": {
+                "const": "CLOUD_API"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "executionMode": {
+                "const": "CLOUD"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "executionMode": {
+                "const": "LOCAL"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "productionEnabled": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "availabilityStatus": {
+                "const": "AVAILABLE"
+              },
+              "licenseVerificationStatus": {
+                "const": "VERIFIED"
+              },
+              "benchmarkStatus": {
+                "const": "PASSED"
+              },
+              "verificationStatus": {
+                "not": {
+                  "enum": [
+                    "UNVERIFIED",
+                    "EXPERIMENTAL"
+                  ]
+                }
+              },
+              "executionBackend": {
+                "not": {
+                  "const": "MOCK"
+                }
+              },
+              "verifiedAt": {
+                "type": "string",
+                "format": "date"
+              },
+              "sourceUrls": {
+                "minItems": 1
+              },
+              "capabilities": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "projectRouting": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "enum": [
+            "LOCAL_FIRST",
+            "COST_FIRST",
+            "QUALITY_FIRST",
+            "SPEED_FIRST",
+            "BALANCED",
+            "MANUAL"
+          ]
+        },
+        "scenes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sceneId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "policy": {
+                "enum": [
+                  "LOCAL_FIRST",
+                  "COST_FIRST",
+                  "QUALITY_FIRST",
+                  "SPEED_FIRST",
+                  "BALANCED",
+                  "MANUAL"
+                ]
+              },
+              "profileKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxCostKrw": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "sceneId",
+              "policy"
+            ]
+          },
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "policy"
+      ]
+    },
+    "sceneExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sceneId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requiredCapabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "AUDIO_DRIVEN_LIPSYNC",
+              "AUDIO_TO_VIDEO",
+              "BACKGROUND_PRESERVATION",
+              "CHARACTER_ANIMATION",
+              "CHARACTER_REPLACEMENT",
+              "EMOTIONAL_TTS",
+              "FACE_EXPRESSION_TRANSFER",
+              "FIXED_VOICE",
+              "IMAGE_EDIT",
+              "IMAGE_GENERATE",
+              "IMAGE_TO_VIDEO",
+              "MOTION_TRANSFER",
+              "MULTILINGUAL_TTS",
+              "PERFORMANCE_TRANSFER",
+              "POSE_CONDITIONING",
+              "QUALITY_CHECK",
+              "SCRIPT",
+              "STT",
+              "TEXT_TO_VIDEO",
+              "TTS",
+              "VIDEO_EDIT",
+              "VOICE_CLONE",
+              "VOICE_DESIGN"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "videoMode": {
+          "enum": [
+            "GENERAL",
+            "ANIMATION",
+            "REPLACEMENT",
+            "AUDIO_TO_VIDEO",
+            "LIPSYNC"
+          ]
+        },
+        "characterAssetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAssetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "maskAssetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "referenceImageAssetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "voiceProfileId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "audioAssetId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "measuredDurationMs": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "timelinePolicy": {
+              "enum": [
+                "ADJUST_SCENE",
+                "REWRITE_AND_REGENERATE"
+              ]
+            }
+          },
+          "required": [
+            "voiceProfileId",
+            "timelinePolicy"
+          ]
+        }
+      },
+      "required": [
+        "sceneId",
+        "requiredCapabilities",
+        "videoMode"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "videoMode": {
+                "const": "ANIMATION"
+              }
+            },
+            "required": [
+              "videoMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "characterAssetId",
+              "sourceAssetId"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "videoMode": {
+                "const": "REPLACEMENT"
+              }
+            },
+            "required": [
+              "videoMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "characterAssetId",
+              "sourceAssetId",
+              "maskAssetId"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "videoMode": {
+                "const": "AUDIO_TO_VIDEO"
+              }
+            },
+            "required": [
+              "videoMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "referenceImageAssetId",
+              "audio"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "videoMode": {
+                "const": "LIPSYNC"
+              }
+            },
+            "required": [
+              "videoMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "sourceAssetId",
+              "audio"
+            ]
+          }
+        }
+      ]
+    },
+    "capability": {
+      "enum": [
+        "AUDIO_DRIVEN_LIPSYNC",
+        "AUDIO_TO_VIDEO",
+        "BACKGROUND_PRESERVATION",
+        "CHARACTER_ANIMATION",
+        "CHARACTER_REPLACEMENT",
+        "EMOTIONAL_TTS",
+        "FACE_EXPRESSION_TRANSFER",
+        "FIXED_VOICE",
+        "IMAGE_EDIT",
+        "IMAGE_GENERATE",
+        "IMAGE_TO_VIDEO",
+        "MOTION_TRANSFER",
+        "MULTILINGUAL_TTS",
+        "PERFORMANCE_TRANSFER",
+        "POSE_CONDITIONING",
+        "QUALITY_CHECK",
+        "SCRIPT",
+        "STT",
+        "TEXT_TO_VIDEO",
+        "TTS",
+        "VIDEO_EDIT",
+        "VOICE_CLONE",
+        "VOICE_DESIGN"
+      ]
+    }
+  }
+}

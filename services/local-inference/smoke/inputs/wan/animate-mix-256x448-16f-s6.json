@@ -1,0 +1,30 @@
+{
+  "profileKey": "wan22.animate.mlx.mix",
+  "capability": "CHARACTER_REPLACEMENT",
+  "modelDir": "/Users/stufit/AIStudio/models/Wan-AI/Wan2.2-Animate-14B",
+  "parameters": {
+    "seed": 42
+  },
+  "output": {
+    "width": 256,
+    "height": 448,
+    "fps": 16,
+    "durationMs": 1000
+  },
+  "inputs": [
+    {
+      "role": "source_video",
+      "assetId": "smoke_wan_animate_driving",
+      "path": "/Users/stufit/orca/ai_creative_studio/services/local-inference/smoke/inputs/wan/animate_driving_480x832_30fps_2s.mp4"
+    },
+    {
+      "role": "character_image",
+      "assetId": "smoke_wan_animate_character",
+      "path": "/Users/stufit/orca/ai_creative_studio/services/local-inference/smoke/inputs/wan/animate_character_480x832.png"
+    }
+  ],
+  "outDir": "/Users/stufit/AIStudio/cache/jobs/smoke-wan-animate-mix-256x448-16f-s6/out",
+  "options": {
+    "steps": 6
+  }
+}

@@ -1,0 +1,130 @@
+{
+  "projectRouting": {
+    "projectExample": "affiliate_ugc",
+    "routing": {
+      "policy": "LOCAL_FIRST",
+      "scenes": [
+        {
+          "sceneId": "ugc_intro",
+          "policy": "MANUAL",
+          "profileKey": "ltx25.mlx.a2v",
+          "maxCostKrw": 500
+        }
+      ]
+    }
+  },
+  "sceneExecutions": [
+    {
+      "sceneId": "ugc_intro",
+      "requiredCapabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "videoMode": "AUDIO_TO_VIDEO",
+      "referenceImageAssetId": "asset_creator_demo",
+      "audio": {
+        "voiceProfileId": "voice_demo_v1",
+        "audioAssetId": "asset_tts_demo",
+        "measuredDurationMs": 4900,
+        "timelinePolicy": "ADJUST_SCENE"
+      }
+    },
+    {
+      "sceneId": "dance_move",
+      "requiredCapabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION"
+      ],
+      "videoMode": "ANIMATION",
+      "characterAssetId": "asset_character_demo",
+      "sourceAssetId": "asset_dance_demo"
+    },
+    {
+      "sceneId": "dance_replace",
+      "requiredCapabilities": [
+        "CHARACTER_REPLACEMENT",
+        "BACKGROUND_PRESERVATION"
+      ],
+      "videoMode": "REPLACEMENT",
+      "characterAssetId": "asset_character_demo",
+      "sourceAssetId": "asset_video_demo",
+      "maskAssetId": "asset_mask_demo"
+    }
+  ],
+  "worker": {
+    "workerId": "local-mac-demo",
+    "workerVersion": "design-example",
+    "protocolVersion": "2.1",
+    "platform": "macOS",
+    "architecture": "arm64",
+    "hardwareProfileId": "m1-max-64gb",
+    "device": "Metal",
+    "executionBackends": [
+      "MLX_NATIVE",
+      "COMFY_UI",
+      "OLLAMA"
+    ],
+    "maxConcurrency": 1,
+    "status": "READY",
+    "heartbeatAt": "2026-12-12T00:00:00Z",
+    "installedProfileKeys": [],
+    "resources": {
+      "unifiedMemoryBytes": 68719476736,
+      "processResidentBytes": null,
+      "mlxPeakBytes": null,
+      "swapBytes": null,
+      "memoryPressure": "UNKNOWN",
+      "availableDiskBytes": null
+    }
+  },
+  "jobRequest": {
+    "attemptId": "attempt_demo",
+    "idempotencyKey": "attempt_demo:manifest-demo",
+    "profileKey": "ltx25.mlx.a2v",
+    "capability": "AUDIO_TO_VIDEO",
+    "requiredCapabilities": [
+      "AUDIO_TO_VIDEO"
+    ],
+    "executionMode": "LOCAL_ONLY",
+    "manifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "inputs": [
+      {
+        "role": "character_image",
+        "assetId": "asset_creator_demo",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      {
+        "role": "approved_audio",
+        "assetId": "asset_tts_demo",
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+      }
+    ],
+    "output": {
+      "width": 480,
+      "height": 848,
+      "fps": 24,
+      "durationMs": 4900
+    },
+    "parameters": {
+      "prompt": "가상 진행자가 카메라를 바라보며 제품 안내를 한다.",
+      "language": "ko",
+      "seed": 42
+    },
+    "profileRevision": "design-example"
+  },
+  "jobStatus": {
+    "workerJobId": "worker_job_demo",
+    "attemptId": "attempt_demo",
+    "status": "SUCCEEDED",
+    "progress": 1,
+    "artifacts": [
+      {
+        "role": "video",
+        "objectKey": "demo/result.mp4",
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "contentType": "video/mp4",
+        "bytes": 1024
+      }
+    ],
+    "error": null
+  }
+}

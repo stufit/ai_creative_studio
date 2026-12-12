@@ -16,6 +16,8 @@ export const projectInputSchema = z.object({
   motionOperation: z.enum(MOTION_OPERATIONS).optional(),
   /** v2.1: licensed soundtrack. Checked by the rights gate like any other input asset. */
   audioAssetId: id.optional(),
+  compositeBackgroundAssetId: id.optional(),
+  compositeOcclusionAssetId: id.optional(),
   rightsRecordId: id.optional(),
   productId: id.optional(),
   productVersionId: id.optional(),
@@ -36,7 +38,8 @@ function unique(a: string[]): boolean { return new Set(a).size === a.length; }
 const COMMERCIAL_REQUIRED = ['productId', 'productVersionId', 'variantId', 'brandVersionId', 'campaignId',
   'claimIds', 'rightsRecordId', 'destinationId', 'productRenderMode'] as const;
 const ENTERTAINMENT_FORBIDDEN = ['productId', 'productVersionId', 'variantId', 'brandVersionId', 'campaignId',
-  'claimIds', 'offerSnapshotId', 'affiliateLinkId', 'clientId', 'destinationId', 'productRenderMode'] as const;
+  'claimIds', 'offerSnapshotId', 'affiliateLinkId', 'clientId', 'destinationId', 'productRenderMode',
+  'compositeBackgroundAssetId', 'compositeOcclusionAssetId'] as const;
 
 /**
  * v2.x project creation contract (2.1 adds audioAssetId, STATIC_MOTION, 5–60s). Mirrors project.schema.json including its allOf conditionals;

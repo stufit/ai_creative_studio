@@ -17,6 +17,13 @@ export interface UnitOfWork {
   commit(): Promise<void>;
   /** Give up the execution lease if it is still held. Safe to call more than once. */
   release(): Promise<void>;
+  /**
+   * Heartbeat: push the execution lease's expiry out by another `leaseMs`. Resolves false when the lease is no longer
+   * ours (expired and taken over, or released). Present only on units that hold a lease (`exclusive`); in memory there is none.
+   */
+  renewLease?: () => Promise<boolean>;
+  /** Lease duration. The engine renews every leaseMs / 3 while it waits on a provider. */
+  leaseMs?: number;
 }
 
 export interface UnitScope {

@@ -1,0 +1,10 @@
+{
+  "profileKey": "whisper.local",
+  "capability": "STT",
+  "modelDir": "/Users/stufit/AIStudio/models/mlx-community/does-not-exist",
+  "parameters": {},
+  "output": {},
+  "inputs": [],
+  "outDir": "/Users/stufit/AIStudio/cache/smoke/light/error-missing-model",
+  "options": {}
+}

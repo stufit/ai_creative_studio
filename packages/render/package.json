@@ -6,6 +6,7 @@
   "types": "./src/index.ts",
   "dependencies": {
     "@acs/contracts": "workspace:*",
-    "@acs/quality": "workspace:*"
+    "@acs/quality": "workspace:*",
+    "sharp": "^0.35.6"
   }
 }

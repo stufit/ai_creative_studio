@@ -1,0 +1,29 @@
+{
+  "profileKey": "qwen.tts.0.6b.customvoice",
+  "capability": "TTS",
+  "modelDir": "/Users/stufit/AIStudio/models/mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16",
+  "parameters": {
+    "prompt": "안녕하세요. 오늘 소개할 제품은 휴대용 미니 가습기입니다.",
+    "language": "ko",
+    "voiceProfileId": "ko-female-1",
+    "seed": 42
+  },
+  "output": {},
+  "inputs": [],
+  "outDir": "/Users/stufit/AIStudio/cache/smoke/light/tts-0.6b-ko",
+  "options": {
+    "voices": {
+      "ko-female-1": "sohee",
+      "en-male-1": "ryan",
+      "en-male-2": "aiden",
+      "zh-female-1": "vivian",
+      "zh-female-2": "serena",
+      "zh-male-1": "uncle_fu",
+      "ja-female-1": "ono_anna"
+    },
+    "defaultVoice": "sohee",
+    "defaultLanguage": "auto",
+    "maxTokens": 1024,
+    "defaultSeed": 0
+  }
+}

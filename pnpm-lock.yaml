@@ -80,6 +80,9 @@ importers:
       '@acs/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@acs/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@acs/workflows':
         specifier: workspace:*
         version: link:../../packages/workflows
@@ -246,6 +249,9 @@ importers:
       '@acs/quality':
         specifier: workspace:*
         version: link:../quality
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@22.20.8)
 
   packages/workflows:
     dependencies:
@@ -2022,8 +2028,7 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@img/colour@1.1.0':
-    optional: true
+  '@img/colour@1.1.0': {}
 
   '@img/sharp-darwin-arm64@0.35.6':
     optionalDependencies:
@@ -3184,7 +3189,6 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 22.20.8
-    optional: true
 
   side-channel-list@1.0.1:
     dependencies:

@@ -11,6 +11,7 @@ import { Semaphore } from './budget';
 import { type Actor, type Approval, InMemoryStore, type ProjectRecord, type PublishJob } from './domain';
 import { Engine } from './engine';
 import { InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
+import { type PollPolicyResolver, abandonsUnit } from './polling';
 import { InMemoryQueue, type JobQueue, type QueueJob } from './queue';
 
 /** SNS publishing port. Phase 1 ships no real implementation; without one, publish requests are refused. */
@@ -32,6 +33,12 @@ export interface StudioOptions {
   fx?: FxSnapshot;
   now?: () => Date;
   paidProvidersEnabled?: boolean;
+  /** Backoff/deadline per provider call (see createPollPolicyResolver). Default: real backoff, zero delay for mock models. */
+  pollPolicy?: PollPolicyResolver;
+  /** Wait between provider polls; tests inject a fake that advances the injected clock. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** Jitter source in [0, 1). */
+  random?: () => number;
 }
 
 /** Working context of one operation. */
@@ -48,6 +55,7 @@ export class Studio {
   private readonly now: () => Date;
   private readonly publisher?: Publisher;
   private readonly fx: FxSnapshot;
+  private readonly stopping = new AbortController();
 
   constructor(private readonly o: StudioOptions) {
     this.queue = o.queue ?? new InMemoryQueue();
@@ -74,12 +82,22 @@ export class Studio {
       store: u.store, registry: this.o.registry, providers: this.o.providers, template: this.o.template, renderer: this.o.renderer ?? new MockRenderer(),
       fx: this.fx, now: this.now, paidProvidersEnabled: this.o.paidProvidersEnabled ?? false,
       ledger: u.ledger, recordAttempt: u.recordAttempt, localGpu: this.localGpu,
+      pollPolicy: this.o.pollPolicy, sleep: this.o.sleep, random: this.o.random,
+      renewLease: u.renewLease, leaseMs: u.leaseMs, signal: this.stopping.signal,
     });
   }
 
   /**
+   * Worker shutdown: nodes that are waiting on a provider stop polling at once and fail their queue job with
+   * CONFLICT/INTERRUPTED. The provider task keeps running; the redelivered job resumes it from the recorded external id.
+   * Irreversible for this Studio instance.
+   */
+  interrupt(): void { this.stopping.abort(); }
+
+  /**
    * Run one operation as a unit of work. Changes are committed when it succeeds AND when it is refused with a
-   * DomainError (refusals leave audit rows and may revoke approvals). Unexpected errors commit nothing.
+   * DomainError (refusals leave audit rows and may revoke approvals). Unexpected errors commit nothing, and neither
+   * do the "deliver again later" conflicts (lost commit race, lost lease, worker shutdown).
    */
   private async work<T>(scope: UnitScope, fn: (c: Ctx) => Promise<T> | T): Promise<T> {
     const u = await this.persistence.open(scope);
@@ -89,7 +107,7 @@ export class Studio {
       await u.commit();
       return out;
     } catch (e) {
-      if (e instanceof DomainError && e.reason !== 'VERSION_CONFLICT') await u.commit();
+      if (e instanceof DomainError && !abandonsUnit(e)) await u.commit();
       throw e;
     } finally {
       await u.release();

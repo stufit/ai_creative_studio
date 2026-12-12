@@ -1,0 +1,20 @@
+{
+  "profileKey": "qwen35.9b.mlx",
+  "capability": "SCRIPT",
+  "modelDir": "/Users/stufit/AIStudio/models/mlx-community/Qwen3.5-9B-4bit",
+  "parameters": {
+    "prompt": "당신은 숏폼 제품 광고 스토리보드 작가입니다. 아래 제품으로 15초 분량의 세로형 광고 스토리보드를 작성하세요.\n\n제품: 휴대용 미니 가습기 (가상의 무브랜드 제품)\n특징: 300ml 물탱크, USB-C 충전, 무소음, 한 손 크기\n타깃: 건조한 사무실에서 일하는 20~30대 직장인\n\n반드시 아래 JSON 스키마를 따르는 JSON 객체 하나만 출력하세요. 설명, 마크다운, 코드블록은 쓰지 마세요.\n\n{\n  \"title\": \"문자열\",\n  \"durationSec\": 15,\n  \"scenes\": [\n    {\n      \"index\": 1,\n      \"durationSec\": 5,\n      \"visual\": \"화면 묘사 (한국어)\",\n      \"narration\": \"내레이션 문장 (한국어)\",\n      \"imagePrompt\": \"image generation prompt in English\"\n    }\n  ]\n}\n\n조건: scenes는 정확히 3개, 각 scene의 durationSec 합계는 15.",
+    "seed": 42
+  },
+  "output": {},
+  "inputs": [],
+  "outDir": "/Users/stufit/AIStudio/cache/smoke/light/cancel-script",
+  "options": {
+    "maxTokens": 2048,
+    "temperature": 0.7,
+    "topP": 0.8,
+    "topK": 20,
+    "enableThinking": false,
+    "defaultSeed": 0
+  }
+}

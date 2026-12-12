@@ -47,7 +47,7 @@
 | C21 | L | README "v1.1 파일은 보존했다"지만 저장소에 v1.1 파일이 없다. MODEL_REVIEW 제목은 옛 이름(AI Shortform Studio), compose의 DB 이름도 `shortform` | 동작에 영향 없음. 그대로 둠 |
 | C22 | L | script의 장면 `purpose`가 프로젝트 `purpose`와 이름이 같고 의미가 다르다 | 코드에서는 `SCENE_PURPOSES`로 구분 |
 | C23 | L | ENTERTAINMENT의 `affiliateLinkId` 금지가 스키마에 두 번 정의됨(중복, 모순 아님) | 그대로 |
-| C24 | L | ARCH §10.2는 provider-poll 큐를 분리하라고 하지만 DAG 템플릿에는 폴링 노드가 없다 | Phase 1은 노드 안에서 폴링. 실제 공급자 연동 시 분리(P1-POLL) |
+| C24 | L | ARCH §10.2는 provider-poll 큐를 분리하라고 하지만 DAG 템플릿에는 폴링 노드가 없다 | 노드 내 backoff 폴링과 lease 갱신으로 확정(P1-POLL, ADR-0012) |
 | C25 | L | 8주·1인·직장 병행 일정에 비해 P0 범위가 넓다(광고 4형식 + 댄스 + 드라마 + 2개 플랫폼 발행 + 정산) | 모순은 아니나 일정 위험. 지원 매트릭스로 범위를 명시적으로 통제 |
 
 ## 3. 사용자 결정이 필요한 항목

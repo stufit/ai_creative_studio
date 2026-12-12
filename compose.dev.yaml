@@ -1,4 +1,6 @@
 # Development only. Set POSTGRES_PASSWORD in .env before running.
+# v2.1: run MLX, MPS, ComfyUI, Ollama and the future inference server natively on macOS.
+# This compose file hosts PostgreSQL and Redis. See LOCAL_MODEL_INSTALLATION.md.
 services:
   postgres:
     image: postgres:17
@@ -7,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: shortform
     ports:
-      - '127.0.0.1:5432:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,7 +21,7 @@ services:
     image: redis:7.4-alpine
     command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
     ports:
-      - '127.0.0.1:6379:6379'
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
     volumes:
       - redisdata:/data
     healthcheck:

@@ -6,6 +6,8 @@ AI로 숏폼 영상(9:16, 5~60초)을 만드는 제작 시스템이다. **광고
 > 파이프라인 전체가 **Mock Provider**로 end-to-end 동작하고, 상태는 PostgreSQL 17에 저장된다.
 > 실제 AI 모델, 유료 API, SNS 발행은 **연결되어 있지 않다.** 지금 만들어지는 영상은 실제 파일이 아니라 자리표시 결과물이다.
 
+**v2.1 설계 (2026-12-12)**는 광고·커머스와 엔터테인먼트를 같은 MVP로 개발한다. M1 Max 64GB에서 LTX 2.5 Distilled MLX의 일반 영상, Wan Animate의 모션 전이·인물 교체, Qwen3-TTS의 음성을 우선 검증한다. 상용 이미지는 Nano Banana 3, 로컬 이미지는 FLUX.2 Klein 4B가 비교 출발점이다. 실행 프로필·품질·원가·라이선스 승격 기준은 [기술 설계서](AI_CREATIVE_STUDIO_ARCHITECTURE.md)에 정리했다.
+
 ## 목차
 
 1. [핵심 원칙](#1-핵심-원칙)
@@ -52,11 +54,11 @@ AI로 숏폼 영상(9:16, 5~60초)을 만드는 제작 시스템이다. **광고
 - 권리·claim·목적지·가격·예산·승인 게이트와 상태 기계
 - PostgreSQL 저장, API와 워커의 프로세스 분리, 재시작 후 이어서 진행
 - 예산 한도의 동시성 보장, 중복 호출 방지, 호출 도중 중단 시 자동 재제출 금지
+- `ACS_LOCAL_INFERENCE_URL`로 로컬 추론 워커 연결. 프로필은 smoke PASS 또는 명시적 allowlist를 통해 활성화
+- `ACS_RENDERER=ffmpeg`로 실제 MP4 렌더링. DAG를 실행하는 프로세스에 설정하고 실제 추론 에셋과 PNG 합성을 사용한다. 기본 출력은 `$ACS_LOCAL_HOME/renders`
 
 **안 된다 (아직 만들지 않았다)**
 
-- 실제 AI 모델 호출 — 어댑터는 Mock뿐이다
-- 실제 영상 렌더링 — FFmpeg 렌더러가 없다
 - SNS 발행 — 발행기가 연결되어 있지 않아 요청하면 `PUBLISH_DISABLED`로 거절된다
 - 로그인 — 개발용 헤더(`x-user-id`, `x-workspace-id`)로 사용자를 구분한다. **공유 환경에 배포하면 안 된다**
 - 제품·브랜드·권리 등록 API — 데이터는 데모 시드로만 넣을 수 있다
@@ -103,8 +105,10 @@ curl -s http://127.0.0.1:4000/v1/projects/$ID "${H[@]}"
 cp .env.example .env
 # .env에서 POSTGRES_PASSWORD를 정하고, DATABASE_URL에는 그 비밀번호를 직접 적는다
 # (Node의 --env-file은 ${POSTGRES_PASSWORD} 치환을 하지 않는다)
+# 5432·6379가 이미 쓰이고 있으면 POSTGRES_PORT·REDIS_PORT를 바꾸고 DATABASE_URL·REDIS_URL의 포트도 같이 바꾼다
 
 pnpm db:up         # PostgreSQL 17 + Redis 7.4 (127.0.0.1에만 열린다)
+pnpm db:generate   # Prisma Client 생성 (pnpm은 설치 시 prisma postinstall을 실행하지 않는다)
 pnpm db:migrate    # 마이그레이션 6개 적용
 
 # 터미널 1 — API (요청을 받아 큐에 넣기만 한다)
@@ -234,6 +238,7 @@ infra/db/         DB 무결성 검사 SQL
 | 변수 | 기본 | 설명 |
 |---|---|---|
 | `POSTGRES_PASSWORD` | — | compose의 PostgreSQL 비밀번호 |
+| `POSTGRES_PORT` · `REDIS_PORT` | `5432` · `6379` | compose가 호스트에 여는 포트. 바꾸면 아래 URL의 포트도 맞춘다 |
 | `DATABASE_URL` | — | PostgreSQL 연결 문자열. 비밀번호를 직접 적는다 |
 | `REDIS_URL` | `redis://127.0.0.1:6379` | BullMQ용 Redis |
 | `API_PORT` · `API_HOST` | `4000` · `127.0.0.1` | API 바인딩. 기본은 로컬 전용 |
@@ -290,28 +295,31 @@ PostgreSQL 테스트는 실행할 때마다 임시 데이터베이스를 만들�
 | `DB_MIGRATION_PLAN.md` | 마이그레이션 구성, 제약, 검증, 스키마 변경 절차 |
 | `IMPLEMENTATION_TASKS.md` | 작업 목록과 인수 테스트 추적 |
 | `DESIGN_REVIEW.md` | 설계서 검토에서 찾은 모순 25건과 결정 |
-| `adr/0001`~`0011` | 설계 결정 기록 (스택, 실행 모드, 승인 게이트, 예산, 저장소 등) |
+| `adr/0001`~`0012` | 설계 결정 기록 (스택, 실행 모드, 승인 게이트, 예산, 저장소 등) |
 
 **설계 패키지 (루트) — 구현의 기준 문서**
 
 1. `AI_CREATIVE_STUDIO_ARCHITECTURE.md` — 공통 시스템, 로컬 실행, 상용 API, DB·큐·편집·게시
 2. `COMMERCE_ADVERTISING_DESIGN.md` — 자사·제휴·고객사 광고, 제품 보존, claim, 구매 경로, 캠페인, 정책
 3. `project.schema.json` · `script.schema.json` · `product.schema.json`과 예제 — API 계약. 예제는 가상의 데이터이며 실제 상품 승인 자료가 아니다
-4. `workflow-template.example.json` — 조건부 DAG 설계
-5. `model-registry.example.json` · `MODEL_REVIEW_2026-12-11.md` · `model-pricing.csv` — 모델·가격 검토 스냅샷. **모든 모델이 비활성**이며, 계정·가격·라이선스를 다시 확인하기 전에는 실행하지 않는다
+4. `workflow-template.example.json` — 현행 Mock 호환 DAG와 새 `design` 분기
+5. `model-registry.example.json` · [모델 검토](MODEL_REVIEW_2026-12-11.md) · `model-pricing.csv` — 기존 런타임 호환 스냅샷과 v2.1 실행 프로필. 모든 실제 모델은 비활성
 6. `ACCEPTANCE_TESTS.md` · `CHANGELOG.md` · `validate_design.py` — 인수 테스트 계획, 변경 이력, 정적 검사
-7. `benchmark_template.csv` · `ad-benchmark-template.csv` — 결과 입력용 빈 양식
+7. `benchmark_template.csv` · `ad-benchmark-template.csv` · `video-benchmark-template.csv` — 공통·광고·영상 벤치마크 양식
+8. [로컬 추론 설계](LOCAL_INFERENCE_DESIGN.md) · [macOS 설치](LOCAL_MODEL_INSTALLATION.md) — 로컬 Worker의 역할, GPU 동시성, 등록·생성·조회·취소 계약
+9. [벤치마크 계획](LTX_WAN_BENCHMARK_PLAN.md) · [제작 원가](PRODUCTION_COST_MODEL.md) · [라이선스 검토](MODEL_LICENSE_REVIEW.md) — 초기 도입 판단과 계정·권리 검토
 
-계약 버전은 v2.1이다(2.0 요청도 받는다). v1.1의 `engine` 필드는 `purpose`/`format`으로 바뀌었고, 기존 데이터를 옮기는 코드는 없다.
+계약 버전은 v2.1이다(2.0 요청도 받는다). 새 장면별 실행 정책과 추론 계약은 설계 overlay이며 현재 프로젝트 요청/대본 형식에 바로 전송하지 않는다. `execution-profile.example.json`과 `local-worker.schema.json`에서 예시와 스키마를 볼 수 있다. v1.1의 `engine` 필드는 `purpose`/`format`으로 바뀌었고, 기존 데이터를 옮기는 코드는 없다.
 
 ## 11. 로드맵
 
-| 순서 | 작업 | 이유 |
-|---|---|---|
-| 1 | 제품·브랜드·claim·캠페인·목적지 등록 API (P1-PRODUCT-API) | 지금은 시드 없이 광고 프로젝트를 만들 수 없다 |
-| 2 | FFmpeg 실제 렌더러 | 실제 영상 파일을 만든다 |
-| 3 | 로컬 어댑터(ComfyUI·Ollama), 폴링 큐, 실행 점유 연장 | 첫 실제 모델 연결 |
-| 4 | 인증 (P1-AUTH) | 개발용 헤더 제거 |
-| 이후 | 벤치마크 클립 경로, 유료 모델 1종의 승인 절차, SNS 발행, 성과 수집 | `docs/IMPLEMENTATION_TASKS.md` |
+초기 2주는 Track A~D의 검증을 병행한다. 4주차까지 제품 광고 30초, 드라마·댄스/교체, 고정 음성 UGC의 품질·시간·원가를 비교한다. 이후 8주 MVP 범위는 벤치마크 결과와 권리 확보 여부에 맞춰 결정한다.
 
-유료 모델과 SNS 발행은 스모크 테스트, 권리 검토, 견적 확인, 관리자 승인을 거친 뒤에만 연결한다(`docs/adr/0006`).
+| 트랙 | 첫 검증 |
+|---|---|
+| A 공통 인프라 | Local Inference Worker와 Registry, Provider Adapter, FFmpeg 실제 렌더, 권한·상품 등록 |
+| B 제품 광고 | 제품/claim/제품 에셋 등록, Nano Banana·LTX·Qwen3-TTS 비교 및 30초 LOCKED_COMPOSITE |
+| C 모션·엔터테인먼트 | Wan Animate MOVE/MIX, LTX Motion Transfer/Kling 비교, 드라마 일반 영상 |
+| D AI UGC | 고정 캐릭터·음성, Qwen3-TTS, LTX A2V와 립싱크·광고 고지 |
+
+실제 클라우드·유료 모델 사용과 SNS 발행은 승인 게이트를 통과한 뒤 연결한다. [8주 계획](AI_CREATIVE_STUDIO_ARCHITECTURE.md#15-mvp-병렬-개발-로드맵완료-기준).
