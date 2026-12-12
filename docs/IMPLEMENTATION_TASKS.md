@@ -1,6 +1,6 @@
 # 상세 구현 작업 목록
 
-2026-12-11 기준. 상태: ✅ 완료·검증 / 🟡 부분 / ⬜ 미착수. ID는 문서·코드 주석에서 참조한다.
+2026-12-12 기준. 상태: ✅ 완료·검증 / 🟡 부분 / ⬜ 미착수. ID는 문서·코드 주석에서 참조한다.
 
 ## Phase 1 (이번 단계)
 
@@ -32,7 +32,9 @@
 | P1-RENDER-FFMPEG | FFmpeg 렌더러(argv 호출, 격리 디렉터리), ffprobe + 전체 decode | — | 실제 1080×1920 30fps MP4, A26·T14 |
 | P1-COMPOSITE | 실제 PNG 잠금 합성, 제품 영역 픽셀 보존 검증 | P1-RENDER-FFMPEG | 원본 대비 제품 영역 차이 0, A11·A12 실제 이미지로 |
 | P1-POLL | 공급자 폴링 큐 분리, 지수 backoff, webhook 수신·서명·재생 방지 | P1-DB-REPO | T05, A28 |
-| P1-LOCAL-ADAPTERS | Ollama(SCRIPT), ComfyUI(이미지·Wan), mlx-audio/whisper 어댑터. 3초 smoke부터 | Mac 설치 | 로컬 댄스 3초 실제 생성, 메모리 압력 기록, T07 |
+| P1-LOCAL-WORKER | 🟡 진행 중 (2026-12-12) — Python Local Inference Worker(`services/local-inference`). `/v1` HTTP 계약, SQLite 작업 저장, 멱등 수락, 단일 GPU 슬롯·호스트 잠금, subprocess 러너, 리소스 계측. 규약: `services/local-inference/PROTOCOL.md` | `local-worker.schema.json` | 계약 테스트 통과, Mock 러너로 수락→진행→결과 등록 |
+| P1-LOCAL-RUNNERS | 🟡 진행 중 (2026-12-12) — MLX 러너와 1~3초 smoke: Qwen3.5 9B(SCRIPT), FLUX.2 Klein 4B(이미지), Qwen3-TTS 0.6B·1.7B, Whisper Turbo, LTX 2.5 Q4/Q8, Wan2.2 TI2V 5B. Wan2.2 Animate는 실행 경로 조사. (v2.1에서 Ollama·ComfyUI 대신 MLX 네이티브가 1차 경로) | P1-LOCAL-WORKER, 모델 다운로드(완료) | 모델별 smoke 결과와 메모리 계측을 `services/local-inference/smoke/`에 기록, T07 |
+| P1-LOCAL-ADAPTERS | 🟡 진행 중 (2026-12-12) — NestJS `local-worker` Provider 어댑터(`packages/providers/src/local-worker`), 워커 인벤토리 → 레지스트리 행, 입력 스테이징, loopback 강제 | P1-LOCAL-WORKER | 가짜 워커 계약 테스트, 실제 워커 연동 테스트, T01 |
 | P1-QUOTE | 견적 갱신·가격 버전 기록, 레지스트리 DB 적재 | P1-DB-REPO | 유료 모델 1종이 가드 조건을 모두 만족하는 절차 문서화 |
 | P1-CLOUD-ADAPTER | fal 어댑터 1종(모션 전이). **실제 호출은 관리자 승인 후에만** | P1-QUOTE, P1-POLL, 계정 | SUBMIT_UNKNOWN reconcile 실동작, 청구 대사 |
 | P1-BENCH | 3~5초 벤치마크 경로(계약 밖), CSV 누적 | 어댑터 | `benchmark_template.csv` 형식 출력 |
