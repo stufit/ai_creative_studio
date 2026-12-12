@@ -388,6 +388,27 @@ export async function publishNow(ctx: PlatformContext, actor: Actor, id: string)
   return { projectState: result.state, posts: out.map((p) => postView(p, ix)) };
 }
 
+/**
+ * Scheduler (due-posts): API posts whose scheduled time has passed are published through publishNow, acting as the
+ * person who approved them (role re-checked). Only with the workspace's mock adapter: `disabled` leaves them SCHEDULED
+ * and `live` does not exist in this build. One call per project (publishNow covers every API channel of the approval);
+ * a refusal is recorded on the posts by publishNow itself (BLOCKED / CANCELED).
+ */
+export async function runDuePosts(ctx: PlatformContext, workspaceId: string): Promise<{ projectId: string; ok: boolean; error?: string }[]> {
+  if ((await ctx.flags(workspaceId)).publishing.adapter !== 'mock') return [];
+  const now = ctx.now().getTime();
+  const due = (await ctx.store.posts.find(workspaceId, { kind: 'API', state: 'SCHEDULED' }))
+    .filter((p) => p.scheduledAtUtc && p.scheduledAtUtc.getTime() <= now && p.registeredBy);
+  const out: { projectId: string; ok: boolean; error?: string }[] = [];
+  for (const post of [...new Map(due.map((p) => [p.projectId, p])).values()]) {
+    try {
+      await publishNow(ctx, { userId: post.registeredBy!, workspaceId }, post.id);
+      out.push({ projectId: post.projectId, ok: true });
+    } catch (e) { out.push({ projectId: post.projectId, ok: false, error: e instanceof Error ? e.message : String(e) }); }
+  }
+  return out;
+}
+
 async function syncJob(ctx: PlatformContext, actor: Actor, job: PublishJob, ix: Index): Promise<Post> {
   const w = actor.workspaceId;
   const existing = (await ctx.store.posts.findOne(w, { publishJobId: job.id }))
