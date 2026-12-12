@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>콘텐츠 라이브러리 · 와이어프레임</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<!-- 정적 와이어프레임. 데이터는 모두 가상 예시이며 실제 상품·성과가 아니다. 원본 조각에서 생성됨. -->
+<div class="app">
+<nav class="side"><div class="logo">AI Creative Studio</div><a href="#">홈</a><div class="grp">제작</div><a class="" href="board.html"><span>제작 보드</span></a><a class="sub" href="wizard.html"><span>새 영상 만들기</span></a><a class="sub" href="#"><span>시리즈·자동화</span></a><a class="on" href="library.html"><span>콘텐츠 라이브러리</span></a><a class="" href="review.html"><span>검수 대기</span><span class="n">3</span></a><div class="grp">게시</div><a class="" href="publish.html"><span>게시 일정</span></a><a class="sub" href="#"><span>추적 링크·랜딩</span></a><div class="grp">상품</div><a class="" href="product.html"><span>상품</span></a><a class="sub" href="#"><span>주장·증빙</span></a><a class="sub" href="#"><span>브랜드</span></a><div class="grp">분석</div><a class="" href="performance.html"><span>성과</span></a><a class="" href="#"><span>비용</span></a><div class="grp">운영</div><a class="" href="#"><span>알림 센터</span><span class="n">5</span></a><a class="" href="#"><span>설정</span></a><a class="later" href="#"><span>고객사 (후속)</span></a></nav>
+<main class="main">
+<div class="top">
+  <h1>콘텐츠 라이브러리 <span class="muted small">영상 → 버전 → 게시물 · 42편</span></h1>
+  <span class="btn ghost desktop-only">외부 영상 추가</span>
+  <span class="btn pri">+ 새 영상</span>
+</div>
+<div class="card" style="margin-bottom:12px">
+  <div class="row">
+    <span class="input" style="flex:1;min-width:180px">🔍 제목·상품·서브ID 검색</span>
+    <span class="chip acc">상태: 전체 ▾</span>
+    <span class="chip">플랫폼: 전체 ▾</span>
+    <span class="chip">목적: 전체 ▾</span>
+    <span class="chip">상품 출처: 전체 ▾</span>
+    <span class="chip desktop-only">시리즈 ▾</span>
+    <span class="chip desktop-only">기간: 최근 30일 ▾</span>
+    <span class="chip desktop-only">☐ 승인 기록 없음(외부)만</span>
+  </div>
+  <div class="row small" style="margin-top:10px">
+    <span class="muted">상태</span>
+    <span class="chip acc">전체 42</span><span class="chip">검수 대기 3</span><span class="chip">예약 4</span><span class="chip ok">게시 28</span><span class="chip bad">차단·실패 2</span>
+    <span class="faint desktop-only" style="margin-left:auto">카드 | <b>표</b></span>
+  </div>
+</div>
+<div class="legend" style="margin-bottom:10px">
+  플랫폼 아이콘: <span class="pf yt">YT</span> 게시됨 · <span class="pf sched yt">YT</span> 예약 · <span class="pf tt manual">TT</span> 수동 링크 등록 · <span class="pf fail">IG</span> 실패
+</div>
+<style>.lib{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))} @media (max-width:767px){.lib{grid-template-columns:1fr 1fr}.lib .card{font-size:12px}}</style>
+<div class="grid lib">
+  <div class="card" style="padding:10px">
+    <div class="thumb v916">9:16 썸네일<span class="chip ok" style="position:absolute;top:6px;left:6px">게시</span></div>
+    <div style="margin:8px 0 4px;font-weight:600">가죽 이어폰 케이스 · 미니어처 공방</div>
+    <div class="row small"><span class="chip acc">자사</span><span class="chip">직접 촬영</span><span class="faint">v3</span></div>
+    <div class="row" style="margin-top:8px"><span class="pf yt">YT</span><span class="pf ig">IG</span><span class="pf tt manual">TT</span><span class="small muted" style="margin-left:auto">7일 12,480회</span></div>
+  </div>
+  <div class="card" style="padding:10px">
+    <div class="thumb v916">9:16 썸네일<span class="chip warn" style="position:absolute;top:6px;left:6px">예약 19:00</span></div>
+    <div style="margin:8px 0 4px;font-weight:600">무선 충전 거치대 30초 소개</div>
+    <div class="row small"><span class="chip warn">쿠팡 제휴</span><span class="chip">직접 촬영</span><span class="faint">v2</span></div>
+    <div class="row" style="margin-top:8px"><span class="pf sched yt">YT</span><span class="pf sched ig">IG</span><span class="small null" style="margin-left:auto">조회 —</span></div>
+  </div>
+  <div class="card" style="padding:10px">
+    <div class="thumb v916">9:16 썸네일<span class="chip acc" style="position:absolute;top:6px;left:6px">검수 대기</span></div>
+    <div style="margin:8px 0 4px;font-weight:600">댄스 쇼츠 #14 · 월요일</div>
+    <div class="row small"><span class="chip">엔터</span><span class="chip">시리즈: 주3회 댄스</span><span class="faint">v1</span></div>
+    <div class="row" style="margin-top:8px"><span class="small faint">미게시</span></div>
+  </div>
+  <div class="card" style="padding:10px">
+    <div class="thumb v916">9:16 썸네일<span class="chip" style="position:absolute;top:6px;left:6px">외부 제작</span></div>
+    <div style="margin:8px 0 4px;font-weight:600">작년 여름 언박싱 (직접 업로드)</div>
+    <div class="row small"><span class="chip">외부</span><span class="chip warn">승인 기록 없음</span></div>
+    <div class="row" style="margin-top:8px"><span class="pf tt manual">TT</span><span class="pf ot manual">OT</span><span class="small null" style="margin-left:auto">조회 —</span></div>
+  </div>
+  <div class="card" style="padding:10px">
+    <div class="thumb v916">9:16 썸네일<span class="chip bad" style="position:absolute;top:6px;left:6px">BLOCKED_OFFER</span></div>
+    <div style="margin:8px 0 4px;font-weight:600">미니 가습기 반전 코미디</div>
+    <div class="row small"><span class="chip warn">쿠팡 제휴</span><span class="chip">권리 확인 이미지</span><span class="faint">v1</span></div>
+    <div class="row" style="margin-top:8px"><span class="small" style="color:var(--bad)">품절 감지 · 게시 차단</span></div>
+  </div>
+</div>
+<div class="row" style="margin-top:16px"><span class="anno">카드 클릭 → 영상 상세(W03): 개요 / 버전 / 게시물 / 상품·출처 / 성과 / 이력</span><span class="anno">조회 null은 "—", 0과 구분</span></div>
+<div class="card desktop-only" style="margin-top:16px">
+  <h3>영상 상세 미리보기 — 게시물 탭</h3>
+  <table>
+    <thead><tr><th>플랫폼</th><th>종류</th><th>버전</th><th>상태</th><th>게시 시각(KST)</th><th>추적 링크</th><th class="num">7일 조회</th></tr></thead>
+    <tbody>
+      <tr><td><span class="pf yt">YT</span> @mychannel</td><td>API</td><td>v3</td><td><span class="chip ok">게시</span></td><td>12-08 19:00</td><td>v7k2m-yt</td><td class="num">9,120</td></tr>
+      <tr><td><span class="pf ig">IG</span> @mybrand</td><td>API</td><td>v3</td><td><span class="chip ok">게시</span></td><td>12-08 19:05</td><td>v7k2m-ig</td><td class="num">3,360</td></tr>
+      <tr><td><span class="pf tt manual">TT</span> @mytt</td><td>수동(승인 v3)</td><td>v3</td><td><span class="chip ok">링크 등록</span></td><td>12-09 12:30</td><td>v7k2m-tt</td><td class="num null">—</td></tr>
+    </tbody>
+  </table>
+</div>
+</main>
+</div>
+<nav class="bottomnav"><a class="" href="#"><b>⌂</b>홈</a><a class="" href="review.html"><b>✓</b>검수</a><a class="" href="board.html"><b>▦</b>보드</a><a class="on" href="library.html"><b>▤</b>라이브러리</a><a class="" href="#"><b>🔔</b>알림</a></nav>
+</body>
+</html>

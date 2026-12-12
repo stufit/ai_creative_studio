@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>게시 일정 · 와이어프레임</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<!-- 정적 와이어프레임. 데이터는 모두 가상 예시이며 실제 상품·성과가 아니다. 원본 조각에서 생성됨. -->
+<div class="app">
+<nav class="side"><div class="logo">AI Creative Studio</div><a href="#">홈</a><div class="grp">제작</div><a class="" href="board.html"><span>제작 보드</span></a><a class="sub" href="wizard.html"><span>새 영상 만들기</span></a><a class="sub" href="#"><span>시리즈·자동화</span></a><a class="" href="library.html"><span>콘텐츠 라이브러리</span></a><a class="" href="review.html"><span>검수 대기</span><span class="n">3</span></a><div class="grp">게시</div><a class="on" href="publish.html"><span>게시 일정</span></a><a class="sub" href="#"><span>추적 링크·랜딩</span></a><div class="grp">상품</div><a class="" href="product.html"><span>상품</span></a><a class="sub" href="#"><span>주장·증빙</span></a><a class="sub" href="#"><span>브랜드</span></a><div class="grp">분석</div><a class="" href="performance.html"><span>성과</span></a><a class="" href="#"><span>비용</span></a><div class="grp">운영</div><a class="" href="#"><span>알림 센터</span><span class="n">5</span></a><a class="" href="#"><span>설정</span></a><a class="later" href="#"><span>고객사 (후속)</span></a></nav>
+<main class="main">
+<style>
+.cal { display:grid; grid-template-columns: repeat(7,1fr); gap:6px; }
+.day { background:#fff; border:1px solid var(--line); border-radius:6px; min-height:120px; padding:6px; font-size:11px; }
+.day .d { color:var(--muted); margin-bottom:4px; }
+.ev { border-radius:4px; padding:3px 5px; margin-bottom:3px; color:#fff; }
+.ev.yt{background:var(--yt)} .ev.ig{background:var(--ig)} .ev.tt{background:#fff;color:var(--tt);border:1px dashed var(--tt)}
+.ev.fail{background:var(--bad-bg);color:var(--bad);border:1px solid #f1c0b9}
+</style>
+<div class="top"><h1>게시 일정</h1><span class="btn">링크 등록</span><span class="chip desktop-only">플랫폼: 전체 ▾</span></div>
+<div class="tabs"><span class="on">캘린더</span><span>예약 4</span><span>게시됨 28</span><span>실패·불명 1</span><span>수동 대기 1</span></div>
+<div class="desktop-only">
+<div class="cal">
+  <div class="day"><div class="d">월 12-07</div><div class="ev yt">19:00 댄스 #12</div><div class="ev ig">19:05 댄스 #12</div></div>
+  <div class="day"><div class="d">화 12-08</div><div class="ev yt">19:00 공방 v3</div><div class="ev ig">19:05 공방 v3</div></div>
+  <div class="day"><div class="d">수 12-09</div><div class="ev tt">12:30 공방 v3 (수동)</div><div class="ev yt">19:00 댄스 #13</div></div>
+  <div class="day"><div class="d">목 12-10</div><div class="ev fail">IG 실패 · 가습기</div></div>
+  <div class="day"><div class="d">금 12-11</div><div class="ev yt">19:00 댄스 #13</div></div>
+  <div class="day" style="border-color:var(--accent)"><div class="d"><b>토 12-12 오늘</b></div><div class="ev yt" style="opacity:.75">19:00 거치대 v2 ⏱</div><div class="ev ig" style="opacity:.75">19:05 거치대 v2 ⏱</div></div>
+  <div class="day"><div class="d">일 12-13</div><div class="ev yt" style="opacity:.75">19:00 케이스 v4 ⏱</div></div>
+</div>
+<div class="legend" style="margin-top:6px">채움 = 게시됨 · 흐림⏱ = 예약 · 점선 = 수동 링크 등록 · 시각은 KST (UTC 툴팁)</div>
+</div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:14px">
+  <div class="card">
+    <h3>수동 게시 대기 <span class="chip warn">1</span></h3>
+    <div class="row" style="justify-content:space-between"><span><span class="pf tt">TT</span> <b>케이스 v4</b> · TikTok 승인됨</span></div>
+    <div class="row" style="margin-top:8px"><span class="btn">게시용 다운로드 (v4 · 3f9a)</span><span class="btn pri">링크 등록</span></div>
+    <div class="small muted" style="margin-top:6px">파일명: case_v4_3f9a_tiktok.mp4 · 캡션·고지 문구 복사</div>
+  </div>
+  <div class="card">
+    <h3>링크 등록</h3>
+    <div class="field"><label>게시물 URL</label><div class="input">https://www.tiktok.com/@mytt/video/7…</div></div>
+    <div class="row" style="gap:10px">
+      <div class="field" style="flex:1"><label>플랫폼 (URL에서 추정)</label><div class="input">TikTok</div></div>
+      <div class="field" style="flex:1"><label>버전</label><div class="input">케이스 v4 (승인: YT·IG·TT)</div></div>
+    </div>
+    <div class="field"><label>게시 시각</label><div class="input">2026-12-12 21:10 KST</div></div>
+    <div class="note warn">v3를 고르면: "이 버전은 TikTok 게시 승인이 없습니다 — 검수에서 채널 추가 후 재승인"</div>
+    <div class="row" style="margin-top:8px"><span class="btn pri">등록</span><span class="small faint">URL 형식만 검사 · 페이지를 크롤링하지 않음</span></div>
+  </div>
+</div>
+<div class="card" style="margin-top:14px">
+  <h3>실패·불명</h3>
+  <table class="resp">
+    <thead><tr><th>영상</th><th>플랫폼</th><th>상태</th><th>사유</th><th></th></tr></thead>
+    <tbody>
+      <tr><td class="span2"><b>미니 가습기 반전</b> v1</td><td data-l="플랫폼"><span class="pf ig">IG</span></td><td data-l="상태"><span class="chip bad">BLOCKED</span></td><td class="span2" data-l="사유">preflight: 품절(BLOCKED_OFFER) · 자동 재시도 없음</td><td class="span2"><span class="btn">상품 확인</span> <span class="btn">예약 취소</span></td></tr>
+      <tr><td class="span2"><b>댄스 #11</b> v2</td><td data-l="플랫폼"><span class="pf yt">YT</span></td><td data-l="상태"><span class="chip warn">PUBLISH_UNKNOWN</span></td><td class="span2" data-l="사유">업로드 세션 응답 없음 · 재게시 금지</td><td class="span2"><span class="btn">플랫폼에서 확인</span></td></tr>
+    </tbody>
+  </table>
+</div>
+<div class="card" style="margin-top:14px">
+  <h3>게시 후 조건 변경 <span class="chip warn">1</span></h3>
+  <div class="small">거치대 v2 (YT·IG 게시 예정) — 가격 29,900 → 32,900 감지. 영상에 가격 표기 없음 · 랜딩 카드 가격 갱신 필요. <b>게시물은 자동으로 바뀌지 않습니다.</b></div>
+  <div class="row" style="margin-top:8px"><span class="btn">랜딩 카드 확인</span><span class="btn">비공개 전환 검토</span></div>
+</div>
+</main>
+</div>
+<nav class="bottomnav"><a class="on" href="#"><b>⌂</b>홈</a><a class="" href="review.html"><b>✓</b>검수</a><a class="" href="board.html"><b>▦</b>보드</a><a class="" href="library.html"><b>▤</b>라이브러리</a><a class="" href="#"><b>🔔</b>알림</a></nav>
+</body>
+</html>

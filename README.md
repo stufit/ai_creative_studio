@@ -294,6 +294,7 @@ PostgreSQL 테스트는 실행할 때마다 임시 데이터베이스를 만들�
 | `DB_SCHEMA.md` | 테이블·컬럼·enum 설명 |
 | `DB_MIGRATION_PLAN.md` | 마이그레이션 구성, 제약, 검증, 스키마 변경 절차 |
 | `IMPLEMENTATION_TASKS.md` | 작업 목록과 인수 테스트 추적 |
+| `PLATFORM_WEB_DESIGN.md` · `HUMAN_SCENE_FEEDBACK.md` · `design/wireframes/` | 운영 웹 기획·화면 명세·와이어프레임, 사람 장면 피드백 규칙 |
 | `DESIGN_REVIEW.md` | 설계서 검토에서 찾은 모순 25건과 결정 |
 | `adr/0001`~`0012` | 설계 결정 기록 (스택, 실행 모드, 승인 게이트, 예산, 저장소 등) |
 
