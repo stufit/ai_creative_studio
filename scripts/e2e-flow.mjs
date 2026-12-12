@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * End-to-end platform-web flow, driven through the API exactly as the web screens call it (apps/web/lib/api-*.ts).
- *   node scripts/e2e-flow.mjs --base http://127.0.0.1:4100 [--email owner@demo.local] [--password demo1234]
+ *   node scripts/e2e-flow.mjs --base http://127.0.0.1:4100 [--email e2e-owner@demo.local] [--password demo1234]
  * Mock providers only; every created id/handle/url is unique per run, so it can be re-run against a persistent DB.
  * Prints one line per step (✓/✗/–) and exits 1 when any step failed.
  */
@@ -9,7 +9,7 @@ import { deflateSync } from 'node:zlib';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const BASE = arg('base', 'http://127.0.0.1:4100').replace(/\/$/, '');
-const EMAIL = arg('email', 'owner@demo.local');
+const EMAIL = arg('email', 'e2e-owner@demo.local');
 const PASSWORD = arg('password', 'demo1234');
 const UNTIL = arg('until', null); // stop after the step whose name starts with this prefix (e.g. --until 3.3)
 let stopped = false;
@@ -123,7 +123,7 @@ async function main() {
   await step('2.1 rights record + approve', ['me'], async () => {
     const r = await post('/v1/rights', {
       label: `E2E 직접 촬영 ${RUN}`, subjectType: 'OWN_PHOTO', commercialAllowed: true, generativeProcessingAllowed: true, externalTransferAllowed: false,
-      allowedPlatforms: ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS'], expiresAt: null,
+      allowedPlatforms: ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS', 'TIKTOK'], expiresAt: null,
     });
     const a = await post(`/v1/rights/${enc(r.id)}/review`, { decision: 'APPROVED' });
     assert(a.status === 'APPROVED', `status ${a.status}`);
@@ -562,6 +562,26 @@ async function main() {
     const links = await get(`/v1/tracking-links?projectId=${enc(S.p2)}`);
     assert(links.links.every((l) => l.status === 'DISABLED'), `links ${links.links.map((l) => l.status)}`);
   });
+  // 2026-12-13: a channel whose platform a rights record does not allow (E2E rights: YT/IG/TikTok, not 기타) is a hard block.
+  await step('9.13e platform not allowed by rights → approve 409', ['p2', 'rightsId'], async () => {
+    const ch = await post('/v1/channels/manual', { platform: 'OTHER', displayName: `E2E 기타 ${RUN}`, profileUrl: `https://example.com/e2e${RUN}` });
+    S.otherId = ch.id;
+    const d = await get(`/v1/review/${enc(S.p2)}`);
+    const c = d.channels.find((x) => x.id === ch.id);
+    assert(c && c.rightsAllowed === false && c.blockedBy.some((b) => b.rightsId === S.rightsId), `channel ${JSON.stringify(c)}`);
+    const r = await req('POST', `/v1/review/${enc(S.p2)}/approve`, { expect: 409, body: { renderId: d.render.id, channelIds: [ch.id], checklist: { watchedToEnd: true } } });
+    assert(r.data.reason === 'RIGHTS_PLATFORM_NOT_ALLOWED', `reason ${r.data.reason}`);
+    await req('PATCH', `/v1/channels/${enc(ch.id)}`, { body: { enabled: false } }).catch(() => undefined);
+    return `blockedBy=${c.blockedBy.length}`;
+  });
+  await step('9.13f reject (반려) needs a reason → FAILED/REVIEW_REJECTED', ['p2'], async () => {
+    const d = await get(`/v1/review/${enc(S.p2)}`);
+    await req('POST', `/v1/review/${enc(S.p2)}/reject`, { expect: 422, body: { renderId: d.render.id, reason: '' } });
+    const r = await post(`/v1/review/${enc(S.p2)}/reject`, { renderId: d.render.id, reason: `E2E 반려 ${RUN}` });
+    assert(r.state === 'FAILED' && r.stateReasons?.[0] === 'REVIEW_REJECTED', JSON.stringify(r));
+    await req('POST', `/v1/review/${enc(S.p2)}/approve`, { expect: 409, body: { renderId: d.render.id, channelIds: [S.youtubeId], checklist: { watchedToEnd: true } } });
+    return r.state;
+  });
   await step('9.13d cancel project + board', ['p2'], async () => {
     const c = await post(`/v1/projects/${enc(S.p2)}/cancel`);
     assert(['CANCELED', 'CANCEL_REQUESTED'].includes(c.state), c.state);
@@ -595,7 +615,7 @@ async function main() {
     const ownerCookie = cookie;
     cookie = '';
     try {
-      const login = await req('POST', '/v1/auth/login', { body: { email: 'viewer@demo.local', password: PASSWORD } }).catch((e) => ({ status: e.status }));
+      const login = await req('POST', '/v1/auth/login', { body: { email: arg('viewer', 'e2e-viewer@demo.local'), password: PASSWORD } }).catch((e) => ({ status: e.status }));
       if (login.status !== 200) return `skipped: viewer login ${login.status}`;
       const fails = [];
       for (const p of ['/v1/board', '/v1/review', '/v1/posts', '/v1/library', '/v1/products', '/v1/claims', '/v1/tracking-links', '/v1/performance/summary', '/v1/performance/videos', '/v1/channels', '/v1/notifications', '/v1/costs', '/v1/concepts/options', '/v1/automation-rules', '/v1/rights', '/v1/brands', '/v1/commerce/account', ...(S.projectId ? [`/v1/review/${S.projectId}`, `/v1/library/${S.projectId}`] : [])]) {

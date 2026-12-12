@@ -22,7 +22,7 @@ const opt = (k, d) => { const i = args.indexOf(`--${k}`); if (i < 0) return d; c
 const flag = (k) => { const i = args.indexOf(`--${k}`); if (i < 0) return false; args.splice(i, 1); return true; };
 const base = opt('base', 'http://127.0.0.1:3200').replace(/\/$/, '');
 const out = resolve(opt('out', 'docs/screenshots/p1-web/flow'));
-const email = opt('email', 'owner@demo.local');
+const email = opt('email', 'e2e-owner@demo.local');
 const password = opt('password', 'demo1234');
 const chrome = opt('chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 const port = Number(opt('port', '9334'));

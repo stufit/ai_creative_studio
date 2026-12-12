@@ -49,6 +49,9 @@ export const DEMO_USERS: { id: string; email: string; displayName: string }[] = 
   { id: 'user_viewer', email: 'viewer@demo.local', displayName: '데모 열람자' },
   { id: 'user_client', email: 'client@demo.local', displayName: '데모 고객 검수자' },
   { id: 'user_other', email: 'other@demo.local', displayName: '다른 워크스페이스 소유자' },
+  // Automated flows only (scripts/e2e-flow.mjs, scripts/ui-flow.mjs): their own workspace in PostgreSQL mode.
+  { id: 'user_e2e_owner', email: 'e2e-owner@demo.local', displayName: 'E2E 소유자' },
+  { id: 'user_e2e_viewer', email: 'e2e-viewer@demo.local', displayName: 'E2E 열람자' },
 ];
 
 /** In-memory mode: users and sessions in maps, memberships from the studio's shared store. */
@@ -110,7 +113,12 @@ export class AuthService {
    * Demo users get ACS_DEV_PASSWORD (default `demo1234`). In-memory mode creates them; durable mode sets the password of the
    * seeded fixture users (fixture IDs from @acs/persistence) and leaves any user that already has a password alone.
    */
-  async seedDemoUsers(password: string, durable = false): Promise<void> {
+  async seedDemoUsers(password: string, durable = false, studio?: Studio): Promise<void> {
+    // In memory nothing persists, so the e2e accounts simply join the demo workspace (no separate fixture set there).
+    if (!durable && studio && !studio.durable) {
+      const m = studio.store.members;
+      if (!m.some((x) => x.userId === 'user_e2e_owner')) m.push({ userId: 'user_e2e_owner', workspaceId: 'ws_demo', role: 'OWNER' }, { userId: 'user_e2e_viewer', workspaceId: 'ws_demo', role: 'VIEWER' });
+    }
     for (const u of DEMO_USERS) {
       const id = durable ? (DEMO_DB_IDS as Record<string, string>)[u.id] : u.id;
       if (!id) continue;

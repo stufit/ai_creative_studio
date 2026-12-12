@@ -40,8 +40,8 @@ export class AppModule {
           useFactory: async (r: Runtime) => {
             const svc = new AuthService(r.studio, Date.now, r.db ? new PrismaAuthStore(r.db) : undefined);
             if (seedDemo) {
-              await svc.seedDemoUsers(options.demoPassword ?? env.ACS_DEV_PASSWORD ?? 'demo1234', r.studio.durable);
-              if (!runtime) console.info('[auth] demo users have a password (owner@demo.local, operator@demo.local, viewer@demo.local); fictional accounts for local development only');
+              await svc.seedDemoUsers(options.demoPassword ?? env.ACS_DEV_PASSWORD ?? 'demo1234', r.studio.durable, r.studio);
+              if (!runtime) console.info('[auth] demo users have a password (owner@demo.local, operator@demo.local, viewer@demo.local; automated flows: e2e-owner@demo.local, e2e-viewer@demo.local); fictional accounts for local development only');
             }
             return svc;
           },

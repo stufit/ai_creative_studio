@@ -3,7 +3,7 @@ import { resolve, sep } from 'node:path';
 import type { GenerationProvider } from '@acs/contracts';
 import { type PrismaClient, createPrismaClient } from '@acs/db';
 import { InMemoryStore, Studio, type JobQueue, type Persistence, seedDemo } from '@acs/orchestrator';
-import { type AssetBlobStore, LocalAssetStore, PrismaPersistence, seedDemoDatabase } from '@acs/persistence';
+import { type AssetBlobStore, LocalAssetStore, PrismaPersistence, seedDemoDatabase, seedTestWorkspace } from '@acs/persistence';
 import {
   LocalWorkerClient, LocalWorkerProvider, type ModelEntry, type ResolveInput, type ResolvedInput, createMockProviders, extForInput, loadRegistryFile,
   LOCAL_ARTIFACT_SCHEME, localArtifactPath,
@@ -184,7 +184,7 @@ export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, 
   }
   const db = createPrismaClient(env.DATABASE_URL);
   const blobs = new LocalAssetStore(env.ACS_ASSET_DIR ?? resolve(ROOT, '.data/assets'));
-  if (env.ACS_SEED_DEMO === 'true') await seedDemoDatabase(db, blobs);
+  if (env.ACS_SEED_DEMO === 'true') { await seedDemoDatabase(db, blobs); await seedTestWorkspace(db, blobs); }
   local?.setResolveInput(prismaInputResolver(db, blobs, localWorkerDirs(env).artifactDir));
   return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), db, blobs, renderDir, close: () => db.$disconnect() };
 }
