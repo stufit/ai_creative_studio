@@ -64,3 +64,10 @@ export class MockRenderer implements Renderer {
     };
   }
 }
+
+// Real renderer (P1-RENDER-FFMPEG). `MockRenderer` above stays the default; the integrator selects `FfmpegRenderer`.
+export * from './errors';
+export * from './process';
+export * from './probe';
+export * from './text';
+export * from './ffmpeg-renderer';
