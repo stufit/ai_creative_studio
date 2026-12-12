@@ -680,7 +680,8 @@ export class Studio {
   }
 
   /** Wire the SNS publishing port after construction (platform publish adapter: disabled / mock / live per workspace). */
-  setPublisher(p: Publisher | undefined): void { this.publisher = p; }
+  /** Swap the publisher; returns the previous one so a caller can restore it. */
+  setPublisher(p: Publisher | undefined): Publisher | undefined { const prev = this.publisher; this.publisher = p; return prev; }
 
   /**
    * Approved ↔ scheduled (publish screen). SCHEDULED means "an API post waits for its time"; the approval binding does not

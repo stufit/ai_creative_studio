@@ -346,14 +346,14 @@ export async function publishNow(ctx: PlatformContext, actor: Actor, id: string)
   if (adapter === 'live') throw new DomainError('EXTERNAL_CALL_BLOCKED', 'The live publishing adapter is not implemented', [], 'PUBLISH_LIVE_NOT_IMPLEMENTED');
   await requireBinding(ctx, actor, post.projectId, post.renderId, post.channelId, post.approvalId);
   let result: { state: string; jobs: PublishJob[] };
-  ctx.studio.setPublisher(new MockPublisher());
+  const previous = ctx.studio.setPublisher(new MockPublisher());
   try {
     result = await ctx.studio.requestPublish(actor, post.projectId);
   } catch (e) {
     if (isDomainError(e) && e.reason) await onRefused(ctx, actor, post, e.reason, e.message);
     throw e;
   } finally {
-    ctx.studio.setPublisher(undefined);
+    ctx.studio.setPublisher(previous);
   }
   const ix = await index(ctx, actor);
   const out: Post[] = [];
