@@ -38,6 +38,4 @@
 
 ## SCENE_QUALITY.md 연결
 
-`docs/SCENE_QUALITY.md`는 현재 `feat/local-inference` 작업 폴더에서 아직 커밋되지 않았다. 그 문서가 커밋되면 "자동 재생성" 절 끝에 다음 한 줄을 추가한다.
-
-> 사람이 검수 화면에서 입력한 장면 피드백은 위 자동 재생성과 별개 경로이며 [사람 장면 피드백 규칙](HUMAN_SCENE_FEEDBACK.md)을 따른다. 검수 모델의 자유 텍스트를 생성 지시에 넣지 않는다는 규칙은 그대로 적용된다.
+[SCENE_QUALITY.md](SCENE_QUALITY.md) "자동 재생성" 절 끝에 이 문서로 연결하는 문장을 두었다. 자동 QA 재시도는 사람 피드백(`humanDirection`)을 지우고 실행한다(HF-10).

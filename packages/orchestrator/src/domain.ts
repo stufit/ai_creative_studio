@@ -1,6 +1,7 @@
 import type { AdminAuthorization, Platform, ProductCategory, ProjectRequest, ProjectState, Role, Storyboard } from '@acs/contracts';
 import type { AdComplianceReport, ClaimRecord, Destination, Disclosure, Offer, RightsRecord } from '@acs/compliance';
 import type { RouteDecision } from '@acs/providers';
+import type { SceneVisualIssue } from '@acs/quality';
 import type { CompositeManifest, EditSpec, RenderOutput } from '@acs/render';
 import type { ExecutionPlan } from '@acs/workflows';
 
@@ -34,6 +35,7 @@ export interface SceneState {
    * Cleared when the automatic QA retry resets the scene (HF-10: never re-injected into the automatic loop).
    */
   humanDirection?: string;
+  qaRetryIssues?: SceneVisualIssue[];
 }
 export interface ProjectRecord {
   id: string; workspaceId: string; createdBy: string; request: ProjectRequest; state: ProjectState; stateReasons: string[]; version: number;

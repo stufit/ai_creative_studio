@@ -22,13 +22,42 @@ export interface RubricSpec { weights: Record<string, number>; passScore: number
 /** Motion rubric: architecture §11.2 (pass ≥ 80). */
 export const MOTION_RUBRIC: RubricSpec = { weights: { motionSimilarity: 30, character: 25, anatomy: 20, temporal: 15, fun: 10 }, passScore: 80 };
 /** Ad rubric: commerce design §5 (pass ≥ 85). */
-export const AD_RUBRIC: RubricSpec = { weights: { productAccuracy: 30, claimDisclosure: 25, hookStory: 20, mediaQuality: 15, cta: 10 }, passScore: 85 };
+export const AD_RUBRIC = { weights: { productAccuracy: 30, claimDisclosure: 25, hookStory: 20, mediaQuality: 15, cta: 10 }, passScore: 85 } satisfies RubricSpec;
+
+export function adSceneRubric(scope: { hasProductReference: boolean; hasClaims: boolean; isCta: boolean }): RubricSpec {
+  const { productAccuracy, claimDisclosure, cta, ...visualWeights } = AD_RUBRIC.weights;
+  return { passScore: AD_RUBRIC.passScore, weights: {
+    ...visualWeights,
+    ...(scope.hasProductReference ? { productAccuracy } : {}),
+    ...(scope.hasClaims ? { claimDisclosure } : {}),
+    ...(scope.isCta ? { cta } : {}),
+  } };
+}
+
+export const SCENE_VISUAL_CHECKS = {
+  SUBJECT_SHAPE_DRIFT: 'Keep the subject identity, silhouette, proportions and markings stable through the shot.',
+  MOTION_DISCONTINUITY: 'Use continuous position and direction changes, without jumps, sliding at contact points or sudden reversals.',
+  REFLECTION_MISMATCH: 'If a reflection is visible, keep it aligned with the subject and camera motion; let water distort it without inventing a separate motion.',
+  BACKGROUND_DISCONTINUITY: 'Keep the set geometry, lighting and shadows consistent through the shot, except for planned gradual changes.',
+  PRODUCT_IDENTITY_CHANGED: 'Where a registered product reference is supplied, preserve its shape, proportions, color, logo and packaging.',
+} as const;
+export type SceneVisualIssue = keyof typeof SCENE_VISUAL_CHECKS;
+
+export function sceneVisualIssues(codes: readonly string[]): SceneVisualIssue[] {
+  return [...new Set(codes.filter((code): code is SceneVisualIssue => Object.hasOwn(SCENE_VISUAL_CHECKS, code)))];
+}
+
+export function meanQaScore(scores: readonly number[]): number | null {
+  return scores.length ? Math.round(10 * scores.reduce((sum, score) => sum + score, 0) / scores.length) / 10 : null;
+}
 
 export interface ScoreResult { score: number | null; passed: boolean; missing: string[] }
 /** Weighted 0–5 rubric → 0–100. A missing or invalid item is never treated as a good score. */
 export function scoreRubric(spec: RubricSpec, rubric: Rubric, hardFails: readonly string[] = []): ScoreResult {
-  const missing = Object.keys(spec.weights).filter((k) => typeof rubric[k] !== 'number' || rubric[k]! < 0 || rubric[k]! > 5);
+  const missing = Object.keys(spec.weights).filter((k) => !Number.isFinite(rubric[k]) || rubric[k]! < 0 || rubric[k]! > 5);
   if (missing.length) return { score: null, passed: false, missing };
-  const score = Object.entries(spec.weights).reduce((s, [k, w]) => s + (rubric[k]! / 5) * w, 0);
+  const weights = Object.entries(spec.weights);
+  const totalWeight = weights.reduce((sum, [, weight]) => sum + weight, 0);
+  const score = weights.reduce((sum, [key, weight]) => sum + rubric[key]! * weight, 0) * 20 / totalWeight;
   return { score: Math.round(score * 10) / 10, passed: hardFails.length === 0 && score >= spec.passScore, missing: [] };
 }

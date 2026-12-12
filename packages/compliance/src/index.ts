@@ -120,12 +120,23 @@ export interface AdComplianceInput {
 }
 export interface AdComplianceReport { policyVersion: string; hardFailCodes: string[]; passed: boolean; requiresHumanReview: true }
 
+/** The generation gate and the final compliance check must protect the same scenes. */
+export function adProductGenerationIssues(storyboard: Storyboard, productRenderMode: string): string[] {
+  const fails: string[] = [];
+  for (const scene of storyboard.scenes) {
+    if (scene.renderStrategy !== 'GENERATIVE') continue;
+    if (scene.productAssetIds.length && (productRenderMode === 'LOCKED_COMPOSITE' || productRenderMode === 'STATIC_MOTION')) {
+      fails.push(`PRODUCT_REGENERATED:${scene.sceneId}`);
+    }
+    if (productRenderMode === 'STATIC_MOTION') fails.push(`GENERATED_SCENE_IN_STATIC_PROJECT:${scene.sceneId}`);
+  }
+  return fails;
+}
+
 export function adCompliance(i: AdComplianceInput): AdComplianceReport {
-  const fails = new Set<string>();
+  const fails = new Set(adProductGenerationIssues(i.storyboard, i.productRenderMode));
   for (const s of i.storyboard.scenes) {
     const showsProduct = s.productAssetIds.length > 0;
-    // A11: with LOCKED_COMPOSITE / STATIC_MOTION the product area must never be regenerated.
-    if (showsProduct && (i.productRenderMode === 'LOCKED_COMPOSITE' || i.productRenderMode === 'STATIC_MOTION') && s.renderStrategy === 'GENERATIVE') fails.add(`PRODUCT_REGENERATED:${s.sceneId}`);
     if (showsProduct && s.renderStrategy !== 'GENERATIVE') {
       for (const a of s.productAssetIds) {
         const ev = i.composites.find((c) => c.sceneId === s.sceneId && c.productAssetId === a);
@@ -134,8 +145,6 @@ export function adCompliance(i: AdComplianceInput): AdComplianceReport {
         else if (ev.sourceSha256 !== i.registeredProductAssets[a]) fails.add(`PRODUCT_HASH_MISMATCH:${s.sceneId}`);
       }
     }
-    // A STATIC_MOTION project may not contain any generated picture at all.
-    if (i.productRenderMode === 'STATIC_MOTION' && s.renderStrategy === 'GENERATIVE') fails.add(`GENERATED_SCENE_IN_STATIC_PROJECT:${s.sceneId}`);
     if (s.claimIds.length === 0 && s.purpose === 'PRODUCT_REVEAL' && s.onScreenText && !i.approvedClaimTexts.some((t) => s.onScreenText.includes(t))) fails.add(`UNVERIFIED_CLAIM_TEXT:${s.sceneId}`);
     for (const text of [s.dialogue, s.onScreenText]) if (FAKE_ENDORSEMENT.some((re) => re.test(text))) fails.add(`FAKE_ENDORSEMENT:${s.sceneId}`);
   }

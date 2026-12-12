@@ -224,9 +224,12 @@ describe('idempotency, retries and unknown outcomes', () => {
   });
   it('scene QA hard fail → one retry of that scene only; persistent failure → FAILED', async () => {
     let r = rig(); let local = r.providers['mock-local']!; let n = 0;
-    local.qualityOverride = (req) => (req.options.sceneId === 'd2' && n++ === 0 ? { hardFails: ['LIMB_DISTORTION'], rubric: {} } : undefined);
+    local.qualityOverride = (req) => (req.options.sceneId === 'd2' && n++ === 0 ? { hardFails: ['MOTION_DISCONTINUITY', 'BACKGROUND_DISCONTINUITY'], rubric: {} } : undefined);
     let p = await createAndRun(r, dance());
     expect([p.state, local.submitCount('MOTION_TRANSFER'), p.scenes.d2!.generationNo, p.scenes.d1!.generationNo]).toEqual(['REVIEW_REQUIRED', 4, 1, 0]);
+    expect(local.submits.filter((req) => req.capability === 'QUALITY_CHECK').map((req) => req.options.sceneId)).toEqual(['d1', 'd2', 'd3', 'd2']);
+    expect(local.submits.filter((req) => req.capability === 'MOTION_TRANSFER').at(-1)?.prompt).toContain('Simplify to a single camera move');
+    expect(local.submits.find((req) => req.capability === 'QUALITY_CHECK')?.prompt).toContain('REFLECTION_MISMATCH');
     r = rig(); local = r.providers['mock-local']!;
     local.qualityOverride = (req) => (req.options.sceneId === 'd2' ? { hardFails: ['LIMB_DISTORTION'], rubric: {} } : undefined);
     p = await createAndRun(r, dance());
@@ -234,7 +237,44 @@ describe('idempotency, retries and unknown outcomes', () => {
   });
   it('a missing QA score (e.g. pose detection failed) is a failure, not a pass', async () => {
     const r = rig(); r.providers['mock-local']!.qualityOverride = () => ({ hardFails: [], rubric: { character: 5 } });
-    expect((await createAndRun(r, dance())).state).toBe('FAILED');
+    const p = await createAndRun(r, dance());
+    expect(p.state).toBe('FAILED');
+    expect(p.stateReasons).toContain('SCENE_QA_UNAVAILABLE:d1');
+    expect(r.providers['mock-local']!.submitCount('MOTION_TRANSFER')).toBe(3);
+  });
+  it('retries an ad reflection defect with the same keyframe and skips passing scenes, audio and locked composites', async () => {
+    const r = rig();
+    const local = r.providers['mock-local']!;
+    let scoredS2 = 0;
+    local.qualityOverride = (req) => {
+      if (req.options.sceneId === 's1') return { hardFails: ['PRODUCT_IDENTITY_CHANGED'], rubric: { hookStory: 5, mediaQuality: 5 } };
+      if (req.options.sceneId === 's2' && scoredS2++ === 0) return { hardFails: ['REFLECTION_MISMATCH'], rubric: { hookStory: 5, mediaQuality: 5 } };
+      return undefined;
+    };
+    const p = await createAndRun(r, ad());
+    expect(p.state).toBe('REVIEW_REQUIRED');
+    const generation = local.submits.filter((req) => req.capability === 'IMAGE_TO_VIDEO');
+    expect(generation).toHaveLength(4);
+    expect(generation[3]?.inputAssetIds).toEqual(generation[1]?.inputAssetIds);
+    expect(generation[3]?.prompt).toContain('keep it aligned with the subject and camera motion');
+    expect(local.submitCount('IMAGE_GENERATE')).toBe(3);
+    expect(local.submitCount('TTS')).toBe(1);
+    expect(local.submits.filter((req) => req.capability === 'QUALITY_CHECK').map((req) => req.options.sceneId)).toEqual(['s1', 's2', 's3', 's2']);
+    expect(Object.values(p.scenes).filter((scene) => scene.generationNo > 0).map((scene) => scene.sceneId)).toEqual(['s2']);
+    expect(p.scenes.s4?.composite?.sourceSha256).toBe(r.store.assets.get('asset_product_demo')!.sha256);
+  });
+  it('retries only below-threshold ad scenes when the project-wide score would fail', async () => {
+    const r = rig();
+    const local = r.providers['mock-local']!;
+    let scoredS2 = 0;
+    local.qualityOverride = (req) => req.options.sceneId === 's2' && scoredS2++ === 0
+      ? { hardFails: [], rubric: { productAccuracy: 3, claimDisclosure: 3, hookStory: 3, mediaQuality: 2, cta: 3 } }
+      : undefined;
+    const p = await createAndRun(r, ad());
+    expect(p.state).toBe('REVIEW_REQUIRED');
+    expect(Object.values(p.scenes).filter((scene) => scene.generationNo > 0).map((scene) => scene.sceneId)).toEqual(['s2']);
+    expect(local.submitCount('IMAGE_TO_VIDEO')).toBe(4);
+    expect(r.store.renders.size).toBe(1);
   });
   it('T06 the GPU semaphore serializes concurrent local work', async () => {
     const s = new Semaphore(1);
@@ -254,6 +294,7 @@ describe('ad compliance hard fails stop before review', () => {
     const p = await createAndRun(r, ad());
     expect(p.state).toBe('BLOCKED_POLICY');
     expect(p.stateReasons).toContain('AD_HARD_FAIL:PRODUCT_REGENERATED:s4');
+    expect(r.providers['mock-local']!.submitCount('IMAGE_GENERATE')).toBe(0);
   });
   it('A12 composited bytes differ from the registered original', async () => {
     const r = rig(); r.store.assets.get('asset_product_demo')!.bytes = new TextEncoder().encode('tampered');
