@@ -17,9 +17,9 @@
 | P0-RENDER | 잠금 합성 manifest, edit spec, Mock 렌더러 | ✅ 기본 Mock 및 선택적 FFmpeg | `packages/render` |
 | P0-ENGINE | 오케스트레이터, 예산 원장, GPU 세마포어, outbox, 승인·재생성·reconcile·발행 게이트 | ✅ (인메모리) | `packages/orchestrator` |
 | P0-DB | Prisma 스키마 44테이블, 마이그레이션 2건, 실제 Postgres 검증 | ✅ | `packages/db`, `docs/DB_MIGRATION_PLAN.md` |
-| P0-API | NestJS REST 9개 라우트 | 🟡 헤더 기반 임시 인증 | `apps/api` |
+| P0-API | NestJS REST 라우트 | 🟡 세션 인증으로 교체(P1-AUTH). 헤더 인증은 `ACS_DEV_HEADER_AUTH=true`(테스트·개발)에서만 | `apps/api` |
 | P0-WORKER | BullMQ 어댑터, 실제 Redis 통합 테스트 | 🟡 단일 프로세스 전용 | `apps/worker` |
-| P0-WEB | Next.js 뼈대(메뉴, 상태 표시) | 🟡 화면 없음 | `apps/web` |
+| P0-WEB | Next.js 공통 기반: `/api` 프록시, 타입 API 클라이언트, 서버 세션 게이트, 로그인, 반응형 셸(좌측 메뉴 자리만), 디자인 토큰·UI 기본 컴포넌트 | ✅ 기능 화면은 P1-WEB (2026-12-12) | `apps/web`, 스크린샷 `docs/screenshots/p1-auth/` |
 | P0-E2E | 제품 광고·댄스 mock end-to-end + 가드레일 테스트 | ✅ | `tests/e2e` |
 
 ## Phase 2 (다음 단계 제안, 우선순위순)
@@ -27,7 +27,7 @@
 | ID | 작업 | 선행 | 완료 기준 |
 |---|---|---|---|
 | P1-DB-REPO | **완료 (2026-12-11)** — `PrismaPersistence`. 예산 예약 행 잠금, `projects.version` 낙관적 잠금, outbox 동일 트랜잭션, 실행 lease. 결과: `docs/PHASE2_RESULTS.md` | P0-DB | Postgres 통합 테스트 14개 통과(실제 병렬 예약 포함) |
-| P1-AUTH | 세션/OAuth 인증, 역할 미들웨어, 고객 검수자 범위 | P1-DB-REPO | 헤더 인증 제거, A29 API 테스트 |
+| P1-AUTH | 🟡 1차 완료 (2026-12-12) — 비밀번호(scrypt) 로그인, 서버 세션(HttpOnly 쿠키/Bearer, 12시간 슬라이딩), 전역 SessionGuard, 역할은 Studio가 매 요청 검사, CLIENT_REVIEWER는 자기 고객사 프로젝트만(A29), 고객 검수 링크(토큰 해시 저장·render 바인딩·범위 밖 파일 404+audit, 고객 승인과 관리자 승인 분리, 재렌더 시 새 승인 A22). `apps/api/test/auth.e2e.test.ts`. **남은 것**: 사용자·세션·링크 DB 테이블(현재 메모리, PostgreSQL 모드 로그인 불가), OAuth, 계정 관리 UI | P1-DB-REPO | 헤더 인증 제거, A29 API 테스트 |
 | P1-PRODUCT-API | 제품·브랜드·claim·캠페인·목적지 등록 API와 불변 버전 | P1-DB-REPO | COMM §7 라우트, A07·A08 API 테스트 |
 | P1-RENDER-FFMPEG | FFmpeg 렌더러(argv 호출, 격리 디렉터리), ffprobe + 전체 decode. `ACS_RENDERER=ffmpeg`로 활성화 | — | 실제 1080×1920 30fps MP4, A26·T14 |
 | P1-COMPOSITE | 투명 PNG 제품 합성, 권리 확인된 배경 이미지와 PNG 가림 마스크, 레이어별 해시·픽셀 검증 | P1-RENDER-FFMPEG | 원본 대비 제품 영역 차이 0, A11·A12 실제 이미지로 |
@@ -38,7 +38,7 @@
 | P1-QUOTE | 견적 갱신·가격 버전 기록, 레지스트리 DB 적재 | P1-DB-REPO | 유료 모델 1종이 가드 조건을 모두 만족하는 절차 문서화 |
 | P1-CLOUD-ADAPTER | fal 어댑터 1종(모션 전이). **실제 호출은 관리자 승인 후에만** | P1-QUOTE, P1-POLL, 계정 | SUBMIT_UNKNOWN reconcile 실동작, 청구 대사 |
 | P1-BENCH | 3~5초 벤치마크 경로(계약 밖), CSV 누적 | 어댑터 | `benchmark_template.csv` 형식 출력 |
-| P1-WEB | 프로젝트 위저드, 진행·비용 화면, 검수(원본/결과 비교)·승인 화면 | P1-AUTH | COMM §10 화면 1~4 |
+| P1-WEB | ⬜ 웹 UX 설계서 확정 대기 (2026-12-12). 프로젝트 위저드, 진행·비용 화면, 검수(원본/결과 비교)·승인, 고객 승인 링크 화면. 공통 기반(P0-WEB)과 API(`/v1/projects` 목록, 고객 링크)는 준비됨. 카탈로그 등록·검수/비용 상세 API 초안은 로컬 브랜치 `stufit/wip/platform-web-screen-apis`(미검증)에 보관 | P1-AUTH | COMM §10 화면 1~4 |
 | P1-CLIENT-REVIEW | 고객 승인 흐름, CLIENT_AD 매트릭스 개방 | P1-PRODUCT-API | A22 고객/관리자 독립 승인 |
 | P1-FORMATS | UGC, COMEDY, DRAMA/SITCOM 제한형 템플릿 | 어댑터 | 형식별 E2E, A10·A13 |
 | P1-AFFILIATE | offer·제휴 링크, MANUAL 리포트 import, 매출 원장 | P1-PRODUCT-API | A15, A16, A19, A20 |
@@ -53,7 +53,7 @@
 | 테스트 | 상태 | 비고 |
 |---|---|---|
 | A01–A06, A23–A25 | ✅ | 계약·컴파일러·E2E |
-| A07, A29 | 🟡 | 서비스·API 수준. 고객 검수 링크 화면은 없음 |
+| A07, A29 | 🟡 | 세션·역할·고객 링크 API 테스트(`apps/api/test/auth.e2e.test.ts`). 고객 검수 링크 화면은 P1-WEB |
 | A08, A10–A14 | ✅ | A10은 어휘 규칙 기반(누락 가능, 사람 검수 병행). A11·A12는 해시 수준, 픽셀 검증 아님 |
 | A09, A22 | 🟡 | 캡션·CTA·권리·claim 변경과 재생성. 고객 승인은 미구현 |
 | A15 | 🟡 | 권리·claim·목적지 재검증. offer(품절·가격) 경로는 함수 테스트만 |
