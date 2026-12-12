@@ -69,5 +69,6 @@ export const kst = (d: Date): string => new Intl.DateTimeFormat('ko-KR', { timeZ
 const REASONS: Record<string, string> = {
   APPROVAL_REVOKED: '승인 무효화', SCENE_FEEDBACK: '장면 피드백 재생성으로 승인 무효화', CAPTION_CHANGED: '캡션 변경으로 승인 무효화',
   SCENE_REGENERATED: '장면 재생성으로 승인 무효화', CANCELED: '영상 취소', USER: '사용자 취소',
+  RIGHTS_PLATFORM_NOT_ALLOWED: '권리 기록이 게시 플랫폼을 허용하지 않아 승인 무효화', REVIEW_REJECTED: '검수 반려',
 };
 export const reasonLabel = (r: string): string => REASONS[r] ?? r;

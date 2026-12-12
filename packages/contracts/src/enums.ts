@@ -37,7 +37,14 @@ export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
 
 export const DESTINATION_KINDS = ['PROFILE', 'LANDING', 'SHOP_TAG', 'CLIENT_HANDOFF', 'DESCRIPTION_URL'] as const;
 export type DestinationKind = (typeof DESTINATION_KINDS)[number];
-export const PLATFORMS = ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS'] as const;
+/**
+ * Posting platforms (runtime names). YouTube Shorts and Instagram Reels are published through the platform API;
+ * TikTok and OTHER are manual platforms: a person uploads the approved file and registers the link (platform web §2.3).
+ * Rights records list the platforms they allow with these names (rights_records.allowed_platforms).
+ */
+export const PLATFORMS = ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS', 'TIKTOK', 'OTHER'] as const;
 export type Platform = (typeof PLATFORMS)[number];
+export const API_PUBLISH_PLATFORMS = ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS'] as const satisfies readonly Platform[];
+export const MANUAL_PUBLISH_PLATFORMS = ['TIKTOK', 'OTHER'] as const satisfies readonly Platform[];
 export const ROLES = ['OWNER', 'OPERATOR', 'CLIENT_REVIEWER', 'VIEWER'] as const;
 export type Role = (typeof ROLES)[number];

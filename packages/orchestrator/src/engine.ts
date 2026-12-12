@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
-  AUDIO_STRATEGIES, RENDER_STRATEGIES, SCENE_PURPOSES, type BlockedState, type Capability, type CostEstimate, DomainError, type GenerationProvider, type MoneyMicros, type ProjectState,
+  AUDIO_STRATEGIES, RENDER_STRATEGIES, SCENE_PURPOSES, type BlockedState, type Capability, type CostEstimate, DomainError, type GenerationProvider, type MoneyMicros, type Platform, type ProjectState,
   type ProviderArtifact, type ProviderTask, type Storyboard, SubmitUnknownError, type TaskState, TransientProviderError,
   assertTransition, canTransition, hashJson, isCommercial, parseStoryboard, sha256Hex,
 } from '@acs/contracts';
 import {
-  adCompliance, claimIssues, destinationIssues, isRestrictedCategory, offerIssues, requiredDisclosures, rightsIssues,
+  type RightsRecord, adCompliance, claimIssues, destinationIssues, isRestrictedCategory, offerIssues, platformIssues, requiredDisclosures, rightsIssues,
 } from '@acs/compliance';
 import { type FxSnapshot, type ModelRegistry, type MockScriptOptions, LOCAL_WORKER_PROVIDER_KEY, assertExternalCallAllowed, route, usdMicrosToKrw } from '@acs/providers';
 import { AD_RUBRIC, DELIVERY_SPEC, MOTION_RUBRIC, frameToleranceMs, scoreRubric, technicalIssues } from '@acs/quality';
@@ -222,6 +222,24 @@ export class Engine {
       issues.push(...rightsIssues(s.scoped(s.rights, w, asset.rightsId), { ...need, externalTransfer: false }).map((x) => `${x}:${id}`));
     }
     return issues;
+  }
+  /** Every rights record the project relies on: the project's own, the product version's, and each input asset's. */
+  rightsRecordsOf(p: ProjectRecord): RightsRecord[] {
+    const s = this.d.store, w = p.workspaceId, i = p.request.input;
+    const ids = new Set<string>();
+    if (i.rightsRecordId) ids.add(i.rightsRecordId);
+    const pv = s.scoped(s.productVersions, w, i.productVersionId);
+    if (pv) ids.add(pv.rightsRecordId);
+    const assetIds = [i.characterAssetId, i.motionAssetId, i.audioAssetId, i.compositeBackgroundAssetId, i.compositeOcclusionAssetId,
+      ...(pv?.variants.find((v) => v.id === i.variantId)?.assetIds ?? [])].filter((x): x is string => !!x);
+    for (const id of assetIds) { const a = s.scoped(s.assets, w, id); if (a?.rightsId) ids.add(a.rightsId); }
+    return [...ids].map((id) => s.scoped(s.rights, w, id)).filter((r): r is RightsRecord => !!r);
+  }
+  /** Platforms of the given channels that some rights record of the project does not allow (approval and publish gate). */
+  platformGate(p: ProjectRecord, channelIds: string[]): string[] {
+    const s = this.d.store;
+    const platforms = channelIds.map((id) => s.scoped(s.channels, p.workspaceId, id)?.platform).filter((x): x is Platform => !!x);
+    return platformIssues(this.rightsRecordsOf(p), platforms);
   }
   private nRights(p: ProjectRecord): void {
     const issues = this.rightsGate(p);

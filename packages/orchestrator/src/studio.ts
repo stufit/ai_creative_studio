@@ -1,9 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
-  type AdminAuthorization, type AuthorizationKind, type Capability, DomainError, type GenerationProvider, type Platform, type ProjectRequest,
+  type AdminAuthorization, type AuthorizationKind, type Capability, DomainError, type GenerationProvider, PLATFORMS, type Platform, type ProjectRequest,
   activeAuthorization, canTransition, hashJson, isBlocked, parseProjectRequest,
 } from '@acs/contracts';
-import { POLICY_VERSION, approvalBindingHash } from '@acs/compliance';
+import { POLICY_VERSION, approvalBindingHash, platformIssues } from '@acs/compliance';
 import { type FxSnapshot, type ModelRegistry, route, usdMicrosToKrw } from '@acs/providers';
 import { MockRenderer, type Renderer } from '@acs/render';
 import { type WorkflowTemplate, compilePlan } from '@acs/workflows';
@@ -280,6 +280,12 @@ export class Studio {
     if (p.state !== 'REVIEW_REQUIRED') throw new DomainError('CONFLICT', `Project in state ${p.state} is not awaiting review`);
     if (input.renderId !== p.renderId) throw new DomainError('CONFLICT', 'Only the current render can be approved');
     for (const ch of input.channelIds) if (!c.store.scoped(c.store.channels, p.workspaceId, ch)) throw new DomainError('NOT_FOUND', 'Channel not found');
+    // Hard block (user decision 2026-12-13): every rights record the project relies on must allow every chosen platform.
+    const notAllowed = c.engine.platformGate(p, input.channelIds);
+    if (notAllowed.length) {
+      this.audit(c, actor, 'render.approve.refused.platform', p.id, { renderId: input.renderId, issues: notAllowed });
+      throw platformRefusal(notAllowed);
+    }
     const a: Approval = { id: randomUUID(), projectId: p.id, renderId: input.renderId, kind: 'ADMIN', reviewerId: actor.userId, bindingHash: this.binding(c, p, input.channelIds), channelIds: [...input.channelIds], approvedAt: this.now().toISOString() };
     c.store.approvals.push(a);
     p.approvedRenderId = input.renderId;
@@ -287,6 +293,27 @@ export class Studio {
     p.plan!.nodes.find((n) => n.key === 'approval')!.status = 'DONE';
     this.audit(c, actor, 'render.approve', p.id, { renderId: input.renderId, bindingHash: a.bindingHash });
     return a;
+  }
+
+  /**
+   * W08 반려 (§5.8-5): a person watched the current render and refuses it. The reason is recorded (audit + state reason)
+   * and the project goes to the board's blocked lane as FAILED/REVIEW_REJECTED. Re-running it (POST /run) re-validates
+   * and returns it to review; scene feedback is the way to change it.
+   */
+  rejectRender(actor: Actor, projectId: string, input: { renderId: string; reason: string }): Promise<ProjectRecord> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      if (p.state !== 'REVIEW_REQUIRED') throw new DomainError('CONFLICT', `Project in state ${p.state} is not awaiting review`, [], 'NOT_IN_REVIEW');
+      if (input.renderId !== p.renderId) throw new DomainError('CONFLICT', 'Only the current render can be rejected', [], 'STALE_RENDER');
+      const reason = String(input.reason ?? '').trim();
+      if (!reason) throw new DomainError('VALIDATION', 'reason is required', [{ path: 'reason', message: 'required' }]);
+      if (reason.length > 500) throw new DomainError('VALIDATION', 'reason is at most 500 characters', [{ path: 'reason', message: 'at most 500 characters' }]);
+      this.revokeApprovals(c, p, 'REVIEW_REJECTED');
+      c.engine.setState(p, 'FAILED', ['REVIEW_REJECTED', reason]);
+      this.audit(c, actor, 'render.reject', p.id, { renderId: input.renderId, reason });
+      return p;
+    });
   }
 
   /** Any edit to a bound field voids the approval (A09/T10). */
@@ -451,6 +478,7 @@ export class Studio {
     const jobs = [...s.jobs.values()].filter((j) => j.projectId === p.id);
     const jobIds = new Set(jobs.map((j) => j.id));
     const pv = s.scoped(s.productVersions, w, i.productVersionId);
+    const rightsRecords = c.engine.rightsRecordsOf(p);
     const assetIds = new Set<string>([
       ...(pv?.variants.find((v) => v.id === i.variantId)?.assetIds ?? []),
       ...Object.values(p.scenes).map((sc) => sc.composite?.productAssetId).filter((x): x is string => !!x),
@@ -471,6 +499,10 @@ export class Studio {
       assets: [...assetIds].map((id) => s.scoped(s.assets, w, id)).filter((a): a is NonNullable<typeof a> => !!a)
         .map(({ bytes, ...meta }) => ({ ...meta, size: bytes.length })),
       channels: [...s.channels.values()].filter((ch) => ch.workspaceId === w),
+      platformRights: PLATFORMS.map((platform) => {
+        const blockedBy = platformIssues(rightsRecords, [platform]).map((x) => x.split(':').at(-1)!);
+        return { platform, allowed: blockedBy.length === 0, blockedBy };
+      }),
     };
   }
 
@@ -734,6 +766,14 @@ export class Studio {
     const apiChannelIds = approval.channelIds.filter((id) => (c.store.channels.get(id)?.publishMode ?? 'API') === 'API');
     if (!apiChannelIds.length) throw new DomainError('CONFLICT', 'The approval has no API channel to publish to', [], 'NO_API_CHANNEL');
     if (!retry) {
+      // Re-check the platform scope of the rights right before posting: a record may have been narrowed since approval.
+      const notAllowed = c.engine.platformGate(p, approval.channelIds);
+      if (notAllowed.length) {
+        this.revokeApprovals(c, p, 'RIGHTS_PLATFORM_NOT_ALLOWED');
+        c.engine.setState(p, 'BLOCKED_RIGHTS', notAllowed);
+        this.audit(c, actor, 'publish.refused.platform', p.id, { issues: notAllowed });
+        throw platformRefusal(notAllowed);
+      }
       const pre = c.engine.preflight(p);
       if (pre) { this.revokeApprovals(c, p, 'PREFLIGHT_FAILED'); c.engine.setState(p, pre[0], pre[1]); throw new DomainError('CONFLICT', `Preflight failed: ${pre[1].join(', ')}`, [], pre[0]); }
       if (p.state !== 'SCHEDULED') c.engine.setState(p, 'SCHEDULED');
@@ -794,6 +834,13 @@ export interface SceneRegenerationEstimate {
   queueAhead: number | null;
 }
 
+/** 409 RIGHTS_PLATFORM_NOT_ALLOWED with one issue per (platform, rights record) — the UI lists them as the reason. */
+function platformRefusal(issues: string[]): DomainError {
+  const platforms = [...new Set(issues.map((x) => x.split(':')[1]))];
+  return new DomainError('CONFLICT', `권리 기록이 허용하지 않는 플랫폼이 있습니다: ${platforms.join(', ')}`,
+    issues.map((x) => ({ path: 'channelIds', message: x })), 'RIGHTS_PLATFORM_NOT_ALLOWED');
+}
+
 const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
 
 /** The client a project belongs to: explicit input.clientId, else its campaign's client. */
@@ -821,5 +868,7 @@ export interface ProjectInspection {
   /** Metadata only; bytes are served by a separate, access-checked route. */
   assets: (Omit<import('./domain').Asset, 'bytes'> & { size: number })[];
   channels: import('./domain').Channel[];
+  /** Per platform: allowed by every rights record the project relies on, else the ids of the records that do not allow it. */
+  platformRights: { platform: Platform; allowed: boolean; blockedBy: string[] }[];
 }
 export interface ClientReviewView { link: ClientReviewLink; superseded: boolean; inspection: ProjectInspection }

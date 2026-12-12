@@ -177,11 +177,13 @@ export async function downloadForPosting(ctx: PlatformContext, actor: Actor, pro
   const live = liveApproval(insp);
   if (!live || live.renderId !== renderId) throw new DomainError('FORBIDDEN', 'Only the approved version can be downloaded for posting', [], 'RENDER_NOT_APPROVED');
   if (!live.channelIds.includes(cid)) throw new DomainError('FORBIDDEN', 'The approval does not include this channel', [], 'CHANNEL_NOT_BOUND');
+  assertPlatformAllowed(insp, cid);
   const ch = await getChannel(ctx, actor.workspaceId, cid);
   const slug = projectTitle(insp.project).replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '').slice(0, 40) || 'video';
   return {
     fileName: `${slug}_v${render.version}_${render.output.sha256.slice(0, 4)}_${ch.platform.toLowerCase()}.mp4`,
-    uri: render.output.uri, sha256: render.output.sha256, bytes: render.output.bytes, mock: render.output.uri.startsWith('mock:'), version: render.version,
+    uri: render.output.uri, sha256: render.output.sha256, bytes: render.output.bytes, mock: render.output.mock === true || render.output.uri.startsWith('mock:'), version: render.version,
+    fileUrl: render.output.uri.startsWith('acs-render://') && ctx.renderDir ? `/v1/review/${encodeURIComponent(projectId)}/renders/${encodeURIComponent(renderId)}/content` : null,
     channel: { id: ch.id, platform: ch.platform, displayName: ch.displayName }, caption: insp.project.caption,
     disclosures: insp.project.disclosures.map((d) => ({ code: d.code, text: d.text })),
   };
@@ -214,15 +216,31 @@ async function viewOne(ctx: PlatformContext, actor: Actor, p: Post) { return pos
 
 /** The live approval must be the one the post was made from, and bind the post's render and channel. */
 async function requireBinding(ctx: PlatformContext, actor: Actor, projectId: string, renderId: string | null, channelId: string | null, approvalId?: string | null): Promise<Approval> {
-  const live = liveApproval(await ctx.studio.inspect(actor, projectId));
+  const insp = await ctx.studio.inspect(actor, projectId);
+  const live = liveApproval(insp);
   if (!live || (renderId && live.renderId !== renderId) || (approvalId && live.id !== approvalId)) {
     throw new DomainError('APPROVAL_REQUIRED', 'No valid approval for this version', [], 'RENDER_APPROVAL');
   }
   if (!channelId || !live.channelIds.includes(channelId)) {
     throw new DomainError('APPROVAL_REQUIRED', 'This version has no approval for this channel; add the channel in review and approve again', [], 'CHANNEL_NOT_BOUND');
   }
+  assertPlatformAllowed(insp, channelId);
   return live;
 }
+
+/**
+ * The rights records of the project must allow the channel's platform (user decision 2026-12-13). Approval already
+ * refuses such a channel; this catches a record narrowed after approval (manual link, download, schedule, publish).
+ */
+export function assertPlatformAllowed(insp: ProjectInspection, channelId: string): void {
+  const ch = insp.channels.find((c) => c.id === channelId);
+  const pr = ch && insp.platformRights.find((x) => x.platform === ch.platform);
+  if (pr && !pr.allowed) {
+    throw new DomainError('CONFLICT', `권리 기록이 ${PLATFORM_NAME[pr.platform] ?? pr.platform} 게시를 허용하지 않습니다. 권리 기록을 고치거나 이 채널을 빼고 다시 승인하세요.`,
+      pr.blockedBy.map((id) => ({ path: 'rightsRecordId', message: `RIGHTS_PLATFORM_NOT_ALLOWED:${pr.platform}:${id}` })), 'RIGHTS_PLATFORM_NOT_ALLOWED');
+  }
+}
+const PLATFORM_NAME: Record<string, string> = { YOUTUBE_SHORTS: 'YouTube', INSTAGRAM_REELS: 'Instagram', TIKTOK: 'TikTok', OTHER: '기타 플랫폼' };
 
 /** PUT|PATCH /v1/posts/:id/schedule — API posts in SCHEDULED only. The time is not part of the binding: no re-approval. */
 export async function reschedule(ctx: PlatformContext, actor: Actor, id: string, body: Record<string, unknown>) {
@@ -397,8 +415,8 @@ async function onRefused(ctx: PlatformContext, actor: Actor, post: Post, reason:
       const next = await ctx.store.posts.update(actor.workspaceId, p.id, { state: 'BLOCKED', stateReason: `${reason}: ${message}`.slice(0, 300) });
       await changed(ctx, actor, next);
     }
-  } else if (reason === 'BOUND_DATA_CHANGED') {
-    await cancelActivePosts(ctx, actor, actor.workspaceId, post.projectId, 'APPROVAL_REVOKED');
+  } else if (reason === 'BOUND_DATA_CHANGED' || reason === 'RIGHTS_PLATFORM_NOT_ALLOWED') {
+    await cancelActivePosts(ctx, actor, actor.workspaceId, post.projectId, reason === 'BOUND_DATA_CHANGED' ? 'APPROVAL_REVOKED' : reason);
     await ctx.events.emit('approval.revoked', { actor, projectId: post.projectId, reason });
   }
 }

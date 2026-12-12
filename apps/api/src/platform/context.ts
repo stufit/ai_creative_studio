@@ -19,6 +19,8 @@ export const READERS: Role[] = ['OWNER', 'OPERATOR', 'VIEWER'];
  */
 export class PlatformContext {
   readonly events = new PlatformEvents();
+  /** Directory of `acs-render://` files (Runtime.renderDir); unset = renders have no playable file. */
+  renderDir?: string;
   constructor(
     readonly studio: Studio,
     readonly store: PlatformStore,

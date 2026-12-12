@@ -20,6 +20,7 @@ export const PLATFORM_PROVIDERS: Provider[] = [
     provide: PLATFORM_CONTEXT, inject: [RUNTIME, AuthService],
     useFactory: (r: Runtime, auth: AuthService) => {
       const ctx = new PlatformContext(r.studio, r.db ? prismaPlatformStore(r.db) : memoryPlatformStore(), auth, r.db, r.blobs);
+      ctx.renderDir = r.renderDir;
       for (const f of FEATURES) f.register(ctx);
       return ctx;
     },

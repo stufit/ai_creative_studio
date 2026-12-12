@@ -18,8 +18,8 @@ const date = (s: string | null | undefined): Date | null => (s ? new Date(s) : n
 const opt = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
 
 // Runtime names ↔ database enums (the schema predates the runtime naming).
-const PLATFORM_FROM_DB: Record<string, Platform> = { YOUTUBE: 'YOUTUBE_SHORTS', INSTAGRAM: 'INSTAGRAM_REELS' };
-const CHANNEL_PLATFORM_FROM_DB: Record<string, ChannelPlatform> = { ...PLATFORM_FROM_DB, TIKTOK: 'TIKTOK', OTHER: 'OTHER' };
+const PLATFORM_FROM_DB: Record<string, Platform> = { YOUTUBE: 'YOUTUBE_SHORTS', INSTAGRAM: 'INSTAGRAM_REELS', TIKTOK: 'TIKTOK', OTHER: 'OTHER' };
+const CHANNEL_PLATFORM_FROM_DB: Record<string, ChannelPlatform> = PLATFORM_FROM_DB;
 const JOB_TO_DB = { PENDING: 'QUEUED', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED' } as const;
 const JOB_FROM_DB: Record<string, GenerationJob['state']> = { QUEUED: 'PENDING', RUNNING: 'PENDING', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED', CANCELED: 'FAILED', BLOCKED: 'FAILED', SKIPPED: 'FAILED' };
 const ATTEMPT_FROM_DB: Record<string, GenerationAttempt['state']> = { QUEUED: 'SUBMITTING', SUBMITTING: 'SUBMITTING', RUNNING: 'RUNNING', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED', CANCELED: 'FAILED', UNKNOWN: 'SUBMIT_UNKNOWN', SUBMIT_UNKNOWN: 'SUBMIT_UNKNOWN', NOT_ACCEPTED: 'NOT_ACCEPTED' };

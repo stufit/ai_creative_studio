@@ -1,4 +1,5 @@
 import { isCommercial } from '@acs/contracts';
+import { RENDER_URI_SCHEME } from '@acs/render';
 import type { ProjectInspection, RenderRecord } from '@acs/orchestrator';
 import type { Post, SceneFeedback } from '../store/platform-store';
 
@@ -46,7 +47,9 @@ export function sceneRows(i: ProjectInspection, feedback: SceneFeedback[], now: 
 export function renderView(r: RenderRecord | undefined) {
   return r ? {
     id: r.id, version: r.version, sha256: r.output.sha256, bytes: r.output.bytes, probe: r.output.probe, editSpecHash: r.output.editSpecHash,
-    mock: isMock(r.output.uri), cause: r.cause ?? null, parentRenderId: r.parentRenderId ?? null, createdAt: r.createdAt ?? null,
+    mock: r.output.mock === true || isMock(r.output.uri) || r.output.uri.startsWith('render://'),
+    /** A file exists behind the render (FFmpeg output or mock stand-in): GET /v1/review/:projectId/renders/:id/content. */
+    playable: r.output.uri.startsWith(RENDER_URI_SCHEME), cause: r.cause ?? null, parentRenderId: r.parentRenderId ?? null, createdAt: r.createdAt ?? null,
   } : null;
 }
 

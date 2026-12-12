@@ -61,7 +61,7 @@ export async function seedDemoDatabase(db: PrismaClient, blobs: LocalAssetStore,
     id, workspaceId, subjectType: 'DEMO_FIXTURE', permissionStatus: 'APPROVED' as const, allowedPlatforms: platforms, commercialAllowed: true,
     generativeTransformAllowed: true, externalTransferAllowed: true, reviewedAt: now,
   });
-  const both = ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS'];
+  const all = ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS', 'TIKTOK', 'OTHER'];
   const assets = [
     asset(w, 'ws_demo', 'asset_product_demo', 'PRODUCT_IMAGE', 'image/png', I.rights_demo), asset(w, 'ws_demo', 'char_demo', 'CHARACTER', 'image/png', I.rights_demo),
     asset(w, 'ws_demo', 'motion_demo', 'MOTION_VIDEO', 'video/mp4', I.rights_demo), asset(w, 'ws_demo', 'evidence_demo', 'EVIDENCE', 'application/pdf', I.rights_demo),
@@ -76,7 +76,7 @@ export async function seedDemoDatabase(db: PrismaClient, blobs: LocalAssetStore,
       { workspaceId: w, userId: I.user_owner, role: 'OWNER' }, { workspaceId: w, userId: I.user_operator, role: 'OPERATOR' },
       { workspaceId: w, userId: I.user_viewer, role: 'VIEWER' }, { workspaceId: o, userId: I.user_other, role: 'OWNER' },
     ] });
-    await tx.rightsRecord.createMany({ data: [rights(I.rights_demo, w, both), rights(I.rights_audio_demo, w, both), rights(I.rights_other, o, [])] });
+    await tx.rightsRecord.createMany({ data: [rights(I.rights_demo, w, all), rights(I.rights_audio_demo, w, all), rights(I.rights_other, o, [])] });
     await tx.asset.createMany({ data: assets });
     await tx.brand.create({ data: { id: I.brand_demo, workspaceId: w, name: '데모 브랜드 (가상)' } });
     await tx.brandVersion.create({ data: { id: I.bv_demo, workspaceId: w, brandId: I.brand_demo, versionNo: 1, colorsJson: {}, fontJson: {}, restrictionsJson: {} } });

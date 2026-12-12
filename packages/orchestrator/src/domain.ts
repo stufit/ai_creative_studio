@@ -15,7 +15,7 @@ export interface ProductVersion {
 export interface BrandVersion { id: string; workspaceId: string; brandId: string; versionNo: number; name: string }
 export interface Campaign { id: string; workspaceId: string; productVersionId: string; brandVersionId: string; purpose: string; clientId: string | null; budgetKrw: number; status: 'ACTIVE' | 'PAUSED' | 'ENDED' }
 /** TIKTOK/OTHER are manual platforms: a person uploads the approved file and registers the link (platform web §2.3). */
-export type ChannelPlatform = Platform | 'TIKTOK' | 'OTHER';
+export type ChannelPlatform = Platform;
 export interface Channel { id: string; workspaceId: string; platform: ChannelPlatform; enabled: boolean; publishMode?: 'API' | 'MANUAL'; displayName?: string }
 export type RenderCause = 'INITIAL' | 'AUTO_REGEN' | 'HUMAN_FEEDBACK' | 'CAPTION';
 /** Library metadata of a project (platform web §8.1). EXTERNAL = a video made elsewhere, recorded only; it never runs. */

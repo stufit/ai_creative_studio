@@ -1,6 +1,9 @@
+import { stat } from 'node:fs/promises';
 import { DomainError, isCommercial } from '@acs/contracts';
+import { RENDER_URI_SCHEME, resolveRenderUri } from '@acs/render';
 import { type Actor, InMemoryQueue, type ProjectInspection } from '@acs/orchestrator';
 import { type PlatformContext, OPERATORS, READERS, fail, optDate, str } from '../context';
+import { catalogRepo } from '../catalog/catalog.repo';
 import { ACTIVE_POST_STATES, cancelActivePosts, createPostsForApproval, workspaceChannels } from '../posts/posts.core';
 import type { SceneFeedback } from '../store/platform-store';
 import { FEEDBACK_DAILY_LIMIT, FEEDBACK_MAX_CHARS, PREVIEW_TTL_MS, checkFeedback } from './policy';
@@ -45,6 +48,8 @@ export class ReviewService {
       this.ctx.studio.costs(actor, projectId),
     ]);
     const fails = hardFails(i);
+    const blockedIds = new Set(i.platformRights.flatMap((x) => x.blockedBy));
+    const rightsLabels = new Map(blockedIds.size ? (await catalogRepo(this.ctx).listRights(actor.workspaceId)).filter((r) => blockedIds.has(r.id)).map((r) => [r.id, r.label]) : []);
     const live = i.approvals.find((a) => a.renderId === p.approvedRenderId && a.kind === 'ADMIN' && !a.revokedAt) ?? null;
     const operator = OPERATORS.includes(role);
     const blockers = [
@@ -73,7 +78,15 @@ export class ReviewService {
       checklist: checklist(i, now),
       product: i.productVersion ? { name: i.productVersion.name, source: i.productVersion.source } : null,
       originals: i.assets.map((a) => ({ assetId: a.id, kind: a.kind, mime: a.mime, sha256: a.sha256, size: a.size })),
-      channels: channels.filter((c) => c.enabled).map((c) => ({ id: c.id, platform: c.platform, displayName: c.displayName ?? null, publishMode: c.publishMode ?? 'API' })),
+      channels: channels.filter((c) => c.enabled).map((c) => {
+        const pr = i.platformRights.find((x) => x.platform === c.platform);
+        return {
+          id: c.id, platform: c.platform, displayName: c.displayName ?? null, publishMode: c.publishMode ?? 'API',
+          // Hard block (2026-12-13): a channel whose platform some rights record does not allow cannot be approved.
+          rightsAllowed: pr?.allowed ?? true,
+          blockedBy: (pr?.blockedBy ?? []).map((id) => ({ rightsId: id, label: rightsLabels.get(id) ?? null })),
+        };
+      }),
       approval: live ? { id: live.id, renderId: live.renderId, bindingHash: live.bindingHash, channelIds: live.channelIds, approvedAt: live.approvedAt } : null,
       approvals: i.approvals.map((a) => ({ id: a.id, renderId: a.renderId, kind: a.kind, approvedAt: a.approvedAt, revokedAt: a.revokedAt ?? null, revokeReason: a.revokeReason ?? null })),
       posts: posts.map(postView),
@@ -111,6 +124,16 @@ export class ReviewService {
     if (posts.some((p) => p.kind === 'API' && p.state === 'SCHEDULED' && p.scheduledAtUtc)) state = (await this.ctx.studio.setScheduled(actor, projectId, true)).state;
     await this.ctx.events.emit('approval.granted', { actor, projectId, renderId, approvalId: approval.id, channelIds, authorizationId });
     return { approvalId: approval.id, bindingHash: approval.bindingHash, authorizationId: authorizationId ?? null, state, posts: posts.map(postView) };
+  }
+
+  /** W08 반려: reason required; the project leaves review (board: blocked lane). Not-yet-published posts are canceled. */
+  async reject(actor: Actor, projectId: string, body: Record<string, unknown>) {
+    await this.ctx.requireRole(actor, OPERATORS);
+    const renderId = str(body.renderId, 'renderId', 64);
+    const reason = str(body.reason, 'reason', 500);
+    const p = await this.ctx.studio.rejectRender(actor, projectId, { renderId, reason });
+    const canceled = await cancelActivePosts(this.ctx, actor, actor.workspaceId, projectId, 'REVIEW_REJECTED');
+    return { state: p.state, stateReasons: p.stateReasons, canceledPosts: canceled.length };
   }
 
   private parseSchedule(v: unknown, channelIds: string[]): Record<string, Date | null> {
@@ -304,6 +327,21 @@ export class ReviewService {
     if (est.paidAuthorizationRequired && !est.paidAuthorized) {
       throw new DomainError('APPROVAL_REQUIRED', '유료 모델을 쓰려면 소유자의 유료 호출(PAID_API_CALL) 허가가 필요합니다.', [], 'PAID_API_CALL');
     }
+  }
+
+  /**
+   * The render file for the review player and posting download (READERS). Only renders of this project, only
+   * `acs-render://` URIs resolved inside the configured render directory; anything else is 404.
+   */
+  async renderFile(actor: Actor, projectId: string, renderId: string): Promise<{ path: string; size: number; sha256: string; version: number }> {
+    await this.ctx.requireRole(actor, READERS);
+    const r = (await this.ctx.studio.listRenders(actor, projectId)).find((x) => x.id === renderId);
+    if (!r || !this.ctx.renderDir || !r.output.uri.startsWith(RENDER_URI_SCHEME)) throw new DomainError('NOT_FOUND', 'Render file not found');
+    let path: string;
+    try { path = resolveRenderUri(r.output.uri, this.ctx.renderDir); } catch { throw new DomainError('NOT_FOUND', 'Render file not found'); }
+    const st = await stat(path).catch(() => undefined);
+    if (!st?.isFile()) throw new DomainError('NOT_FOUND', 'Render file not found');
+    return { path, size: st.size, sha256: r.output.sha256, version: r.version };
   }
 
   async asset(actor: Actor, projectId: string, assetId: string) {
