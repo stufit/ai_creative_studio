@@ -487,7 +487,7 @@ flowchart LR
 
 ## 7. 사람 프롬프트 피드백 규칙
 
-[SCENE_QUALITY](SCENE_QUALITY.md)의 "검수 모델이 반환한 자유 텍스트는 후속 모델 지시에 포함하지 않는다"는 **자동 QA 모델 출력**에 대한 규칙이며 그대로 유지한다. 아래는 검수자(사람)가 직접 입력한 자연어를 생성 지시에 넣는 새 경로의 규칙이다. 상세 규칙 원문은 [HUMAN_SCENE_FEEDBACK.md](HUMAN_SCENE_FEEDBACK.md)에 둔다. `docs/SCENE_QUALITY.md`는 2026-12-12 현재 `feat/local-inference` 작업 폴더에서 아직 커밋되지 않아 이 브랜치에 없으므로, 그 문서가 커밋된 뒤 HUMAN_SCENE_FEEDBACK.md 끝에 적은 연결 문장 한 줄을 추가한다.
+[SCENE_QUALITY](SCENE_QUALITY.md)의 "검수 모델이 반환한 자유 텍스트는 후속 모델 지시에 포함하지 않는다"는 **자동 QA 모델 출력**에 대한 규칙이며 그대로 유지한다. 아래는 검수자(사람)가 직접 입력한 자연어를 생성 지시에 넣는 새 경로의 규칙이다. 상세 규칙 원문은 [HUMAN_SCENE_FEEDBACK.md](HUMAN_SCENE_FEEDBACK.md)에 둔다. SCENE_QUALITY.md의 "자동 재생성" 절 끝에 이 경로로 연결하는 문장이 있다.
 
 | ID | 규칙 | 위반 시 |
 |---|---|---|

@@ -103,6 +103,8 @@ Remotion edit spec: clip ID, start/duration, source asset hash, transform keyfra
 
 승인 바인딩: hash(render bytes + edit manifest + caption + CTA destination/version + channel + product/brand/claim/offer/rights versions + disclosure/policy version). 한 항목 변경 시 재검수/새 승인. 고객 승인과 내부 규정 승인은 독립. 발행 직전 계정 권한, 상품 가격/재고/권리/링크, 영상 및 고지 일치 재확인. 변경된 가격은 영상을 수정하거나 가격 없는 광고로 새 승인. 게시 후 조건 변경 시 운영 알림 및 정책에 맞춰 수정/비공개/삭제 검토; 이미 게시된 내용을 자동으로 바꾸지 않는다.
 
+생성 광고 장면에는 [공통 장면 품질 기준](docs/SCENE_QUALITY.md)을 적용한다. 피사체와 반사, 움직임, 배경의 연속성이 깨진 장면만 다시 만든다. 잠금 합성·정적 광고의 제품과 로고는 등록 원본을 쓰고, 자동 재생성이 해당 장면이나 원본을 변경하지 않도록 한다. 광고 평균이 85점 미만인 경우 기준 미달 생성 장면만 기존 재시도 한도 안에서 개선한다.
+
 ## 6. DB 확장 (PostgreSQL, 논리 모델)
 
 모든 도메인 row에 workspace_id. FK는 workspace_id를 포함한 복합 FK로 타 고객 참조 차단. immutable version 테이블 update 금지(상태/철회 이벤트 별도), PK UUID, UTC 시각, 금액 정수 KRW 또는 Decimal USD. 외부 ID는 provider+account scope로 unique.
