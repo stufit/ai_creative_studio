@@ -324,7 +324,11 @@ def parse_job(job: dict) -> dict:
 
     model_dir = Path(str(job.get("modelDir") or ""))
     need(model_dir.is_absolute() and model_dir.is_dir(), "MODEL_NOT_INSTALLED", f"modelDir does not exist: {model_dir}")
-    required = [f"{MLX_SUBDIR}/{f}" for f in MLX_FILES] + [DET_ONNX, POSE_ONNX, f"{TOKENIZER_SUBDIR}/tokenizer.json"]
+    pose_path = model_dir / POSE_ONNX
+    if pose_path.is_dir():
+        pose_path /= "end2end.onnx"
+    required = [f"{MLX_SUBDIR}/{f}" for f in MLX_FILES]
+    required += [DET_ONNX, str(pose_path.relative_to(model_dir)), f"{TOKENIZER_SUBDIR}/tokenizer.json"]
     if mix:
         required.append(f"{MLX_SUBDIR}/{RELIGHT_FILE}")
     missing = [f for f in required if not (model_dir / f).is_file()]
@@ -374,7 +378,8 @@ def parse_job(job: dict) -> dict:
     need(not extra, "INVALID_ASSET", f"{capability} does not take inputs with roles: {', '.join(extra)}")
 
     return {
-        "capability": capability, "mix": mix, "model_dir": model_dir, "width": width, "height": height, "fps": fps,
+        "capability": capability, "mix": mix, "model_dir": model_dir, "pose_path": pose_path,
+        "width": width, "height": height, "fps": fps,
         "frames": frames, "clip_len": min(clip_len, 4 * -(-(frames - 1) // 4) + 1), "refert": refert, "steps": steps,
         "shift": float(shift), "scheduler": scheduler, "t5_dtype": t5_dtype, "min_pose": float(min_pose),
         "prompt": prompt.strip() if prompt and prompt.strip() else None, "seed": rc.parse_seed(params),
@@ -443,7 +448,7 @@ def preprocess(job: dict) -> dict:
     from utils import get_face_bboxes, padding_resize
 
     W, H, N = job["width"], job["height"], job["frames"]
-    extract.DET_ONNX, extract.POSE_ONNX = job["model_dir"] / DET_ONNX, job["model_dir"] / POSE_ONNX
+    extract.DET_ONNX, extract.POSE_ONNX = job["model_dir"] / DET_ONNX, job["pose_path"]
     frames = read_video(job["video"], job["fps"], N, job["video_role"])
     character = extract._read_image_rgb(str(job["character"]))
     if job["mix"]:
