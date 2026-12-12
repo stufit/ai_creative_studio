@@ -115,14 +115,37 @@ interface Delegate {
   deleteMany(a: unknown): Promise<{ count: number }>;
   count(a: unknown): Promise<number>;
 }
-const toPrismaWhere = (where: Record<string, unknown> = {}) =>
-  Object.fromEntries(Object.entries(where).filter(([, v]) => v !== undefined).map(([k, v]) => [k, Array.isArray(v) ? { in: v } : v]));
+/**
+ * Equality filter → Prisma where. A value for a @db.Uuid column that is not a UUID (a demo fixture id such as `ch_youtube`,
+ * a typo in a URL) cannot match any row, and PostgreSQL would reject the comparison (500): such a filter returns null
+ * ("matches nothing") instead. In an "one of" list the non-UUID values are dropped.
+ */
+const toPrismaWhere = (where: Record<string, unknown> = {}, uuidFields: ReadonlySet<string> = new Set()): Record<string, unknown> | null => {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(where)) {
+    if (v === undefined) continue;
+    if (!uuidFields.has(k)) { out[k] = Array.isArray(v) ? { in: v } : v; continue; }
+    if (Array.isArray(v)) {
+      const ok = v.filter((x) => x === null || isUuid(x));
+      if (!ok.length) return null;
+      out[k] = { in: ok };
+    } else if (v !== null && !isUuid(v)) return null;
+    else out[k] = v;
+  }
+  return out;
+};
+/** @db.Uuid columns of the model stored in table `table` (from the generated Prisma DMMF). */
+export function uuidColumns(table: string): Set<string> {
+  const model = Prisma.dmmf.datamodel.models.find((m) => (m.dbName ?? m.name) === table);
+  return new Set((model?.fields ?? []).filter((f) => Array.isArray(f.nativeType) && f.nativeType[0] === 'Uuid').map((f) => f.name));
+}
 /** Nullable JSON columns need Prisma.JsonNull instead of a plain null. */
 const toData = (row: Record<string, unknown>, jsonFields: string[]) =>
   Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined).map(([k, v]) => [k, v === null && jsonFields.includes(k) ? Prisma.JsonNull : v]));
 
 export class PrismaCollection<T extends Row> implements Collection<T> {
-  constructor(private readonly spec: CollectionSpec<T> & { jsonFields?: string[] }, private readonly d: Delegate) {}
+  private readonly uuidFields: Set<string>;
+  constructor(private readonly spec: CollectionSpec<T> & { jsonFields?: string[] }, private readonly d: Delegate) { this.uuidFields = uuidColumns(spec.name); }
   private async guard<R>(fn: () => Promise<R>): Promise<R> {
     try { return await fn(); } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw duplicate(this.spec.name);
@@ -139,7 +162,9 @@ export class PrismaCollection<T extends Row> implements Collection<T> {
   }
   async findOne(workspaceId: string, where: Where<T>) { return (await this.find(workspaceId, where, { limit: 1 }))[0]; }
   async findAnyWorkspace(where: Where<T>, o: FindOptions<T> = {}) {
-    return (await this.d.findMany({ where: toPrismaWhere(where as Record<string, unknown>), orderBy: { [o.orderBy ?? 'createdAt']: o.desc ? 'desc' : 'asc' }, take: o.limit })) as T[];
+    const w = toPrismaWhere(where as Record<string, unknown>, this.uuidFields);
+    if (!w) return [];
+    return (await this.d.findMany({ where: w, orderBy: { [o.orderBy ?? 'createdAt']: o.desc ? 'desc' : 'asc' }, take: o.limit })) as T[];
   }
   async insert(input: Parameters<Collection<T>['insert']>[0]) {
     return this.guard(async () => (await this.d.create({ data: toData({ ...input, id: input.id ?? randomUUID() } as Record<string, unknown>, this.spec.jsonFields ?? []) })) as T);
@@ -160,6 +185,7 @@ export class PrismaCollection<T extends Row> implements Collection<T> {
   }
   async count(workspaceId: string, where?: Where<T>) {
     if (!isUuid(workspaceId)) return 0;
-    return this.d.count({ where: toPrismaWhere({ ...(where ?? {}), workspaceId } as Record<string, unknown>) });
+    const w = toPrismaWhere({ ...(where ?? {}), workspaceId } as Record<string, unknown>, this.uuidFields);
+    return w ? this.d.count({ where: w }) : 0;
   }
 }
