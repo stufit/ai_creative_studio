@@ -1,5 +1,9 @@
-import { ComingSoon } from '../../../../components/ComingSoon';
+import { Suspense } from 'react';
+import { ProductDetail } from '../../../../components/catalog/ProductDetail';
+import { Loading } from '../../../../components/ui';
 
-export default function Page() {
-  return <ComingSoon title="상품 상세" task="P1-WEB-09" />;
+/** W06 product detail: versions, angle images, mask → derived cutout approval, claim candidates. */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <Suspense fallback={<Loading />}><ProductDetail id={id} /></Suspense>;
 }

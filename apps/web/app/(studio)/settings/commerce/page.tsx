@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../../components/ComingSoon';
+import { CommerceSettings } from '../../../../components/catalog/CommerceSettings';
 
+/** Settings > commerce account: Partners status, D1 subId, API off until verified. */
 export default function Page() {
-  return <ComingSoon title="커머스 계정" task="P1-WEB-11" />;
+  return <CommerceSettings />;
 }

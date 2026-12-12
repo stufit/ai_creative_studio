@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../components/ComingSoon';
+import { ProductsList } from '../../../components/catalog/ProductsList';
 
+/** W06 product list (docs/PLATFORM_WEB_DESIGN.md §5.6). */
 export default function Page() {
-  return <ComingSoon title="상품" task="P1-WEB-09" />;
+  return <ProductsList />;
 }

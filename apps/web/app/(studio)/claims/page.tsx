@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../components/ComingSoon';
+import { ClaimsView } from '../../../components/catalog/ClaimsView';
 
+/** W07 claims and evidence (docs/PLATFORM_WEB_DESIGN.md §5.7). */
 export default function Page() {
-  return <ComingSoon title="주장·증빙" task="P1-WEB-10" />;
+  return <ClaimsView />;
 }

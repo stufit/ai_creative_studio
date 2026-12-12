@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../../components/ComingSoon';
+import { RightsSettings } from '../../../../components/catalog/RightsSettings';
 
+/** Settings > characters, voices and rights: rights records, review, expiry. */
 export default function Page() {
-  return <ComingSoon title="캐릭터·음성·권리" task="P1-WEB-09" />;
+  return <RightsSettings />;
 }
