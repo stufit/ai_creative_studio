@@ -53,7 +53,7 @@ export class Studio {
   private readonly persistence: Persistence;
   private readonly memory?: { store: InMemoryStore; engine: Engine };
   private readonly now: () => Date;
-  private readonly publisher?: Publisher;
+  private publisher?: Publisher;
   private readonly fx: FxSnapshot;
   private readonly stopping = new AbortController();
 
@@ -603,6 +603,27 @@ export class Studio {
     });
   }
 
+  /** Wire the SNS publishing port after construction (platform publish adapter: disabled / mock / live per workspace). */
+  setPublisher(p: Publisher | undefined): void { this.publisher = p; }
+
+  /**
+   * Approved ↔ scheduled (publish screen). SCHEDULED means "an API post waits for its time"; the approval binding does not
+   * include the time, so (un)scheduling never needs a new approval. Publishing itself is still requestPublish().
+   */
+  setScheduled(actor: Actor, projectId: string, scheduled: boolean): Promise<ProjectRecord> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      const target = scheduled ? 'SCHEDULED' : 'APPROVED';
+      if (p.state === target) return p;
+      if (!this.liveApproval(c, p)) throw new DomainError('APPROVAL_REQUIRED', 'No valid approval for the current render', [], 'RENDER_APPROVAL');
+      if (!(scheduled ? p.state === 'APPROVED' : p.state === 'SCHEDULED')) throw new DomainError('CONFLICT', `Project in state ${p.state} cannot be ${scheduled ? 'scheduled' : 'unscheduled'}`);
+      c.engine.setState(p, target);
+      this.audit(c, actor, scheduled ? 'project.schedule' : 'project.unschedule', p.id);
+      return p;
+    });
+  }
+
   /** Role of the actor in its workspace (undefined = not a member). Cheap in memory; one unit of work in PostgreSQL. */
   memberRole(actor: Actor): Promise<string | undefined> {
     return this.work({ workspaceId: actor.workspaceId }, (c) => c.store.role(actor));
@@ -621,7 +642,7 @@ export class Studio {
     const p = this.project(c, actor, projectId);
     if (!this.publisher) throw new DomainError('EXTERNAL_CALL_BLOCKED', 'Publishing is disabled: no publisher is configured in this phase', [], 'PUBLISH_DISABLED');
     const retry = p.state === 'PARTIALLY_PUBLISHED';
-    if (p.state !== 'APPROVED' && !retry) throw new DomainError('CONFLICT', `Project in state ${p.state} cannot be published`);
+    if (p.state !== 'APPROVED' && p.state !== 'SCHEDULED' && !retry) throw new DomainError('CONFLICT', `Project in state ${p.state} cannot be published`);
     const approval = this.liveApproval(c, p);
     if (!approval) throw new DomainError('APPROVAL_REQUIRED', 'No valid approval for the current render', [], 'RENDER_APPROVAL');
     if (!retry && this.binding(c, p, approval.channelIds) !== approval.bindingHash) {
@@ -632,14 +653,14 @@ export class Studio {
     }
     const auth = activeAuthorization(c.store.authorizations.filter((a) => a.workspaceId === p.workspaceId), 'PUBLIC_PUBLISH', p.id, this.now());
     if (!auth || auth.bindingHash !== approval.bindingHash) throw new DomainError('APPROVAL_REQUIRED', 'Public publishing requires an admin PUBLIC_PUBLISH authorization for this approval', [], 'PUBLIC_PUBLISH');
-    if (!retry) {
-      const pre = c.engine.preflight(p);
-      if (pre) { this.revokeApprovals(c, p, 'PREFLIGHT_FAILED'); c.engine.setState(p, pre[0], pre[1]); throw new DomainError('CONFLICT', `Preflight failed: ${pre[1].join(', ')}`, [], pre[0]); }
-      c.engine.setState(p, 'SCHEDULED');
-    }
     // Manual platforms (TikTok, other) are bound by the approval but published by a person (posts, platform web §2.3).
     const apiChannelIds = approval.channelIds.filter((id) => (c.store.channels.get(id)?.publishMode ?? 'API') === 'API');
     if (!apiChannelIds.length) throw new DomainError('CONFLICT', 'The approval has no API channel to publish to', [], 'NO_API_CHANNEL');
+    if (!retry) {
+      const pre = c.engine.preflight(p);
+      if (pre) { this.revokeApprovals(c, p, 'PREFLIGHT_FAILED'); c.engine.setState(p, pre[0], pre[1]); throw new DomainError('CONFLICT', `Preflight failed: ${pre[1].join(', ')}`, [], pre[0]); }
+      if (p.state !== 'SCHEDULED') c.engine.setState(p, 'SCHEDULED');
+    }
     c.engine.setState(p, 'PUBLISHING');
     const render = c.store.renders.get(approval.renderId)!;
     for (const channelId of apiChannelIds) {

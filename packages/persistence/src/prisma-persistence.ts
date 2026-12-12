@@ -370,7 +370,8 @@ export class PrismaPersistence implements Persistence {
       s.productVersions.set(pv.id, {
         id: pv.id, workspaceId: w, productId: pv.productId, source: pv.product.source, name: pv.name, category: pv.category,
         brandVersionId: pv.brandVersionId, rightsRecordId: pv.rightsId, attributes: (pv.attributesJson ?? {}) as Record<string, string>,
-        variants: [...pv.productVariants].sort((a, b) => a.sku.localeCompare(b.sku)).map((v) => ({ id: v.id, sku: v.sku, assetIds: v.productAssets.map((pa) => pa.assetId).sort() })),
+        // Composite inputs only: never a provider reference image, and an own photo only as its approved cutout (platform web §2.2, W06-B).
+        variants: [...pv.productVariants].sort((a, b) => a.sku.localeCompare(b.sku)).map((v) => ({ id: v.id, sku: v.sku, assetIds: v.productAssets.filter(compositeInput).map((pa) => pa.assetId).sort() })),
       });
     }
     for (const c of claims) s.claims.push({ workspaceId: w, claimId: c.id, approvedText: c.approvedText, status: c.status, expiresAt: iso(c.expiresAt), variantIds: c.variantId ? [c.variantId] : null, productVersionId: c.productVersionId });
@@ -445,6 +446,10 @@ export class PrismaPersistence implements Persistence {
     return row.version;
   }
 }
+
+/** LICENSED images are usable as registered; OWN_PHOTO only once a person approved the derived cutout; PROVIDER_REFERENCE never. */
+export const compositeInput = (pa: { origin: string; approvedAt: Date | null }): boolean =>
+  pa.origin === 'LICENSED' || (pa.origin === 'OWN_PHOTO' && pa.approvedAt !== null);
 
 function linkFromRow(r: { id: string; workspaceId: string; projectId: string; renderId: string; tokenHash: string; clientLabel: string; createdBy: string; createdAt: Date; expiresAt: Date; revokedAt: Date | null }): ClientReviewLink {
   return { id: r.id, workspaceId: r.workspaceId, projectId: r.projectId, renderId: r.renderId, tokenHash: r.tokenHash, clientLabel: r.clientLabel, createdBy: r.createdBy, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(), revokedAt: opt(iso(r.revokedAt)) };
