@@ -54,7 +54,7 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
     const p = await createAndRun(r, req('own_product'));
     expect(p.state).toBe('REVIEW_REQUIRED');
     expect(nodeStatus(p)).toMatchObject({ validate: 'DONE', claims: 'DONE', generate: 'DONE', motion: 'SKIPPED', composite: 'DONE', render: 'DONE', ad_qa: 'DONE', approval: 'WAITING_HUMAN', publish: 'DEFERRED' });
-    expect(p.finalQa).toMatchObject({ technical: [], passed: true, score: 91 });
+    expect(p.finalQa).toMatchObject({ technical: [], passed: true, score: 100 });
     expect(p.compliance).toMatchObject({ passed: true, hardFailCodes: [] });
 
     // The locked composite used the bytes read from asset storage and they match the registered hash.

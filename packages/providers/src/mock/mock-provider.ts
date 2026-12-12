@@ -109,7 +109,7 @@ export class MockProvider implements GenerationProvider {
 
 function defaultRubric(options: Record<string, unknown>): Record<string, number> {
   return options.rubric === 'AD'
-    ? { productAccuracy: 5, claimDisclosure: 5, hookStory: 4, mediaQuality: 4, cta: 4 }
+    ? { productAccuracy: 5, claimDisclosure: 5, hookStory: 5, mediaQuality: 5, cta: 5 }
     : { motionSimilarity: 4, character: 5, anatomy: 4, temporal: 4, fun: 4 };
 }
 

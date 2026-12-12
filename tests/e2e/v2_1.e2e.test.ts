@@ -98,6 +98,7 @@ it('passes explicit motion roles and structured script and QA prompts to the loc
   expect(local.submits.find((req) => req.capability === 'SCRIPT')?.prompt).toContain(`"format":"${dance.format}"`);
   const quality = local.submits.find((req) => req.capability === 'QUALITY_CHECK')!;
   expect(quality.prompt).toContain('motionSimilarity');
+  expect(quality.prompt).toContain('A held pose or pause is valid');
   expect(quality.options.inputRoles).toEqual({
     [quality.inputAssetIds[0]!]: 'video', [dance.input.motionAssetId]: 'reference_video',
   });
@@ -106,7 +107,9 @@ it('passes explicit motion roles and structured script and QA prompts to the loc
   const adScript = local.submits.filter((req) => req.capability === 'SCRIPT').at(-1)?.prompt;
   expect(adScript).toContain(ad.input.claimIds[0]);
   expect(adScript).toContain('productAssetIds');
-  expect(local.submits.filter((req) => req.capability === 'QUALITY_CHECK').at(-1)?.prompt).toContain('productAccuracy');
+  const adQuality = local.submits.filter((req) => req.capability === 'QUALITY_CHECK').at(-1)?.prompt;
+  expect(adQuality).toContain('mediaQuality');
+  expect(adQuality).not.toContain('productAccuracy');
 });
 
 it('binds the background and occlusion mask to the scoped asset rights and composite hashes', async () => {

@@ -30,6 +30,32 @@ describe.skipIf(!ADMIN_URL)('provider polling on PostgreSQL: lease heartbeat and
     SELECT lease_owner AS owner, lease_expires_at AS expires, lease_expires_at > now() AS live, version, state::text AS state FROM projects WHERE id = ${projectId}::uuid`)[0]!;
   const ledger = async (attemptId: string) => (await t.db.costLedger.findMany({ where: { attemptId }, orderBy: { createdAt: 'asc' } })).map((l) => l.type).sort();
 
+  it('a second worker resumes a visual repair with the saved keyframe and only regenerates the failed ad shot', async () => {
+    const queue = new InMemoryQueue();
+    const before = pgRig(t, { queue });
+    before.providers['mock-local']!.qualityOverride = (req) => req.options.sceneId === 's2'
+      ? { hardFails: ['REFLECTION_MISMATCH'], rubric: {} } : undefined;
+    const project = await before.studio.createProject(DEMO.operator, toDemoDbRequest(example('own_product')));
+    await before.studio.runProject(DEMO.operator, project.id, 'repair');
+    let checkpoint = await before.studio.getProject(DEMO.operator, project.id);
+    for (let i = 0; i < 30 && checkpoint.qaRetries === 0 && queue.pending.length; i++) {
+      await before.studio.handleJob(queue.pending.shift()!);
+      checkpoint = await before.studio.getProject(DEMO.operator, project.id);
+    }
+    expect(checkpoint.scenes.s2).toMatchObject({ qaRetryIssues: ['REFLECTION_MISMATCH'], generationNo: 1, keyframe: { sha256: expect.any(String) } });
+    expect(checkpoint.scenes.s2?.media).toBeUndefined();
+    const after = pgRig(t, { queue });
+    await after.studio.drain();
+    const result = await after.studio.getProject(DEMO.operator, project.id);
+    expect(result.state).toBe('REVIEW_REQUIRED');
+    const submitted = after.providers['mock-local']!.submits;
+    expect(submitted.map((req) => req.capability)).toEqual(['IMAGE_TO_VIDEO', 'QUALITY_CHECK']);
+    expect(submitted[0]?.inputAssetIds).toEqual([checkpoint.scenes.s2!.keyframe!.sha256]);
+    expect(submitted[1]?.options.sceneId).toBe('s2');
+    expect(result.scenes.s1?.media).toEqual(checkpoint.scenes.s1?.media);
+    expect(result.scenes.s4?.composite).toEqual(checkpoint.scenes.s4?.composite);
+  });
+
   it('renewLease extends the expiry under the owner token only; a unit without a lease has no heartbeat', async () => {
     const r = pgRig(t, { leaseMs: 60_000 });
     const p = await r.studio.createProject(DEMO.operator, dance());

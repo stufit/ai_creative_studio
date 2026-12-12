@@ -38,7 +38,7 @@ describe('E2E product ad — OWN_PRODUCT × MINIATURE × HYBRID', () => {
     expect(render.output.probe).toMatchObject({ width: 1080, height: 1920, fps: 30, durationMs: 30000 });
     expect(render.editSpec.disclosures.map((d) => d.code)).toEqual(['AI_GENERATED', 'FICTIONAL_DEPICTION']);
     expect(render.editSpec.cta).toEqual({ destinationId: 'dest_demo', text: '제품 정보는 프로필에서' });
-    expect(p.finalQa).toMatchObject({ technical: [], passed: true, score: 91 });
+    expect(p.finalQa).toMatchObject({ technical: [], passed: true, score: 100 });
     expect(p.compliance).toMatchObject({ passed: true, hardFailCodes: [], requiresHumanReview: true });
 
     // Cost record exists and is zero for mock.
