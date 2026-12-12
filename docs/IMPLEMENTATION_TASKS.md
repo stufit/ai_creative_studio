@@ -14,7 +14,7 @@
 | P0-DAG | 템플릿 컴파일러, 조건 판정, 지원 매트릭스 | ✅ | `packages/workflows` |
 | P0-COMPLIANCE | 권리·claim·목적지·offer 게이트, 고지 템플릿, 광고 하드 실패, 승인 바인딩 | ✅ | `packages/compliance` |
 | P0-QUALITY | 기술 검사, 모션/광고 rubric | ✅ | `packages/quality` |
-| P0-RENDER | 잠금 합성 manifest, edit spec, Mock 렌더러 | 🟡 실제 FFmpeg 렌더 없음 | `packages/render` |
+| P0-RENDER | 잠금 합성 manifest, edit spec, Mock 렌더러 | ✅ 기본 Mock 및 선택적 FFmpeg | `packages/render` |
 | P0-ENGINE | 오케스트레이터, 예산 원장, GPU 세마포어, outbox, 승인·재생성·reconcile·발행 게이트 | ✅ (인메모리) | `packages/orchestrator` |
 | P0-DB | Prisma 스키마 44테이블, 마이그레이션 2건, 실제 Postgres 검증 | ✅ | `packages/db`, `docs/DB_MIGRATION_PLAN.md` |
 | P0-API | NestJS REST 9개 라우트 | 🟡 헤더 기반 임시 인증 | `apps/api` |
@@ -29,9 +29,9 @@
 | P1-DB-REPO | **완료 (2026-12-11)** — `PrismaPersistence`. 예산 예약 행 잠금, `projects.version` 낙관적 잠금, outbox 동일 트랜잭션, 실행 lease. 결과: `docs/PHASE2_RESULTS.md` | P0-DB | Postgres 통합 테스트 14개 통과(실제 병렬 예약 포함) |
 | P1-AUTH | 세션/OAuth 인증, 역할 미들웨어, 고객 검수자 범위 | P1-DB-REPO | 헤더 인증 제거, A29 API 테스트 |
 | P1-PRODUCT-API | 제품·브랜드·claim·캠페인·목적지 등록 API와 불변 버전 | P1-DB-REPO | COMM §7 라우트, A07·A08 API 테스트 |
-| P1-RENDER-FFMPEG | FFmpeg 렌더러(argv 호출, 격리 디렉터리), ffprobe + 전체 decode | — | 실제 1080×1920 30fps MP4, A26·T14 |
-| P1-COMPOSITE | 실제 PNG 잠금 합성, 제품 영역 픽셀 보존 검증 | P1-RENDER-FFMPEG | 원본 대비 제품 영역 차이 0, A11·A12 실제 이미지로 |
-| P1-POLL | 공급자 폴링 큐 분리, 지수 backoff, webhook 수신·서명·재생 방지 | P1-DB-REPO | T05, A28 |
+| P1-RENDER-FFMPEG | FFmpeg 렌더러(argv 호출, 격리 디렉터리), ffprobe + 전체 decode. `ACS_RENDERER=ffmpeg`로 활성화 | — | 실제 1080×1920 30fps MP4, A26·T14 |
+| P1-COMPOSITE | 🟡 투명 PNG 제품의 픽셀 보존 합성 및 렌더. 외부 배경·가림 검증은 이후 작업 | P1-RENDER-FFMPEG | 원본 대비 제품 영역 차이 0, A11·A12 실제 이미지로 |
+| P1-POLL | 노드 내 지수 backoff, lease 갱신, 수락된 작업 재개. [ADR-0012](adr/0012-provider-polling.md). Webhook 수신·서명·재생 방지는 P1-CLOUD-ADAPTER에서 처리 | P1-DB-REPO | T05, A28 |
 | P1-LOCAL-WORKER | 🟡 진행 중 (2026-12-12) — Python Local Inference Worker(`services/local-inference`). `/v1` HTTP 계약, SQLite 작업 저장, 멱등 수락, 단일 GPU 슬롯·호스트 잠금, subprocess 러너, 리소스 계측. 규약: `services/local-inference/PROTOCOL.md` | `local-worker.schema.json` | 계약 테스트 통과, Mock 러너로 수락→진행→결과 등록 |
 | P1-LOCAL-RUNNERS | 🟡 진행 중 (2026-12-12) — MLX 러너와 1~3초 smoke: Qwen3.5 9B(SCRIPT), FLUX.2 Klein 4B(이미지), Qwen3-TTS 0.6B·1.7B, Whisper Turbo, LTX 2.5 Q4/Q8, Wan2.2 TI2V 5B. Wan2.2 Animate는 실행 경로 조사. (v2.1에서 Ollama·ComfyUI 대신 MLX 네이티브가 1차 경로) | P1-LOCAL-WORKER, 모델 다운로드(완료) | 모델별 smoke 결과와 메모리 계측을 `services/local-inference/smoke/`에 기록, T07 |
 | P1-LOCAL-ADAPTERS | 🟡 진행 중 (2026-12-12) — NestJS `local-worker` Provider 어댑터(`packages/providers/src/local-worker`), 워커 인벤토리 → 레지스트리 행, 입력 스테이징, loopback 강제 | P1-LOCAL-WORKER | 가짜 워커 계약 테스트, 실제 워커 연동 테스트, T01 |

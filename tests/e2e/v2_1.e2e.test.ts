@@ -1,3 +1,4 @@
+import { MockProvider, LOCAL_WORKER_PROVIDER_KEY } from '@acs/providers';
 import { describe, expect, it } from 'vitest';
 import { DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
 
@@ -76,4 +77,29 @@ describe('v2.1 duration range 5–60s', () => {
     const r = rig();
     for (const d of [4, 61]) await expect((async () => r.studio.createProject(DEMO.operator, example('entertainment_dance', (x) => (x.durationSec = d))))()).rejects.toThrow(/Invalid project request/);
   });
+});
+
+it('passes explicit motion roles and structured script and QA prompts to the local worker provider', async () => {
+  const r = rig();
+  const original = r.providers['mock-local']!;
+  const local = new MockProvider({ key: LOCAL_WORKER_PROVIDER_KEY, location: 'LOCAL', billing: 'FREE', capabilities: await original.capabilities() });
+  r.providers[LOCAL_WORKER_PROVIDER_KEY] = local;
+  for (const model of r.registry.models) {
+    if (model.provider === original.key) model.provider = LOCAL_WORKER_PROVIDER_KEY;
+  }
+  const dance = example('entertainment_dance');
+  const result = await createAndRun(r, dance);
+  expect(result.state).toBe('REVIEW_REQUIRED');
+  expect(local.submits.find((req) => req.capability === 'MOTION_TRANSFER')?.options).toMatchObject({
+    inputRoles: { [dance.input.characterAssetId]: 'character_image', [dance.input.motionAssetId]: 'driving_video' },
+    executionMode: dance.executionMode,
+  });
+  expect(local.submits.find((req) => req.capability === 'SCRIPT')?.prompt).toContain(`"format":"${dance.format}"`);
+  expect(local.submits.find((req) => req.capability === 'QUALITY_CHECK')?.prompt).toContain('motionSimilarity');
+  const ad = example('own_product');
+  await createAndRun(r, ad);
+  const adScript = local.submits.filter((req) => req.capability === 'SCRIPT').at(-1)?.prompt;
+  expect(adScript).toContain(ad.input.claimIds[0]);
+  expect(adScript).toContain('productAssetIds');
+  expect(local.submits.filter((req) => req.capability === 'QUALITY_CHECK').at(-1)?.prompt).toContain('productAccuracy');
 });

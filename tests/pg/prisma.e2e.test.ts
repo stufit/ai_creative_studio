@@ -1,5 +1,12 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DomainError } from '@acs/contracts';
+import { type DomainError, sha256Hex } from '@acs/contracts';
+import { LocalWorkerClient, LocalWorkerProvider } from '@acs/providers';
+import { FakeWorker, MODELS } from '../../packages/providers/test/local-worker.fake';
+import { prismaInputResolver } from '../../apps/api/src/studio.factory';
 import { InMemoryQueue } from '@acs/orchestrator';
 import { DEMO_DB as DEMO, DEMO_DB_IDS as ID, toDemoDbRequest } from '@acs/persistence';
 import { example, nodeStatus } from '../e2e/helpers';
@@ -83,6 +90,41 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
     const p2 = await createAndRun(r, req('entertainment_dance_audio'), 'k-audio');
     expect(p2.state).toBe('REVIEW_REQUIRED');
     expect(p2.request.schemaVersion).toBe('2.1');
+  });
+
+  it('stages an earlier keyframe by hash through a fresh adapter and database client', async () => {
+    const p = await pgRig(t).studio.createProject(DEMO.operator, req('own_product'));
+    const root = await mkdtemp(join(tmpdir(), 'acs-restart-artifact-'));
+    const artifacts = join(root, 'artifacts'), staging = join(root, 'staging');
+    const worker = new FakeWorker({ token: 'test-service-token', models: MODELS, artifactDir: artifacts, stagingDir: staging });
+    try {
+      const url = await worker.start();
+      const bytes = Buffer.from('persisted PNG fixture');
+      const sha256 = sha256Hex(bytes);
+      const uri = 'acs-local://jobs/worker-keyframe/image.png';
+      await mkdir(join(artifacts, 'jobs', 'worker-keyframe'), { recursive: true });
+      await writeFile(join(artifacts, 'jobs', 'worker-keyframe', 'image.png'), bytes);
+      await t.db.generationJob.create({
+        data: { workspaceId: DEMO.operator.workspaceId, projectId: p.id, nodeKey: 'generate',
+          capability: 'IMAGE_GENERATE', state: 'SUCCEEDED', logicalKey: randomUUID(), inputHash: sha256,
+          artifactJson: { uri, sha256, modelKey: 'local-image' } },
+      });
+      const resolveInput = prismaInputResolver(t.client(), t.blobs, artifacts);
+      expect(await resolveInput(sha256, randomUUID())).toBeUndefined();
+      const fresh = new LocalWorkerProvider({
+        client: new LocalWorkerClient({ baseUrl: url, token: 'test-service-token' }),
+        stagingDir: staging, artifactDir: artifacts, resolveInput,
+      });
+      await fresh.submit({
+        jobId: randomUUID(), attemptId: randomUUID(), workspaceId: DEMO.operator.workspaceId,
+        capability: 'IMAGE_TO_VIDEO', modelKey: 'ltx25.mlx.q4', inputAssetIds: [sha256],
+        durationSec: 3, width: 480, height: 848, options: {},
+      });
+      expect(worker.jobRequests()[0]?.inputs).toEqual([{ assetId: sha256, role: 'keyframe', sha256 }]);
+    } finally {
+      await worker.stop();
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('restart: a second process continues from the database (approve → admin authorization → mock publish)', async () => {

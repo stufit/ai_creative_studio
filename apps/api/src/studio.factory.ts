@@ -1,12 +1,15 @@
-import { resolve } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
 import type { GenerationProvider } from '@acs/contracts';
 import { type PrismaClient, createPrismaClient } from '@acs/db';
 import { InMemoryStore, Studio, type JobQueue, type Persistence, seedDemo } from '@acs/orchestrator';
 import { type AssetBlobStore, LocalAssetStore, PrismaPersistence, seedDemoDatabase } from '@acs/persistence';
 import {
-  LocalWorkerClient, LocalWorkerProvider, type ModelEntry, type ResolveInput, createMockProviders, extForInput, loadRegistryFile,
+  LocalWorkerClient, LocalWorkerProvider, type ModelEntry, type ResolveInput, type ResolvedInput, createMockProviders, extForInput, loadRegistryFile,
+  LOCAL_ARTIFACT_SCHEME, localArtifactPath,
   localWorkerDirs, localWorkerRegistryEntries, mockRegistryEntries, withLocalWorkerEntries,
 } from '@acs/providers';
+import { FfmpegRenderer } from '@acs/render';
 import { loadTemplateFile } from '@acs/workflows';
 
 export const STUDIO = Symbol('STUDIO');
@@ -53,25 +56,57 @@ export async function loadLocalInference(env: NodeJS.ProcessEnv = process.env): 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA256 = /^[0-9a-f]{64}$/;
 
-/** Inputs from the in-memory store: assets are looked up by ID (or content hash) inside the caller's workspace only. */
-function memoryInputResolver(store: InMemoryStore): ResolveInput {
+async function localArtifactFile(artifactDir: string, uri: string): Promise<string> {
+  const path = localArtifactPath(artifactDir, uri);
+  const [root, file] = await Promise.all([realpath(artifactDir), realpath(path)]);
+  if (!file.startsWith(root + sep)) throw new Error('Local worker artifact escapes the artifact directory');
+  return file;
+}
+
+async function generatedInput(artifactDir: string, artifact: unknown, sha256: string): Promise<ResolvedInput | undefined> {
+  if (!artifact || typeof artifact !== 'object' || !('uri' in artifact) || typeof artifact.uri !== 'string'
+    || !('sha256' in artifact) || artifact.sha256 !== sha256 || !artifact.uri.startsWith(LOCAL_ARTIFACT_SCHEME)) return undefined;
+  const ext = extForInput(undefined, artifact.uri);
+  if (!ext) return undefined;
+  return { path: await localArtifactFile(artifactDir, artifact.uri), sha256, ext };
+}
+
+/** Look up uploaded or generated inputs inside the caller's workspace. */
+function memoryInputResolver(store: InMemoryStore, artifactDir: string): ResolveInput {
   return async (assetId, workspaceId) => {
-    const a = store.assets.get(assetId) ?? (SHA256.test(assetId) ? [...store.assets.values()].find((x) => x.workspaceId === workspaceId && x.sha256 === assetId) : undefined);
+    const byHash = SHA256.test(assetId);
+    const a = store.assets.get(assetId) ?? (byHash ? [...store.assets.values()].find((x) => x.workspaceId === workspaceId && x.sha256 === assetId) : undefined);
     const ext = a && extForInput(a.mime);
-    if (!a || a.workspaceId !== workspaceId || !ext || a.bytes.length === 0) return undefined;
-    return { bytes: a.bytes, sha256: a.sha256, ext };
+    if (a?.workspaceId === workspaceId && ext && a.bytes.length) return { bytes: a.bytes, sha256: a.sha256, ext };
+    if (!byHash) return undefined;
+    const job = [...store.jobs.values()].find((j) => j.workspaceId === workspaceId && j.state === 'SUCCEEDED'
+      && j.artifact?.sha256 === assetId && j.artifact.uri.startsWith(LOCAL_ARTIFACT_SCHEME));
+    return generatedInput(artifactDir, job?.artifact, assetId);
   };
 }
 
-/** Inputs from PostgreSQL (`assets` row scoped by workspace) + the blob store that holds the bytes. */
-function prismaInputResolver(db: PrismaClient, blobs: AssetBlobStore): ResolveInput {
+/** Successful generation jobs retain the artifact URI and SHA-256 across worker restarts. */
+export function prismaInputResolver(db: PrismaClient, blobs: AssetBlobStore, artifactDir: string): ResolveInput {
   return async (assetId, workspaceId) => {
     if (!UUID.test(workspaceId)) return undefined;
+    const byHash = SHA256.test(assetId);
     const row = UUID.test(assetId) ? await db.asset.findFirst({ where: { id: assetId, workspaceId } })
-      : SHA256.test(assetId) ? await db.asset.findFirst({ where: { workspaceId, sha256: assetId } }) : null;
+      : byHash ? await db.asset.findFirst({ where: { workspaceId, sha256: assetId } }) : null;
     const ext = row && extForInput(row.mime, row.key);
     const bytes = row && ext ? await blobs.read(row.key) : undefined;
-    return row && ext && bytes ? { bytes, sha256: row.sha256, ext } : undefined;
+    if (row && ext && bytes) return { bytes, sha256: row.sha256, ext };
+    if (!byHash) return undefined;
+    const job = await db.generationJob.findFirst({
+      where: {
+        workspaceId, state: 'SUCCEEDED',
+        AND: [
+          { artifactJson: { path: ['sha256'], equals: assetId } },
+          { artifactJson: { path: ['uri'], string_starts_with: LOCAL_ARTIFACT_SCHEME } },
+        ],
+      },
+      select: { artifactJson: true },
+    });
+    return generatedInput(artifactDir, job?.artifactJson, assetId);
   };
 }
 
@@ -94,13 +129,20 @@ export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQu
     try {
       registry = withLocalWorkerEntries(registry, local.entries);
       providers[local.provider.key] = local.provider;
-      if (store) local.setResolveInput(memoryInputResolver(store));
+      if (store) local.setResolveInput(memoryInputResolver(store, localWorkerDirs(env).artifactDir));
     } catch (e) {
       console.warn(`[local-inference] profiles not registered: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+  const dirs = localWorkerDirs(env);
+  const renderer = env.ACS_RENDERER === 'ffmpeg' ? new FfmpegRenderer({
+    resolve: (uri) => localArtifactFile(dirs.artifactDir, uri),
+    outDir: env.ACS_RENDER_OUTPUT_DIR || resolve(dirs.home, 'renders'),
+    ffmpegPath: env.FFMPEG_PATH,
+    ffprobePath: env.FFPROBE_PATH,
+  }) : undefined;
   return new Studio({
-    registry, providers, store, persistence, queue, now,
+    registry, providers, store, persistence, queue, now, renderer,
     template: loadTemplateFile(env.ACS_WORKFLOW_TEMPLATE ?? resolve(ROOT, 'workflow-template.example.json')),
     paidProvidersEnabled: env.ACS_ALLOW_PAID_PROVIDERS === 'true',
   });
@@ -123,6 +165,6 @@ export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, 
   const db = createPrismaClient(env.DATABASE_URL);
   const blobs = new LocalAssetStore(env.ACS_ASSET_DIR ?? resolve(ROOT, '.data/assets'));
   if (env.ACS_SEED_DEMO === 'true') await seedDemoDatabase(db, blobs);
-  local?.setResolveInput(prismaInputResolver(db, blobs));
+  local?.setResolveInput(prismaInputResolver(db, blobs, localWorkerDirs(env).artifactDir));
   return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), close: () => db.$disconnect() };
 }

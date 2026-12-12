@@ -13,7 +13,10 @@ export interface CompositeManifest {
 }
 export interface CompositeOutput { manifest: CompositeManifest; sha256: string; uri: string; durationMs: number }
 
-export function lockedComposite(i: { scene: Scene; productAssetId: string; sourceBytes: Uint8Array; backgroundSha256: string | null; transform?: Transform2D }): CompositeOutput {
+export interface CompositeInput {
+  scene: Scene; productAssetId: string; sourceBytes: Uint8Array; backgroundSha256: string | null; transform?: Transform2D;
+}
+export function lockedComposite(i: CompositeInput): CompositeOutput {
   const manifest: CompositeManifest = {
     sceneId: i.scene.sceneId, productAssetId: i.productAssetId, sourceSha256: sha256Hex(i.sourceBytes),
     backgroundSha256: i.backgroundSha256, transform: i.transform ?? { x: 0.5, y: 0.55, scale: 0.6, rotationDeg: 0 },
@@ -23,7 +26,7 @@ export function lockedComposite(i: { scene: Scene; productAssetId: string; sourc
   return { manifest, sha256, uri: `composite://${i.scene.sceneId}/${sha256.slice(0, 24)}`, durationMs: i.scene.durationMs };
 }
 
-export interface EditClip { sceneId: string; startMs: number; durationMs: number; sourceUri: string; sourceSha256: string; audioUri?: string; onScreenText: string; zOrder: number }
+export interface EditClip { sceneId: string; startMs: number; durationMs: number; sourceUri: string; sourceSha256: string; audioUri?: string; audioSha256?: string; onScreenText: string; zOrder: number }
 export interface EditSpec {
   templateVersion: string; width: number; height: number; fps: number; durationMs: number;
   clips: EditClip[];
@@ -38,19 +41,22 @@ export interface EditSpec {
 export const EDIT_TEMPLATE_VERSION = 'edit-template-1';
 
 export function buildEditSpec(i: {
-  storyboard: Storyboard; sceneMedia: Record<string, { uri: string; sha256: string; audioUri?: string }>;
+  storyboard: Storyboard; sceneMedia: Record<string, { uri: string; sha256: string; audioUri?: string; audioSha256?: string }>;
   disclosures: { code: string; text: string }[]; caption: string; cta: EditSpec['cta']; soundtrack?: EditSpec['soundtrack'];
 }): EditSpec {
   const clips = i.storyboard.scenes.map((s, z) => {
     const m = i.sceneMedia[s.sceneId];
     if (!m) throw new Error(`No media for scene ${s.sceneId}`);
-    return { sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, sourceUri: m.uri, sourceSha256: m.sha256, audioUri: m.audioUri, onScreenText: s.onScreenText, zOrder: z };
+    return { sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, sourceUri: m.uri, sourceSha256: m.sha256, audioUri: m.audioUri, audioSha256: m.audioSha256, onScreenText: s.onScreenText, zOrder: z };
   });
   return { templateVersion: EDIT_TEMPLATE_VERSION, ...DELIVERY_SPEC, durationMs: i.storyboard.durationMs, clips, disclosures: i.disclosures, caption: i.caption, cta: i.cta, soundtrack: i.soundtrack ?? null, safeZoneProfile: 'shorts-reels-v1' };
 }
 
 export interface RenderOutput { sha256: string; uri: string; bytes: number; probe: MediaProbe; editSpecHash: string }
-export interface Renderer { render(spec: EditSpec): Promise<RenderOutput> }
+export interface Renderer {
+  render(spec: EditSpec, soundtrackBytes?: Uint8Array): Promise<RenderOutput>;
+  composite?(input: CompositeInput): Promise<CompositeOutput>;
+}
 
 /** Phase-1 renderer: deterministic placeholder output + a probe derived from the edit spec. Not a real MP4. */
 export class MockRenderer implements Renderer {

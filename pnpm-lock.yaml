@@ -80,6 +80,9 @@ importers:
       '@acs/providers':
         specifier: workspace:*
         version: link:../../packages/providers
+      '@acs/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@acs/workflows':
         specifier: workspace:*
         version: link:../../packages/workflows

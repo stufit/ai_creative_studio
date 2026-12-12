@@ -3,14 +3,16 @@ import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, resolve as resolvePath, sep } from 'node:path';
-import { hashJson } from '@acs/contracts';
-import { frameToleranceMs, technicalIssues } from '@acs/quality';
+import { hashJson, sha256Hex } from '@acs/contracts';
+import sharp from 'sharp';
+import { DELIVERY_SPEC, frameToleranceMs, technicalIssues } from '@acs/quality';
 import { RenderError } from './errors';
 import { DEFAULT_FFMPEG, DEFAULT_FFPROBE, INPUT_PROTOCOLS, inspectMedia, isFaststartMp4 } from './probe';
 import { runProcess, safeMediaPath } from './process';
 import { type FontOptions, rasteriseTextOverlays } from './text';
-import type { EditClip, EditSpec, RenderOutput, Renderer } from './index';
+import { type CompositeInput, type CompositeOutput, type EditClip, type EditSpec, type RenderOutput, type Renderer, lockedComposite } from './index';
 
+const COMPOSITE_URI_SCHEME = 'acs-composite://';
 export const RENDER_URI_SCHEME = 'acs-render://';
 /** Delivery audio: AAC, 48 kHz, stereo (architecture §11.1). */
 export const DELIVERY_AUDIO = { codec: 'aac', sampleRate: 48_000, channels: 2 } as const;
@@ -251,7 +253,56 @@ export class FfmpegRenderer implements Renderer {
     return resolveRenderUri(renderUri(hashJson(spec)), this.outDir);
   }
 
-  async render(spec: EditSpec): Promise<RenderOutput> {
+  async composite(input: CompositeInput): Promise<CompositeOutput> {
+    const output = lockedComposite(input);
+    const { strategy, transform: { x, y, scale, rotationDeg } } = output.manifest;
+    if (strategy !== 'LOCKED_COMPOSITE' && strategy !== 'STATIC_MOTION') {
+      throw new RenderError('INVALID_SPEC', `A PNG composite cannot materialize ${strategy}`);
+    }
+    if (input.backgroundSha256 !== null || ![x, y, scale, rotationDeg].every(Number.isFinite) || scale <= 0 || scale > 1) {
+      throw new RenderError('INVALID_SPEC', 'Unsupported composite background or transform');
+    }
+    const product = sharp(input.sourceBytes);
+    if ((await product.metadata()).format !== 'png') throw new RenderError('INVALID_SPEC', 'Locked composite requires a PNG product asset');
+    const { width, height } = DELIVERY_SPEC;
+    const rotated = await product.resize({
+      width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), fit: 'inside',
+      withoutEnlargement: true, kernel: 'nearest',
+    }).png().toBuffer();
+    const foreground = rotationDeg === 0 ? rotated : await sharp(rotated).rotate(rotationDeg, { background: '#00000000' }).png().toBuffer();
+    const { data, info } = await sharp(foreground).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const left = Math.round(x * width - info.width / 2), top = Math.round(y * height - info.height / 2);
+    if (left < 0 || top < 0 || left + info.width > width || top + info.height > height) {
+      throw new RenderError('INVALID_SPEC', 'Composite product would extend outside the frame');
+    }
+    // Copy RGBA directly so the transparent canvas does not premultiply the product's pixels.
+    const canvas = Buffer.alloc(width * height * 4);
+    const rowBytes = info.width * 4;
+    for (let row = 0; row < info.height; row += 1) {
+      data.copy(canvas, ((top + row) * width + left) * 4, row * rowBytes, (row + 1) * rowBytes);
+    }
+    const image = await sharp(canvas, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    const sha256 = sha256Hex(image);
+    const dir = join(this.outDir, 'composites'), name = `${sha256}.png`;
+    await mkdir(dir, { recursive: true });
+    const temporary = join(dir, `.${name}-${randomBytes(8).toString('hex')}`);
+    try {
+      await writeFile(temporary, image, { flag: 'wx' });
+      await rename(temporary, join(dir, name));
+    } finally {
+      await rm(temporary, { force: true });
+    }
+    return { ...output, sha256, uri: COMPOSITE_URI_SCHEME + name };
+  }
+
+  private resolveClip(uri: string): Promise<string> {
+    if (!uri.startsWith(COMPOSITE_URI_SCHEME)) return this.o.resolve(uri);
+    const name = uri.slice(COMPOSITE_URI_SCHEME.length);
+    if (!name.endsWith('.png') || !HASH_RE.test(name.slice(0, -4))) throw new RenderError('INVALID_URI', 'Invalid composite URI');
+    return Promise.resolve(join(this.outDir, 'composites', name));
+  }
+
+  async render(spec: EditSpec, soundtrackBytes?: Uint8Array): Promise<RenderOutput> {
     const started = Date.now();
     const timeline = planTimeline(spec);
     const editSpecHash = hashJson(spec);
@@ -273,10 +324,13 @@ export class FfmpegRenderer implements Renderer {
       const clips: FfmpegPlan['clips'] = [];
       for (const [i, tc] of timeline.clips.entries()) {
         const what = `clip ${tc.clip.sceneId}`;
-        const video = await this.locate(() => this.o.resolve(tc.clip.sourceUri), `${what} source`, tc.clip.sourceUri);
+        const video = await this.locate(() => this.resolveClip(tc.clip.sourceUri), `${what} source`, tc.clip.sourceUri);
         if (this.o.verifySourceHashes ?? true) await this.verify(video, tc.clip.sourceSha256, hashOf, `${what} source`, tc.clip.sourceUri);
         const audioUri = tc.clip.audioUri || undefined;
         const audio = audioUri ? await this.locate(() => this.o.resolve(audioUri), `${what} audio`, audioUri) : undefined;
+        if (audio && audioUri && tc.clip.audioSha256 && (this.o.verifySourceHashes ?? true)) {
+          await this.verify(audio, tc.clip.audioSha256, hashOf, `${what} audio`, audioUri);
+        }
         clips.push({
           videoPath: await this.stage(video, work, `clip-${i}`),
           audioPath: audio ? await this.stage(audio, work, `audio-${i}`) : undefined,
@@ -286,9 +340,15 @@ export class FfmpegRenderer implements Renderer {
       let soundtrackPath: string | undefined;
       if (spec.soundtrack) {
         const st = spec.soundtrack, stUri = soundtrackUri(st.assetId);
-        const file = await this.locate(() => (this.o.resolveSoundtrack ? this.o.resolveSoundtrack(st) : this.o.resolve(stUri)), 'soundtrack', stUri);
-        await this.verify(file, st.sha256, hashOf, 'soundtrack', stUri);
-        soundtrackPath = await this.stage(file, work, 'soundtrack');
+        if (soundtrackBytes?.length) {
+          soundtrackPath = join(work, 'soundtrack');
+          await writeFile(soundtrackPath, soundtrackBytes);
+          await this.verify(soundtrackPath, st.sha256, hashOf, 'soundtrack', stUri);
+        } else {
+          const file = await this.locate(() => (this.o.resolveSoundtrack ? this.o.resolveSoundtrack(st) : this.o.resolve(stUri)), 'soundtrack', stUri);
+          await this.verify(file, st.sha256, hashOf, 'soundtrack', stUri);
+          soundtrackPath = await this.stage(file, work, 'soundtrack');
+        }
       }
 
       // 2. Rasterise text to PNG overlays.

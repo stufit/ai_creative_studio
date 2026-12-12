@@ -4,7 +4,8 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { hashJson } from '@acs/contracts';
+import { hashJson, sha256Hex, type Scene } from '@acs/contracts';
+import sharp from 'sharp';
 import { DELIVERY_SPEC, frameToleranceMs, technicalIssues } from '@acs/quality';
 import {
   EDIT_TEMPLATE_VERSION, type EditSpec, FfmpegRenderer, type FfmpegRendererOptions, MediaProcessError, type PixelRect, type RenderDiagnostics, RenderError,
@@ -106,6 +107,27 @@ describe.skipIf(!HAS_FFMPEG)('FfmpegRenderer [requires ffmpeg + ffprobe]', () =>
     ],
     { disclosures: [{ code: 'AD', text: '광고 · 유료 광고 포함' }, { code: 'AI', text: 'AI로 생성된 영상입니다' }], cta: { destinationId: 'dest-1', text: '지금 구매하기' }, soundtrack: { assetId: 'bgm-1', sha256: sha['bgm.wav']! } },
   );
+
+  it('materializes a locked PNG, preserves the unscaled product pixels, and renders it by file hash', async () => {
+    const outDir = newOutDir();
+    const r = renderer(outDir);
+    const png = await sharp({ create: { width: 20, height: 12, channels: 4, background: '#23579ba7' } }).png().toBuffer();
+    const scene: Scene = {
+      sceneId: 's1', startMs: 0, durationMs: 1000, purpose: 'DEMO', characterIds: [],
+      visualDescription: '', dialogue: '', imagePrompt: '', videoPrompt: '', productAssetIds: ['product'],
+      claimIds: [], renderStrategy: 'LOCKED_COMPOSITE', onScreenText: '', fictionalDepiction: false, audioStrategy: 'SILENT',
+    };
+    const c = await r.composite({ scene, productAssetId: 'product', sourceBytes: png, backgroundSha256: null });
+    expect(c.manifest.sourceSha256).toBe(sha256Hex(png));
+    const renderedPng = await readFile(join(outDir, 'composites', `${c.sha256}.png`));
+    expect(sha256Hex(renderedPng)).toBe(c.sha256);
+    const product = await sharp(renderedPng).extract({ left: 530, top: 1050, width: 20, height: 12 }).raw().toBuffer();
+    expect(product).toEqual(await sharp(png).raw().toBuffer());
+    const spec = makeSpec([{ file: 'still.png', durationMs: 1000 }]);
+    spec.clips[0] = { ...spec.clips[0]!, sourceUri: c.uri, sourceSha256: c.sha256 };
+    const output = await r.render(spec);
+    expect(output.probe).toMatchObject({ width: 1080, height: 1920, fps: 30, videoCodec: 'h264', audioCodec: 'aac', decodedOk: true });
+  }, T);
 
   it('A26 (3 s): 3-scene spec renders to the delivery contract and passes the technical gate', async () => {
     const outDir = newOutDir(), spec = KOREAN_3S();

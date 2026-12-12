@@ -115,7 +115,7 @@ export class LocalWorkerProvider implements GenerationProvider {
   /** What this process submitted: lets result() order artifacts and resolve chained inputs. Lost on restart by design. */
   private readonly submitted = new Bounded<{ workspaceId: string; capability: WireCapability }>(5000);
   /** Artifacts this process returned, by content hash: a later request may name one as an input asset ID. */
-  private readonly produced = new Bounded<{ objectKey: string; ext: string; workspaceId?: string }>(5000);
+  private readonly produced = new Bounded<{ objectKey: string; ext: string; workspaceId: string }>(5000);
   private readonly lastPollAt = new Bounded<number>(5000);
 
   constructor(private readonly o: LocalWorkerProviderOptions) {
@@ -251,7 +251,7 @@ export class LocalWorkerProvider implements GenerationProvider {
   private async resolve(assetId: string, workspaceId: string): Promise<{ sha256: string; ext: string; source: StageSource }> {
     // An upstream artifact of this provider, referenced by its content hash (how the engine chains keyframe → video).
     const made = SHA256_HEX.test(assetId) ? this.produced.get(assetId) : undefined;
-    if (made && (!made.workspaceId || made.workspaceId === workspaceId)) {
+    if (made?.workspaceId === workspaceId) {
       return { sha256: assetId, ext: made.ext, source: { path: localArtifactPath(this.artifactDir, localArtifactUri(made.objectKey)) } };
     }
     if (!this.o.resolveInput) throw reject('INVALID_ASSET', `Input asset ${assetId} cannot be read: no input resolver is configured`);
@@ -302,9 +302,9 @@ export class LocalWorkerProvider implements GenerationProvider {
       const artifact: ProviderArtifact = { uri, mime: a.contentType, sha256: a.sha256, bytes: a.bytes };
       if (a.contentType === 'application/json') artifact.json = unwrapPayload(await this.readJsonArtifact(uri, a.sha256), known?.capability);
       artifacts.push(artifact);
-      if (SHA256_HEX.test(a.sha256)) {
+      if (known && SHA256_HEX.test(a.sha256)) {
         const ext = CONTENT_TYPE_EXT[a.contentType] ?? /\.([A-Za-z0-9]{1,8})$/.exec(a.objectKey)?.[1]?.toLowerCase() ?? 'bin';
-        this.produced.set(a.sha256, { objectKey: a.objectKey, ext, workspaceId: known?.workspaceId });
+        this.produced.set(a.sha256, { objectKey: a.objectKey, ext, workspaceId: known.workspaceId });
       }
     }
     return { artifacts, actualCost: { currency: 'USD', micros: 0 } };
