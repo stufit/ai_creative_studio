@@ -2,6 +2,7 @@ import { Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/c
 import type { Actor } from '@acs/orchestrator';
 import { CurrentActor } from '../../auth/auth.guard';
 import { OPERATORS, PLATFORM_CONTEXT, PlatformContext, READERS, fail } from '../context';
+import { cancelActivePosts } from '../posts/posts.core';
 import { board, boardColumn, cardOf, costs, dashboard, localQueue, projectCost, syncProjectNotifications } from './ops.core';
 
 /**
@@ -46,7 +47,12 @@ export class OpsController {
     await this.ctx.requireRole(a, OPERATORS);
     const before = await this.ctx.studio.getProject(a, id);
     const hadApproval = !!before.approvedRenderId;
-    const p = await this.ctx.studio.requestCancel(a, id);
+    // CANCELED voids the approval; its not-yet-published posts are canceled in the same unit of work.
+    const p = await this.ctx.transaction({ workspaceId: a.workspaceId, projectId: id }, async (stage) => {
+      const p = await this.ctx.studio.requestCancel(a, id);
+      if (p.state === 'CANCELED') stage(async (tx) => { await cancelActivePosts(tx, a, a.workspaceId, id, 'CANCELED'); });
+      return p;
+    });
     if (p.state === 'CANCELED' && hadApproval) await this.ctx.events.emit('approval.revoked', { actor: a, projectId: p.id, reason: 'CANCELED' });
     return cardOf(p, this.ctx.now(), await projectCost(this.ctx, a, p));
   }

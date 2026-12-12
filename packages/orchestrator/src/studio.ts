@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   type AdminAuthorization, type AuthorizationKind, type Capability, DomainError, type GenerationProvider, PLATFORMS, type Platform, type ProjectRequest,
@@ -10,7 +11,7 @@ import { type WorkflowTemplate, compilePlan } from '@acs/workflows';
 import { Semaphore } from './budget';
 import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, InMemoryStore, type ProjectRecord, type PublishJob, type RenderCause, type RenderRecord } from './domain';
 import { Engine } from './engine';
-import { InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
+import { type ExtraWrite, InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
 import { type PollPolicyResolver, abandonsUnit } from './polling';
 import { InMemoryQueue, type JobQueue, type QueueJob } from './queue';
 
@@ -56,6 +57,8 @@ export class Studio {
   private publisher?: Publisher;
   private readonly fx: FxSnapshot;
   private readonly stopping = new AbortController();
+  /** The unit of the surrounding transaction(), if any (per async context). */
+  private readonly ambient = new AsyncLocalStorage<{ scope: UnitScope; c: Ctx }>();
 
   constructor(private readonly o: StudioOptions) {
     this.queue = o.queue ?? new InMemoryQueue();
@@ -100,6 +103,13 @@ export class Studio {
    * do the "deliver again later" conflicts (lost commit race, lost lease, worker shutdown).
    */
   private async work<T>(scope: UnitScope, fn: (c: Ctx) => Promise<T> | T): Promise<T> {
+    const amb = this.ambient.getStore();
+    if (amb) {
+      // Inside transaction(): reuse its unit; the outer call commits once (with the staged platform writes).
+      const same = amb.scope.workspaceId === scope.workspaceId && (!scope.projectId || scope.projectId === amb.scope.projectId) && (!scope.exclusive || amb.scope.exclusive);
+      if (!same) throw new Error(`Studio.transaction(${amb.scope.workspaceId}/${amb.scope.projectId ?? '-'}) cannot include an operation on ${scope.workspaceId}/${scope.projectId ?? '-'}`);
+      return fn(amb.c);
+    }
     const u = await this.persistence.open(scope);
     const c: Ctx = this.memory && u.store === this.memory.store ? this.memory : { store: u.store, engine: this.newEngine(u) };
     try {
@@ -112,6 +122,36 @@ export class Studio {
     } finally {
       await u.release();
     }
+  }
+
+  /**
+   * Several Studio operations on ONE project plus caller writes (platform rows: posts, notifications, feedback…) as one
+   * unit of work. Studio calls made inside `fn` share the unit; `stage(write)` queues writes that run inside the commit
+   * transaction after the Studio rows (PostgreSQL: `tx` is the Prisma transaction client; in memory: undefined), so a
+   * failure anywhere commits nothing. On a refusal (DomainError) the refusal's audit rows are still recorded, in a
+   * separate small unit, like a plain operation would. In-memory mode applies changes as they happen (no rollback).
+   */
+  async transaction<T>(scope: UnitScope, fn: (stage: (write: ExtraWrite) => void) => Promise<T>): Promise<T> {
+    if (this.ambient.getStore()) throw new Error('Studio.transaction cannot be nested');
+    const u = await this.persistence.open(scope);
+    const c: Ctx = this.memory && u.store === this.memory.store ? this.memory : { store: u.store, engine: this.newEngine(u) };
+    const writes: ExtraWrite[] = [];
+    const auditFrom = c.store.audit.length;
+    let out: T;
+    try {
+      out = await this.ambient.run({ scope, c }, () => fn((w) => { writes.push(w); }));
+      await u.commit(async (tx) => { for (const w of writes) await w(tx); });
+    } catch (e) {
+      if (e instanceof DomainError && !abandonsUnit(e) && !this.memory) {
+        const audit = c.store.audit.slice(auditFrom);
+        if (audit.length) await this.work({ workspaceId: scope.workspaceId }, (x) => { x.store.audit.push(...audit); }).catch(() => undefined);
+      }
+      throw e;
+    } finally {
+      await u.release();
+    }
+    await this.relayOutbox();
+    return out;
   }
 
   // ---------------------------------------------------------------- authz helpers

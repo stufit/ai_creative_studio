@@ -250,10 +250,14 @@ export async function reschedule(ctx: PlatformContext, actor: Actor, id: string,
   if (post.state !== 'SCHEDULED') throw new DomainError('CONFLICT', `Post in state ${post.state} cannot be rescheduled`, [], 'NOT_SCHEDULED');
   const at = optDate(body.scheduledAt, 'scheduledAt') ?? fail('scheduledAt', 'required');
   if (at.getTime() <= ctx.now().getTime()) fail('scheduledAt', 'must be in the future');
-  await requireBinding(ctx, actor, post.projectId, post.renderId, post.channelId, post.approvalId);
-  const project = await ctx.studio.getProject(actor, post.projectId);
-  if (project.state === 'APPROVED') await ctx.studio.setScheduled(actor, post.projectId, true);
-  const next = await ctx.store.posts.update(actor.workspaceId, id, { scheduledAtUtc: at, scheduleLocal: kst(at) });
+  // Project SCHEDULED and the post's time commit together.
+  let next!: Post;
+  await ctx.transaction({ workspaceId: actor.workspaceId, projectId: post.projectId }, async (stage) => {
+    await requireBinding(ctx, actor, post.projectId, post.renderId, post.channelId, post.approvalId);
+    const project = await ctx.studio.getProject(actor, post.projectId);
+    if (project.state === 'APPROVED') await ctx.studio.setScheduled(actor, post.projectId, true);
+    stage(async (tx) => { next = await tx.store.posts.update(actor.workspaceId, id, { scheduledAtUtc: at, scheduleLocal: kst(at) }); });
+  });
   await changed(ctx, actor, next);
   return viewOne(ctx, actor, next);
 }
@@ -263,12 +267,17 @@ export async function cancelPost(ctx: PlatformContext, actor: Actor, id: string)
   await ctx.requireRole(actor, OPERATORS);
   const post = await loadPost(ctx, actor, id);
   if (!ACTIVE_POST_STATES.includes(post.state)) throw new DomainError('CONFLICT', `Post in state ${post.state} cannot be canceled`, [], 'NOT_CANCELABLE');
-  const next = await ctx.store.posts.update(actor.workspaceId, id, { state: 'CANCELED', stateReason: 'USER' });
-  const stillScheduled = await ctx.store.posts.count(actor.workspaceId, { projectId: post.projectId, kind: 'API', state: 'SCHEDULED' });
-  if (!stillScheduled) {
-    const project = await ctx.studio.getProject(actor, post.projectId);
-    if (project.state === 'SCHEDULED') await ctx.studio.setScheduled(actor, post.projectId, false).catch(() => undefined);
-  }
+  // The post cancel and the project's return to APPROVED commit together.
+  let next!: Post;
+  await ctx.transaction({ workspaceId: actor.workspaceId, projectId: post.projectId }, async (stage) => {
+    const others = await ctx.store.posts.count(actor.workspaceId, { projectId: post.projectId, kind: 'API', state: 'SCHEDULED' });
+    const stillScheduled = others - (post.kind === 'API' && post.state === 'SCHEDULED' ? 1 : 0);
+    if (!stillScheduled) {
+      const project = await ctx.studio.getProject(actor, post.projectId);
+      if (project.state === 'SCHEDULED') await ctx.studio.setScheduled(actor, post.projectId, false).catch(() => undefined);
+    }
+    stage(async (tx) => { next = await tx.store.posts.update(actor.workspaceId, id, { state: 'CANCELED', stateReason: 'USER' }); });
+  });
   await changed(ctx, actor, next);
   return viewOne(ctx, actor, next);
 }

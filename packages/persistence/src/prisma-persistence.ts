@@ -3,7 +3,7 @@ import { type AdminAuthorization, DomainError, type Platform, type ProjectReques
 import { Prisma, type PrismaClient } from '@acs/db';
 import {
   type Approval, type Asset, type ChannelPlatform, type ClientReviewDecision, type ClientReviewLink, type GenerationAttempt, type GenerationJob, InMemoryStore, type LedgerBackend, type LedgerEntry,
-  type OutboxEvent, type Persistence, type ProjectMeta, type ProjectRecord, type PublishJob, type RenderRecord, type UnitOfWork, type UnitScope,
+  type ExtraWrite, type OutboxEvent, type Persistence, type ProjectMeta, type ProjectRecord, type PublishJob, type RenderRecord, type UnitOfWork, type UnitScope,
 } from '@acs/orchestrator';
 import type { AssetBlobStore } from './asset-store';
 
@@ -108,7 +108,7 @@ export class PrismaPersistence implements Persistence {
 
   async open(scope: UnitScope): Promise<UnitOfWork> {
     const store = new InMemoryStore();
-    const inert: UnitOfWork = { store, commit: async () => {}, release: async () => {} };
+    const inert: UnitOfWork = { store, commit: async (extra) => { if (extra) await this.db.$transaction(async (tx) => extra(tx), { timeout: 20_000 }); }, release: async () => {} };
     // Unknown or malformed workspace: nothing to load and nowhere to write. The caller sees "not found".
     if (!isUuid(scope.workspaceId)) return inert;
     const w = scope.workspaceId;
@@ -144,7 +144,7 @@ export class PrismaPersistence implements Persistence {
         track('job', job.id, job); track('attempt', attempt.id, attempt);
       };
 
-      const commit = async () => {
+      const commit = async (extra?: ExtraWrite) => {
         try {
           await this.db.$transaction(async (tx) => {
             for (const p of store.projects.values()) {
@@ -188,7 +188,9 @@ export class PrismaPersistence implements Persistence {
             if (store.outbox.length) {
               await tx.outboxEvent.createMany({ data: store.outbox.map((e) => ({ id: e.id, workspaceId: e.workspaceId, topic: e.type, payload: { projectId: e.projectId } })) });
             }
-          });
+            // Platform rows of the same operation (posts, notifications, feedback...): one commit or none.
+            if (extra) await extra(tx);
+          }, { timeout: 20_000 });
         } catch (e) {
           if (isUniqueViolation(e)) throw conflict('Concurrent write detected; reload and retry');
           throw e;

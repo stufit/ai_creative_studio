@@ -4,8 +4,8 @@ import type { Actor, Studio } from '@acs/orchestrator';
 import type { AssetBlobStore } from '@acs/persistence';
 import type { AuthService } from '../auth/auth.service';
 import { DEFAULT_FLAGS, type PlatformFlags, mergeFlags } from './flags';
-import { PlatformEvents } from './events';
-import type { PlatformStore } from './store/platform-store';
+import { type PlatformEvent, type PlatformEventMap, PlatformEvents } from './events';
+import { type PlatformStore, prismaPlatformStore } from './store/platform-store';
 
 export const PLATFORM_CONTEXT = Symbol('PLATFORM_CONTEXT');
 export const OPERATORS: Role[] = ['OWNER', 'OPERATOR'];
@@ -32,6 +32,28 @@ export class PlatformContext {
 
   get durable(): boolean { return this.studio.durable; }
 
+  /**
+   * One unit of work over a project: Studio calls made inside `fn` and the platform writes queued with `stage` commit
+   * together (PostgreSQL: one transaction; a failure anywhere leaves neither). A staged write gets a context whose
+   * `store` writes through the transaction; events it emits are delivered after the commit.
+   */
+  async transaction<T>(scope: { workspaceId: string; projectId: string }, fn: (stage: (write: (tx: PlatformContext) => Promise<void>) => void) => Promise<T>): Promise<T> {
+    const queued: [PlatformEvent, unknown][] = [];
+    const events = new BufferedEvents(queued);
+    const out = await this.studio.transaction(scope, (stage) => fn((write) => stage(async (tx) => {
+      const store = tx ? prismaPlatformStore(tx as PrismaClient) : this.store;
+      await write(this.bound(store, events));
+    })));
+    for (const [e, payload] of queued) await this.events.emit(e, payload as never);
+    return out;
+  }
+  private bound(store: PlatformStore, events: PlatformEvents): PlatformContext {
+    const c = Object.create(this) as PlatformContext;
+    Object.defineProperty(c, 'store', { value: store });
+    Object.defineProperty(c, 'events', { value: events });
+    return c;
+  }
+
   async role(actor: Actor): Promise<Role | undefined> {
     return (await this.auth.membership(actor))?.role;
   }
@@ -55,6 +77,12 @@ export class PlatformContext {
     else await this.store.platformSettings.insert({ workspaceId, flagsJson: next as never });
     return next;
   }
+}
+
+/** Collects emits inside a transaction; PlatformContext.transaction delivers them once the commit succeeded. */
+class BufferedEvents extends PlatformEvents {
+  constructor(private readonly queue: [PlatformEvent, unknown][]) { super(); }
+  override async emit<E extends PlatformEvent>(event: E, payload: PlatformEventMap[E]): Promise<void> { this.queue.push([event, payload]); }
 }
 
 function deepMerge(a: unknown, b: unknown): unknown {

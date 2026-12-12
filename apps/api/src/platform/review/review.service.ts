@@ -5,7 +5,7 @@ import { type Actor, InMemoryQueue, type ProjectInspection } from '@acs/orchestr
 import { type PlatformContext, OPERATORS, READERS, fail, optDate, str } from '../context';
 import { catalogRepo } from '../catalog/catalog.repo';
 import { ACTIVE_POST_STATES, cancelActivePosts, createPostsForApproval, workspaceChannels } from '../posts/posts.core';
-import type { SceneFeedback } from '../store/platform-store';
+import type { Post, SceneFeedback } from '../store/platform-store';
 import { FEEDBACK_DAILY_LIMIT, FEEDBACK_MAX_CHARS, PREVIEW_TTL_MS, checkFeedback } from './policy';
 import { checklist, feedbackView, hardFails, postView, renderView, sceneRows } from './review.view';
 import { issuePreviewToken, sha256, textHash, verifyPreviewToken } from './token';
@@ -113,15 +113,20 @@ export class ReviewService {
     const channels = await workspaceChannels(this.ctx, actor);
     for (const id of channelIds) if (!channels.some((c) => c.id === id && c.enabled)) throw new DomainError('NOT_FOUND', 'Channel not found', [{ path: 'channelIds', message: id }]);
 
-    const approval = await this.ctx.studio.approveRender(actor, projectId, { renderId, channelIds });
-    let authorizationId: string | undefined;
-    // ADR-0006 / D6: the OWNER's "승인하고 예약" also records the PUBLIC_PUBLISH authorization (two records).
-    if (role === 'OWNER' && body.grantPublish !== false) {
-      authorizationId = (await this.ctx.studio.grantAuthorization(actor, { projectId, kind: 'PUBLIC_PUBLISH', channelIds })).id;
-    }
-    const posts = await createPostsForApproval(this.ctx, actor, { projectId, renderId, approvalId: approval.id, channelIds, scheduleAt });
-    let state = 'APPROVED';
-    if (posts.some((p) => p.kind === 'API' && p.state === 'SCHEDULED' && p.scheduledAtUtc)) state = (await this.ctx.studio.setScheduled(actor, projectId, true)).state;
+    // One unit of work: approval, PUBLIC_PUBLISH, SCHEDULED and the posts commit together or not at all.
+    let posts: Post[] = [];
+    const { approval, authorizationId, state } = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId }, async (stage) => {
+      const approval = await this.ctx.studio.approveRender(actor, projectId, { renderId, channelIds });
+      let authorizationId: string | undefined;
+      // ADR-0006 / D6: the OWNER's "승인하고 예약" also records the PUBLIC_PUBLISH authorization (two records).
+      if (role === 'OWNER' && body.grantPublish !== false) {
+        authorizationId = (await this.ctx.studio.grantAuthorization(actor, { projectId, kind: 'PUBLIC_PUBLISH', channelIds })).id;
+      }
+      const timedApi = channelIds.some((id) => (channels.find((c) => c.id === id)?.publishMode ?? 'API') === 'API' && scheduleAt[id]);
+      const state = timedApi ? (await this.ctx.studio.setScheduled(actor, projectId, true)).state : 'APPROVED';
+      stage(async (tx) => { posts = await createPostsForApproval(tx, actor, { projectId, renderId, approvalId: approval.id, channelIds, scheduleAt }); });
+      return { approval, authorizationId, state };
+    });
     await this.ctx.events.emit('approval.granted', { actor, projectId, renderId, approvalId: approval.id, channelIds, authorizationId });
     return { approvalId: approval.id, bindingHash: approval.bindingHash, authorizationId: authorizationId ?? null, state, posts: posts.map(postView) };
   }
@@ -131,9 +136,13 @@ export class ReviewService {
     await this.ctx.requireRole(actor, OPERATORS);
     const renderId = str(body.renderId, 'renderId', 64);
     const reason = str(body.reason, 'reason', 500);
-    const p = await this.ctx.studio.rejectRender(actor, projectId, { renderId, reason });
-    const canceled = await cancelActivePosts(this.ctx, actor, actor.workspaceId, projectId, 'REVIEW_REJECTED');
-    return { state: p.state, stateReasons: p.stateReasons, canceledPosts: canceled.length };
+    let canceled = 0;
+    const p = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId }, async (stage) => {
+      const p = await this.ctx.studio.rejectRender(actor, projectId, { renderId, reason });
+      stage(async (tx) => { canceled = (await cancelActivePosts(tx, actor, actor.workspaceId, projectId, 'REVIEW_REJECTED')).length; });
+      return p;
+    });
+    return { state: p.state, stateReasons: p.stateReasons, canceledPosts: canceled };
   }
 
   private parseSchedule(v: unknown, channelIds: string[]): Record<string, Date | null> {
@@ -157,13 +166,14 @@ export class ReviewService {
     const before = await this.ctx.studio.getProject(actor, projectId);
     if (before.caption === caption) return { caption, state: before.state, approvalRevoked: false, canceledPosts: 0 };
     const hadApproval = !!before.approvedRenderId;
-    await this.ctx.studio.updateCaption(actor, projectId, caption);
-    const after = await this.ctx.studio.getProject(actor, projectId);
     let canceled = 0;
-    if (hadApproval && !after.approvedRenderId) {
-      canceled = (await cancelActivePosts(this.ctx, actor, actor.workspaceId, projectId, 'CAPTION_CHANGED')).length;
-      await this.ctx.events.emit('approval.revoked', { actor, projectId, reason: 'CAPTION_CHANGED' });
-    }
+    const after = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId }, async (stage) => {
+      await this.ctx.studio.updateCaption(actor, projectId, caption);
+      const after = await this.ctx.studio.getProject(actor, projectId);
+      if (hadApproval && !after.approvedRenderId) stage(async (tx) => { canceled = (await cancelActivePosts(tx, actor, actor.workspaceId, projectId, 'CAPTION_CHANGED')).length; });
+      return after;
+    });
+    if (hadApproval && !after.approvedRenderId) await this.ctx.events.emit('approval.revoked', { actor, projectId, reason: 'CAPTION_CHANGED' });
     return { caption, state: after.state, approvalRevoked: hadApproval && !after.approvedRenderId, canceledPosts: canceled };
   }
 
@@ -217,17 +227,25 @@ export class ReviewService {
 
     // ADR-0009: the engine RESERVEs each attempt in the project ledger before calling a model; the check above refuses
     // (429) when the estimate no longer fits, so nothing is reserved for a regeneration that cannot finish.
-    const r = await this.ctx.studio.regenerateScene(actor, projectId, sceneId, {
-      cause: 'HUMAN_FEEDBACK', humanDirection: text.trim(), alsoSceneIds: sceneIds.slice(1), expect: { version: claims.ver, renderId: claims.rid },
+    // The regeneration request, its append-only feedback record and the post cancellations commit together (HF-07, HF-08).
+    let row!: SceneFeedback;
+    let canceled: Post[] = [];
+    const r = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId }, async (stage) => {
+      const r = await this.ctx.studio.regenerateScene(actor, projectId, sceneId, {
+        cause: 'HUMAN_FEEDBACK', humanDirection: text.trim(), alsoSceneIds: sceneIds.slice(1), expect: { version: claims.ver, renderId: claims.rid },
+      });
+      stage(async (tx) => {
+        row = await tx.store.sceneFeedback.insert({
+          workspaceId: actor.workspaceId, projectId, sceneId, baseRenderId: claims.rid!, authorId: actor.userId, text: text.trim(),
+          policyResultJson: { passed: true, checks: policy.checks, sceneIds, policyVersion: 'HF-2026-12-12' } as never,
+          estimateKrw: est.estimateKrw, estimateSec: est.estimateSec, previewTokenHash: tokenHash,
+          attemptId: null, resultRenderId: null, actualCostKrw: null, invalidatedApprovalId: r.revokedApprovalIds.at(-1) ?? null, state: 'QUEUED',
+        });
+        // HF-07: scheduled posts are canceled and the operator is told (notify inside cancelActivePosts).
+        canceled = await cancelActivePosts(tx, actor, actor.workspaceId, projectId, 'SCENE_FEEDBACK');
+      });
+      return r;
     });
-    const row = await this.ctx.store.sceneFeedback.insert({
-      workspaceId: actor.workspaceId, projectId, sceneId, baseRenderId: claims.rid!, authorId: actor.userId, text: text.trim(),
-      policyResultJson: { passed: true, checks: policy.checks, sceneIds, policyVersion: 'HF-2026-12-12' } as never,
-      estimateKrw: est.estimateKrw, estimateSec: est.estimateSec, previewTokenHash: tokenHash,
-      attemptId: null, resultRenderId: null, actualCostKrw: null, invalidatedApprovalId: r.revokedApprovalIds.at(-1) ?? null, state: 'QUEUED',
-    });
-    // HF-07: scheduled posts are canceled and the operator is told (notify inside cancelActivePosts).
-    const canceled = await cancelActivePosts(this.ctx, actor, actor.workspaceId, projectId, 'SCENE_FEEDBACK');
     if (r.revokedApprovalIds.length || canceled.length) await this.ctx.events.emit('approval.revoked', { actor, projectId, reason: 'SCENE_FEEDBACK' });
     // Without a worker (in-memory queue) the API drains inline, like POST /projects/:id/run.
     if (this.ctx.studio.queue instanceof InMemoryQueue) await this.ctx.studio.drain();
