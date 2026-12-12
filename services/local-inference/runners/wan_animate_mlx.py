@@ -41,6 +41,7 @@ from __future__ import annotations
 import wan_common as rc  # first: claims stdout for protocol lines and forces offline mode
 
 import argparse  # noqa: E402
+import gc  # noqa: E402
 import hashlib  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
@@ -48,6 +49,7 @@ import struct  # noqa: E402
 import sys  # noqa: E402
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
 
 from wan_common import S, RunnerError, check_cancel, emit, enter_stage, log, need  # noqa: E402
 
@@ -448,7 +450,6 @@ def preprocess(job: dict) -> dict:
     from utils import get_face_bboxes, padding_resize
 
     W, H, N = job["width"], job["height"], job["frames"]
-    extract.DET_ONNX, extract.POSE_ONNX = job["model_dir"] / DET_ONNX, job["pose_path"]
     frames = read_video(job["video"], job["fps"], N, job["video_role"])
     character = extract._read_image_rgb(str(job["character"]))
     if job["mix"]:
@@ -458,10 +459,36 @@ def preprocess(job: dict) -> dict:
         ref = cover_resize(character, W, H)
     check_cancel()
 
+    # Bound the port's CPU sessions for the external-data ViTPose pack.
+    # Keep the original model graph and weights.
+    import pose2d as pose_runtime
+
+    ort = pose_runtime.onnxruntime
+    options = ort.SessionOptions()
+    options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    options.intra_op_num_threads = 2
+    options.inter_op_num_threads = 1
+    options.enable_cpu_mem_arena = False
+    options.enable_mem_pattern = False
+
+    def create_session(checkpoint, **kwargs):
+        return ort.InferenceSession(checkpoint, sess_options=options, **kwargs)
+
     t0 = time.monotonic()
-    pose2d = extract._get_pose2d()
+    log("loading bounded CPU pose sessions")
+    pose_runtime.onnxruntime = SimpleNamespace(InferenceSession=create_session)
+    try:
+        pose2d = pose_runtime.Pose2d(checkpoint=str(job["pose_path"]),
+                                     detector_checkpoint=str(job["model_dir"] / DET_ONNX), device="cpu")
+    finally:
+        pose_runtime.onnxruntime = ort
     rc.add_load(time.monotonic() - t0, "poseModels")
+    log(f"extracting pose from {N} frames")
     metas = pose2d(list(frames))
+    # Release both CPU inference sessions before loading the MLX weights.
+    del pose2d
+    gc.collect()
     check_cancel()
 
     fh, fw = frames.shape[1:3]

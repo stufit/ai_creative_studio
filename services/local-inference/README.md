@@ -68,6 +68,8 @@ curl -s -H 'Authorization: Bearer devtoken' -X POST localhost:18190/v1/jobs -d '
 
 ## 테스트
 
+LTX Q8, Wan Animate와 경량 프로필은 [M1 Max 실측 기록](./smoke/MEASURED_M1_MAX.md)에 실행 조건과 결과를 정리했다.
+
 ```bash
 cd services/local-inference
 uv run pytest            # 전체 (약 25초, GPU·모델 불필요, ffmpeg/ffprobe 필요)
