@@ -1,0 +1,103 @@
+{
+  "profiles": [
+    {
+      "profileKey": "mock.video",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MOCK",
+      "capabilities": ["TEXT_TO_VIDEO", "IMAGE_TO_VIDEO", "MOTION_TRANSFER", "CHARACTER_ANIMATION", "CHARACTER_REPLACEMENT"],
+      "inputRoles": {
+        "TEXT_TO_VIDEO": [],
+        "IMAGE_TO_VIDEO": ["keyframe"],
+        "MOTION_TRANSFER": ["driving_video", "character_image"],
+        "CHARACTER_ANIMATION": ["driving_video", "character_image"],
+        "CHARACTER_REPLACEMENT": ["source_video", "character_image", "mask"]
+      },
+      "supportedOutputs": [
+        {"width": 480, "height": 848, "fps": 24, "minDurationMs": 1000, "maxDurationMs": 10000},
+        {"width": 848, "height": 480, "fps": 24, "minDurationMs": 1000, "maxDurationMs": 10000},
+        {"width": 720, "height": 1280, "fps": 24, "minDurationMs": 1000, "maxDurationMs": 10000}
+      ],
+      "venv": null,
+      "runner": "mock_runner.py",
+      "modelDir": null,
+      "source": {"repo": null, "commit": null, "packages": {}},
+      "options": {"allowPromptDirectives": true},
+      "timeoutSec": 120,
+      "usesGpu": false,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
+      "profileKey": "mock.image",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MOCK",
+      "capabilities": ["IMAGE_GENERATE", "IMAGE_EDIT"],
+      "inputRoles": {"IMAGE_GENERATE": [], "IMAGE_EDIT": ["source_image"]},
+      "supportedOutputs": [
+        {"width": 1024, "height": 1024, "fps": null, "minDurationMs": null, "maxDurationMs": null},
+        {"width": 768, "height": 1344, "fps": null, "minDurationMs": null, "maxDurationMs": null},
+        {"width": 1344, "height": 768, "fps": null, "minDurationMs": null, "maxDurationMs": null}
+      ],
+      "venv": null,
+      "runner": "mock_runner.py",
+      "modelDir": null,
+      "source": {"repo": null, "commit": null, "packages": {}},
+      "options": {"allowPromptDirectives": true},
+      "timeoutSec": 120,
+      "usesGpu": false,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
+      "profileKey": "mock.tts",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MOCK",
+      "capabilities": ["TTS"],
+      "inputRoles": {"TTS": []},
+      "supportedOutputs": [],
+      "venv": null,
+      "runner": "mock_runner.py",
+      "modelDir": null,
+      "source": {"repo": null, "commit": null, "packages": {}},
+      "options": {"allowPromptDirectives": true},
+      "timeoutSec": 120,
+      "usesGpu": false,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
+      "profileKey": "mock.script",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MOCK",
+      "capabilities": ["SCRIPT"],
+      "inputRoles": {"SCRIPT": []},
+      "supportedOutputs": [],
+      "venv": null,
+      "runner": "mock_runner.py",
+      "modelDir": null,
+      "source": {"repo": null, "commit": null, "packages": {}},
+      "options": {"allowPromptDirectives": true},
+      "timeoutSec": 120,
+      "usesGpu": false,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
+      "profileKey": "mock.stt",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MOCK",
+      "capabilities": ["STT"],
+      "inputRoles": {"STT": ["audio"]},
+      "supportedOutputs": [],
+      "venv": null,
+      "runner": "mock_runner.py",
+      "modelDir": null,
+      "source": {"repo": null, "commit": null, "packages": {}},
+      "options": {"allowPromptDirectives": true},
+      "timeoutSec": 120,
+      "usesGpu": false,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    }
+  ]
+}
