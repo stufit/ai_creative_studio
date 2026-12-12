@@ -103,8 +103,10 @@ curl -s http://127.0.0.1:4000/v1/projects/$ID "${H[@]}"
 cp .env.example .env
 # .env에서 POSTGRES_PASSWORD를 정하고, DATABASE_URL에는 그 비밀번호를 직접 적는다
 # (Node의 --env-file은 ${POSTGRES_PASSWORD} 치환을 하지 않는다)
+# 5432·6379가 이미 쓰이고 있으면 POSTGRES_PORT·REDIS_PORT를 바꾸고 DATABASE_URL·REDIS_URL의 포트도 같이 바꾼다
 
 pnpm db:up         # PostgreSQL 17 + Redis 7.4 (127.0.0.1에만 열린다)
+pnpm db:generate   # Prisma Client 생성 (pnpm은 설치 시 prisma postinstall을 실행하지 않는다)
 pnpm db:migrate    # 마이그레이션 6개 적용
 
 # 터미널 1 — API (요청을 받아 큐에 넣기만 한다)
@@ -234,6 +236,7 @@ infra/db/         DB 무결성 검사 SQL
 | 변수 | 기본 | 설명 |
 |---|---|---|
 | `POSTGRES_PASSWORD` | — | compose의 PostgreSQL 비밀번호 |
+| `POSTGRES_PORT` · `REDIS_PORT` | `5432` · `6379` | compose가 호스트에 여는 포트. 바꾸면 아래 URL의 포트도 맞춘다 |
 | `DATABASE_URL` | — | PostgreSQL 연결 문자열. 비밀번호를 직접 적는다 |
 | `REDIS_URL` | `redis://127.0.0.1:6379` | BullMQ용 Redis |
 | `API_PORT` · `API_HOST` | `4000` · `127.0.0.1` | API 바인딩. 기본은 로컬 전용 |
