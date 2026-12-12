@@ -38,7 +38,7 @@
       },
       "timeoutSec": 900,
       "enabled": true,
-      "smokeStatus": "NOT_RUN"
+      "smokeStatus": "PASS"
     },
     {
       "profileKey": "qwen35.9b.mlx",
@@ -67,7 +67,7 @@
       },
       "timeoutSec": 900,
       "enabled": true,
-      "smokeStatus": "FAIL"
+      "smokeStatus": "PASS"
     },
     {
       "profileKey": "flux2.klein4b.mlx",
