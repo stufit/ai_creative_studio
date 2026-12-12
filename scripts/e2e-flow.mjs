@@ -11,6 +11,8 @@ const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ?
 const BASE = arg('base', 'http://127.0.0.1:4100').replace(/\/$/, '');
 const EMAIL = arg('email', 'owner@demo.local');
 const PASSWORD = arg('password', 'demo1234');
+const UNTIL = arg('until', null); // stop after the step whose name starts with this prefix (e.g. --until 3.3)
+let stopped = false;
 const RUN = Date.now().toString(36);
 const RUN_NUM = String(Date.now()).slice(-9);
 
@@ -47,6 +49,7 @@ const enc = encodeURIComponent;
 const results = [];
 const S = {}; // shared state between steps
 async function step(name, needs, fn) {
+  if (stopped) return;
   const missing = needs.filter((k) => S[k] === undefined || S[k] === null);
   if (missing.length) { results.push({ name, ok: null }); console.log(`– ${name} (skipped: needs ${missing.join(', ')})`); return; }
   const t = Date.now();
@@ -58,6 +61,7 @@ async function step(name, needs, fn) {
     results.push({ name, ok: false, err: e.message });
     console.log(`✗ ${name} — ${e.status ?? 'ERR'} ${e.message}`.slice(0, 400));
   }
+  if (UNTIL && name.startsWith(UNTIL)) { stopped = true; console.log(`(stopped after ${name}; ids: ${JSON.stringify({ projectId: S.projectId, ownProductId: S.ownProductId })})`); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

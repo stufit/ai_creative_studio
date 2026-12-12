@@ -129,7 +129,10 @@ function Funnel({ steps }: { steps: { step: string; value: number | null }[] }) 
     <div className={s.funnel} role="list" aria-label="퍼널">
       {steps.map((x, i) => {
         const prev = i > 0 && x.step !== 'CANCELED' ? steps[i - 1]!.value : null;
-        const r = i > 0 && x.step !== 'CANCELED' ? ratio(x.value, prev) : null;
+        // Steps come from different sources (landing clicks vs Partners orders); a step larger than the one before it
+        // proves the scopes differ, so no ratio is shown rather than a meaningless >100% one.
+        const raw = i > 0 && x.step !== 'CANCELED' ? ratio(x.value, prev) : null;
+        const r = raw !== null && raw <= 1 ? raw : null;
         return (
           <div key={x.step} className={s.step} role="listitem">
             <div className={`${s.bar} ${x.value === null ? s.barNull : ''}`} style={{ height: x.value === null ? 4 : Math.max(4, Math.round((x.value / max) * 120)) }} />
