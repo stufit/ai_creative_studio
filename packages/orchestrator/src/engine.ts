@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
-  AUDIO_STRATEGIES, RENDER_STRATEGIES, SCENE_PURPOSES, type BlockedState, type Capability, type CostEstimate, DomainError, type GenerationProvider, type MoneyMicros, type ProjectState,
+  AUDIO_STRATEGIES, RENDER_STRATEGIES, SCENE_PURPOSES, type BlockedState, type Capability, type CostEstimate, DomainError, type GenerationProvider, type MoneyMicros, type Platform, type ProjectState,
   type ProviderArtifact, type ProviderTask, type Storyboard, SubmitUnknownError, type TaskState, TransientProviderError,
   assertTransition, canTransition, hashJson, isCommercial, parseStoryboard, sha256Hex,
 } from '@acs/contracts';
 import {
-  adCompliance, claimIssues, destinationIssues, isRestrictedCategory, offerIssues, requiredDisclosures, rightsIssues,
+  type RightsRecord, adCompliance, claimIssues, destinationIssues, isRestrictedCategory, offerIssues, platformIssues, requiredDisclosures, rightsIssues,
 } from '@acs/compliance';
 import { type FxSnapshot, type ModelRegistry, type MockScriptOptions, LOCAL_WORKER_PROVIDER_KEY, assertExternalCallAllowed, route, usdMicrosToKrw } from '@acs/providers';
 import { AD_RUBRIC, DELIVERY_SPEC, MOTION_RUBRIC, frameToleranceMs, scoreRubric, technicalIssues } from '@acs/quality';
@@ -53,6 +53,8 @@ export interface EngineDeps {
 export class Halt extends Error {
   constructor(readonly state: ProjectState, readonly reasons: string[]) { super(`${state}: ${reasons.join(', ')}`); }
 }
+/** HF-03: the reviewer's words travel in their own option slot, never concatenated into the system/product prompt. */
+const humanSlot = (st: SceneState): Record<string, unknown> => (st.humanDirection ? { human_direction: st.humanDirection } : {});
 const block = (state: BlockedState, reasons: string[]): never => { throw new Halt(state, reasons); };
 
 const MAX_TRANSIENT_RETRIES = 2;
@@ -221,6 +223,24 @@ export class Engine {
     }
     return issues;
   }
+  /** Every rights record the project relies on: the project's own, the product version's, and each input asset's. */
+  rightsRecordsOf(p: ProjectRecord): RightsRecord[] {
+    const s = this.d.store, w = p.workspaceId, i = p.request.input;
+    const ids = new Set<string>();
+    if (i.rightsRecordId) ids.add(i.rightsRecordId);
+    const pv = s.scoped(s.productVersions, w, i.productVersionId);
+    if (pv) ids.add(pv.rightsRecordId);
+    const assetIds = [i.characterAssetId, i.motionAssetId, i.audioAssetId, i.compositeBackgroundAssetId, i.compositeOcclusionAssetId,
+      ...(pv?.variants.find((v) => v.id === i.variantId)?.assetIds ?? [])].filter((x): x is string => !!x);
+    for (const id of assetIds) { const a = s.scoped(s.assets, w, id); if (a?.rightsId) ids.add(a.rightsId); }
+    return [...ids].map((id) => s.scoped(s.rights, w, id)).filter((r): r is RightsRecord => !!r);
+  }
+  /** Platforms of the given channels that some rights record of the project does not allow (approval and publish gate). */
+  platformGate(p: ProjectRecord, channelIds: string[]): string[] {
+    const s = this.d.store;
+    const platforms = channelIds.map((id) => s.scoped(s.channels, p.workspaceId, id)?.platform).filter((x): x is Platform => !!x);
+    return platformIssues(this.rightsRecordsOf(p), platforms);
+  }
   private nRights(p: ProjectRecord): void {
     const issues = this.rightsGate(p);
     if (issues.length) block('BLOCKED_RIGHTS', issues);
@@ -335,9 +355,9 @@ export class Engine {
     for (const s of p.storyboard!.scenes.filter((x) => x.renderStrategy === 'GENERATIVE')) {
       const st = p.scenes[s.sceneId]!;
       if (st.media) continue;
-      const key = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_GENERATE', inputAssetIds: [], prompt: s.imagePrompt, options: { aspectRatio: '9:16' }, generationNo: st.generationNo });
+      const key = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_GENERATE', inputAssetIds: [], prompt: s.imagePrompt, options: { aspectRatio: '9:16', ...humanSlot(st) }, generationNo: st.generationNo });
       st.keyframe = { uri: key.uri, sha256: key.sha256, modelKey: key.modelKey };
-      const vid = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_TO_VIDEO', inputAssetIds: [key.sha256], prompt: s.videoPrompt, durationSec: s.durationMs / 1000, options: { aspectRatio: '9:16' }, generationNo: st.generationNo });
+      const vid = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_TO_VIDEO', inputAssetIds: [key.sha256], prompt: s.videoPrompt, durationSec: s.durationMs / 1000, options: { aspectRatio: '9:16', ...humanSlot(st) }, generationNo: st.generationNo });
       st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
     }
   }
@@ -352,7 +372,7 @@ export class Engine {
         prompt: s.videoPrompt, durationSec: s.durationMs / 1000,
         inputRoles: { [i.characterAssetId!]: 'character_image', [i.motionAssetId!]: 'driving_video' },
         // Original audio is dropped until its rights are cleared (architecture §4.2).
-        options: { segmentStartMs: s.startMs, keepOriginalSound: false }, generationNo: st.generationNo,
+        options: { segmentStartMs: s.startMs, keepOriginalSound: false, ...humanSlot(st) }, generationNo: st.generationNo,
       });
       st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
     }
@@ -417,7 +437,8 @@ export class Engine {
     if (p.qaRetries >= MAX_QA_RETRIES_PER_PROJECT) throw new Halt('FAILED', failed.map((f) => `SCENE_QA_FAILED:${f.sceneId}:${f.qa!.hardFails.join('+') || f.qa!.score}`));
     // One automatic retry, failed scenes only (architecture §10.3). Budget is enforced again on the new attempts.
     p.qaRetries += 1;
-    for (const f of failed) this.resetScene(p, f.sceneId);
+    // HF-10: a human direction counts for one generation + one QA; the automatic retry runs without it.
+    for (const f of failed) { this.resetScene(p, f.sceneId); f.humanDirection = undefined; }
     this.setState(p, 'GENERATING', ['QA_RETRY']);
     this.reopen(p, ['generate', 'motion', 'scene_qa']);
     const self = p.plan!.nodes.find((n) => n.key === 'scene_qa')!;
@@ -453,8 +474,10 @@ export class Engine {
     const output = await this.d.renderer.render(spec, soundtrackBytes || undefined);
     const version = [...this.d.store.renders.values()].filter((r) => r.projectId === p.id).length + 1;
     const id = randomUUID();
-    this.d.store.renders.set(id, { id, projectId: p.id, version, output, editSpec: spec });
+    const cause = p.nextRenderCause ?? (p.renderId ? 'AUTO_REGEN' : 'INITIAL');
+    this.d.store.renders.set(id, { id, projectId: p.id, version, output, editSpec: spec, cause, parentRenderId: p.renderId, createdAt: this.d.now().toISOString() });
     p.renderId = id;
+    p.nextRenderCause = undefined;
   }
 
   private soundtrack(p: ProjectRecord): { assetId: string; sha256: string } | null {

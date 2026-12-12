@@ -3,16 +3,23 @@ import { resolve, sep } from 'node:path';
 import type { GenerationProvider } from '@acs/contracts';
 import { type PrismaClient, createPrismaClient } from '@acs/db';
 import { InMemoryStore, Studio, type JobQueue, type Persistence, seedDemo } from '@acs/orchestrator';
-import { type AssetBlobStore, LocalAssetStore, PrismaPersistence, seedDemoDatabase } from '@acs/persistence';
+import { type AssetBlobStore, LocalAssetStore, PrismaPersistence, seedDemoDatabase, seedTestWorkspace } from '@acs/persistence';
 import {
   LocalWorkerClient, LocalWorkerProvider, type ModelEntry, type ResolveInput, type ResolvedInput, createMockProviders, extForInput, loadRegistryFile,
   LOCAL_ARTIFACT_SCHEME, localArtifactPath,
   localWorkerDirs, localWorkerRegistryEntries, mockRegistryEntries, withLocalWorkerEntries,
 } from '@acs/providers';
-import { FfmpegRenderer } from '@acs/render';
+import { FfmpegRenderer, MockRenderer, mockVideoWriter } from '@acs/render';
 import { loadTemplateFile } from '@acs/workflows';
 
 export const STUDIO = Symbol('STUDIO');
+/** Everything the API wires per process: the Studio and, in durable mode, the database and asset store it uses. */
+export const RUNTIME = Symbol('RUNTIME');
+export interface Runtime {
+  studio: Studio; db?: PrismaClient; blobs?: AssetBlobStore;
+  /** Where `acs-render://<hash>.mp4` render files live (FFmpeg output, or the mock stand-ins); unset = no playable files. */
+  renderDir?: string;
+}
 const ROOT = resolve(__dirname, '../../..');
 
 /** Local Inference Worker wiring (services/local-inference/PROTOCOL.md §6). Present only when the worker answered at startup. */
@@ -111,6 +118,17 @@ export function prismaInputResolver(db: PrismaClient, blobs: AssetBlobStore, art
 }
 
 /**
+ * Directory of playable render files. ACS_RENDERER=ffmpeg: ACS_RENDER_OUTPUT_DIR (default $ACS_LOCAL_HOME/renders).
+ * Mock renderer: only with ACS_MOCK_RENDER_VIDEO=true — a small test-pattern MP4 per render (CPU, one thread) in
+ * ACS_MOCK_RENDER_DIR (default .data/renders), so the review player plays a real file. Otherwise undefined.
+ */
+export function renderDirFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (env.ACS_RENDERER === 'ffmpeg') return env.ACS_RENDER_OUTPUT_DIR || resolve(localWorkerDirs(env).home, 'renders');
+  if (env.ACS_MOCK_RENDER_VIDEO === 'true') return resolve(ROOT, env.ACS_MOCK_RENDER_DIR || '.data/renders');
+  return undefined;
+}
+
+/**
  * Wiring: registry snapshot + mock providers, plus the Local Inference Worker when `local` is given. No publisher.
  * ACS_ALLOW_PAID_PROVIDERS is read but no paid adapter is registered, so it cannot enable a paid call yet.
  * Without `persistence` the store is in-memory (single process); with it, state lives in PostgreSQL.
@@ -135,12 +153,13 @@ export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQu
     }
   }
   const dirs = localWorkerDirs(env);
+  const renderDir = renderDirFromEnv(env);
   const renderer = env.ACS_RENDERER === 'ffmpeg' ? new FfmpegRenderer({
     resolve: (uri) => localArtifactFile(dirs.artifactDir, uri),
-    outDir: env.ACS_RENDER_OUTPUT_DIR || resolve(dirs.home, 'renders'),
+    outDir: renderDir!,
     ffmpegPath: env.FFMPEG_PATH,
     ffprobePath: env.FFPROBE_PATH,
-  }) : undefined;
+  }) : renderDir ? new MockRenderer({ video: mockVideoWriter({ dir: renderDir, ffmpegPath: env.FFMPEG_PATH }) }) : undefined;
   return new Studio({
     registry, providers, store, persistence, queue, now, renderer,
     template: loadTemplateFile(env.ACS_WORKFLOW_TEMPLATE ?? resolve(ROOT, 'workflow-template.example.json')),
@@ -154,9 +173,10 @@ export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQu
  * ACS_SEED_DEMO=true inserts the fictional demo fixtures once (never in production data).
  * ACS_LOCAL_INFERENCE_URL adds the Local Inference Worker's profiles (see loadLocalInference); unset = unchanged.
  */
-export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, queue?: JobQueue): Promise<{ studio: Studio; close: () => Promise<void> }> {
+export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, queue?: JobQueue): Promise<Runtime & { close: () => Promise<void> }> {
   const local = await loadLocalInference(env);
-  if (env.ACS_STORE !== 'prisma') return { studio: createStudio(env, queue, undefined, local), close: async () => {} };
+  const renderDir = renderDirFromEnv(env);
+  if (env.ACS_STORE !== 'prisma') return { studio: createStudio(env, queue, undefined, local), renderDir, close: async () => {} };
   if (!queue && env.ACS_QUEUE === 'bullmq') {
     // API as a pure producer: jobs go to Redis and a separate worker process executes them.
     const { BullMqQueue, redisConnection } = await import('../../worker/src/bullmq-queue');
@@ -164,7 +184,7 @@ export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, 
   }
   const db = createPrismaClient(env.DATABASE_URL);
   const blobs = new LocalAssetStore(env.ACS_ASSET_DIR ?? resolve(ROOT, '.data/assets'));
-  if (env.ACS_SEED_DEMO === 'true') await seedDemoDatabase(db, blobs);
+  if (env.ACS_SEED_DEMO === 'true') { await seedDemoDatabase(db, blobs); await seedTestWorkspace(db, blobs); }
   local?.setResolveInput(prismaInputResolver(db, blobs, localWorkerDirs(env).artifactDir));
-  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), close: () => db.$disconnect() };
+  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), db, blobs, renderDir, close: () => db.$disconnect() };
 }

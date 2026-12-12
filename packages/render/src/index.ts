@@ -54,22 +54,31 @@ export function buildEditSpec(i: {
   return { templateVersion: EDIT_TEMPLATE_VERSION, ...DELIVERY_SPEC, durationMs: i.storyboard.durationMs, clips, disclosures: i.disclosures, caption: i.caption, cta: i.cta, soundtrack: i.soundtrack ?? null, safeZoneProfile: 'shorts-reels-v1' };
 }
 
-export interface RenderOutput { sha256: string; uri: string; bytes: number; probe: MediaProbe; editSpecHash: string }
+/** `mock`: produced by MockRenderer (the probe describes the requested spec, not a measured file). */
+export interface RenderOutput { sha256: string; uri: string; bytes: number; probe: MediaProbe; editSpecHash: string; mock?: boolean }
 export interface Renderer {
   render(spec: EditSpec, soundtrackBytes?: Uint8Array): Promise<RenderOutput>;
   composite?(input: CompositeInput): Promise<CompositeOutput>;
 }
 
-/** Phase-1 renderer: deterministic placeholder output + a probe derived from the edit spec. Not a real MP4. */
+/** Writes a playable stand-in file for a mock render; undefined = no file (the placeholder output is used). */
+export type MockVideoWriter = (input: { editSpecHash: string; durationMs: number; fps: number }) => Promise<{ uri: string; sha256: string; bytes: number } | undefined>;
+
+/**
+ * Phase-1 renderer: deterministic placeholder output + a probe derived from the edit spec. Not a real composition.
+ * With a `video` writer (see mockVideoWriter) the placeholder is a real, playable MP4 of the render's duration (a test
+ * pattern), so the review player can require a full watch against an actual file; the probe still describes the spec.
+ */
 export class MockRenderer implements Renderer {
+  constructor(private readonly o: { video?: MockVideoWriter } = {}) {}
   async render(spec: EditSpec): Promise<RenderOutput> {
     const editSpecHash = hashJson(spec);
     const body = new TextEncoder().encode(`MOCK-RENDER-${editSpecHash}`);
     const durationMs = spec.clips.reduce((t, c) => t + c.durationMs, 0);
-    return {
-      sha256: sha256Hex(body), uri: `render://${editSpecHash.slice(0, 24)}`, bytes: body.length, editSpecHash,
-      probe: { width: spec.width, height: spec.height, fps: spec.fps, durationMs, videoCodec: 'h264', audioCodec: 'aac', decodedOk: true },
-    };
+    const probe = { width: spec.width, height: spec.height, fps: spec.fps, durationMs, videoCodec: 'h264', audioCodec: 'aac', decodedOk: true };
+    const file = await this.o.video?.({ editSpecHash, durationMs, fps: spec.fps }).catch(() => undefined);
+    if (file) return { ...file, editSpecHash, probe, mock: true };
+    return { sha256: sha256Hex(body), uri: `render://${editSpecHash.slice(0, 24)}`, bytes: body.length, editSpecHash, probe, mock: true };
   }
 }
 
@@ -79,3 +88,4 @@ export * from './process';
 export * from './probe';
 export * from './text';
 export * from './ffmpeg-renderer';
+export * from './mock-video';

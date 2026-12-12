@@ -13,8 +13,12 @@ export interface UnitOfWork {
   ledger?: LedgerBackend;
   /** Durably record a job/attempt outside the commit transaction (before submit, after accept, at the end). */
   recordAttempt?: (job: GenerationJob, attempt: GenerationAttempt) => Promise<void>;
-  /** Atomically persist every change made to the store. Throws CONFLICT when the project changed underneath. */
-  commit(): Promise<void>;
+  /**
+   * Atomically persist every change made to the store. Throws CONFLICT when the project changed underneath.
+   * `extra` runs inside the same database transaction after the unit's own rows (PostgreSQL: a Prisma transaction
+   * client; in memory: undefined) — used for platform rows that must commit or fail together with the Studio change.
+   */
+  commit(extra?: ExtraWrite): Promise<void>;
   /** Give up the execution lease if it is still held. Safe to call more than once. */
   release(): Promise<void>;
   /**
@@ -25,6 +29,9 @@ export interface UnitOfWork {
   /** Lease duration. The engine renews every leaseMs / 3 while it waits on a provider. */
   leaseMs?: number;
 }
+
+/** Writes that join a unit's commit transaction. `tx` is the persistence's transaction handle (undefined in memory). */
+export type ExtraWrite = (tx: unknown) => Promise<void>;
 
 export interface UnitScope {
   workspaceId: string;
@@ -37,11 +44,17 @@ export interface Persistence {
   open(scope: UnitScope): Promise<UnitOfWork>;
   pendingOutbox(): Promise<OutboxEvent[]>;
   markOutboxPublished(id: string, at: string): Promise<void>;
+  /** Project rows of one workspace for listings (durable mode). In-memory mode reads its shared store instead. */
+  listProjects?(workspaceId: string): Promise<import('./domain').ProjectRecord[]>;
+  /** Customer review link by token hash, across workspaces (durable mode). In-memory mode searches its shared store. */
+  findClientReviewLink?(tokenHash: string): Promise<import('./domain').ClientReviewLink | undefined>;
+  /** Every render of one workspace (library listing, durable mode). */
+  listRenders?(workspaceId: string): Promise<import('./domain').RenderRecord[]>;
 }
 
 export class InMemoryPersistence implements Persistence {
   constructor(readonly store: InMemoryStore) {}
-  async open(): Promise<UnitOfWork> { return { store: this.store, commit: async () => {}, release: async () => {} }; }
+  async open(): Promise<UnitOfWork> { return { store: this.store, commit: async (extra) => { await extra?.(undefined); }, release: async () => {} }; }
   async pendingOutbox(): Promise<OutboxEvent[]> { return this.store.outbox.filter((e) => !e.publishedAt); }
   async markOutboxPublished(id: string, at: string): Promise<void> {
     const e = this.store.outbox.find((x) => x.id === id);

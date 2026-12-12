@@ -1,6 +1,8 @@
 import { PrismaClient } from '@prisma/client';
 
 export { Prisma, PrismaClient } from '@prisma/client';
+/** Row types of the models (platform web store uses them as its domain rows). */
+export type * from '@prisma/client';
 
 /**
  * Minimal Prisma client factory. Phase 1 runs on the in-memory store; Prisma-backed

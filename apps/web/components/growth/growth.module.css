@@ -1,0 +1,24 @@
+.small { font-size: var(--text-xs); }
+.mono { font-family: var(--font-mono); font-size: var(--text-xs); word-break: break-all; }
+.copy { display: inline-flex; align-items: center; gap: var(--space-2); }
+.filters { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.filters > * { min-width: 140px; }
+.funnel { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); align-items: end; }
+.step { text-align: center; font-size: var(--text-sm); }
+.bar { background: var(--color-primary); border-radius: 4px 4px 0 0; margin: 0 auto var(--space-1); width: 70%; min-height: 4px; }
+.barNull { background: var(--color-border); }
+.stepValue { font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
+.note { font-size: var(--text-xs); color: var(--color-text-muted); margin-top: var(--space-2); }
+.totalRow td { background: var(--color-surface-muted); font-weight: var(--weight-medium); }
+.cardRow { display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.cardRow:last-child { border-bottom: 0; }
+.cardActions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.checklist { margin: 0; padding-left: var(--space-5); font-size: var(--text-sm); }
+.checklist li { margin-bottom: var(--space-1); }
+.ok { color: var(--color-success); }
+.bad { color: var(--color-danger); }
+.fileRow { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+@media (max-width: 767px) {
+  .funnel { font-size: var(--text-xs); }
+  .cardRow { flex-direction: column; align-items: flex-start; }
+}

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>검수·피드백·승인 · 와이어프레임</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<!-- 정적 와이어프레임. 데이터는 모두 가상 예시이며 실제 상품·성과가 아니다. 원본 조각에서 생성됨. -->
+<div class="app">
+<nav class="side"><div class="logo">AI Creative Studio</div><a href="#">홈</a><div class="grp">제작</div><a class="" href="board.html"><span>제작 보드</span></a><a class="sub" href="wizard.html"><span>새 영상 만들기</span></a><a class="sub" href="#"><span>시리즈·자동화</span></a><a class="" href="library.html"><span>콘텐츠 라이브러리</span></a><a class="on" href="review.html"><span>검수 대기</span><span class="n">3</span></a><div class="grp">게시</div><a class="" href="publish.html"><span>게시 일정</span></a><a class="sub" href="#"><span>추적 링크·랜딩</span></a><div class="grp">상품</div><a class="" href="product.html"><span>상품</span></a><a class="sub" href="#"><span>주장·증빙</span></a><a class="sub" href="#"><span>브랜드</span></a><div class="grp">분석</div><a class="" href="performance.html"><span>성과</span></a><a class="" href="#"><span>비용</span></a><div class="grp">운영</div><a class="" href="#"><span>알림 센터</span><span class="n">5</span></a><a class="" href="#"><span>설정</span></a><a class="later" href="#"><span>고객사 (후속)</span></a></nav>
+<main class="main">
+<style>
+.rv { display:grid; grid-template-columns: 1fr 1fr 340px; gap:12px; }
+.tl { display:grid; grid-template-columns: 4fr 7fr 8fr 6fr 5fr; gap:4px; margin-top:12px; }
+.sc { border:1px solid var(--line); border-radius:6px; background:#fff; padding:6px; font-size:11px; }
+.sc.sel { border:2px solid var(--accent); }
+.sc .thumb { height:46px; margin-bottom:4px; }
+.chk li { margin:4px 0; }
+@media (max-width:767px){ .rv{grid-template-columns:1fr} }
+</style>
+<div class="top desktop-only"><h1>검수 · 가죽 이어폰 케이스 v4 <span class="chip acc">REVIEW_REQUIRED</span></h1><span class="chip">자사 · 미니어처 · LOCAL_ONLY</span><span class="btn">반려</span></div>
+<div class="desktop-only">
+<div class="rv">
+  <div class="card"><div class="row" style="justify-content:space-between"><h3>원본 · 참조</h3><span class="small muted">제품 원본 PNG · 시안 키프레임</span></div><div class="thumb v916" style="max-height:430px;margin:auto">제품 원본 (정면 RGBA)</div></div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h3>결과 v4</h3><span class="small muted">나란히 | 오버레이 · 동기 재생</span></div><div class="thumb v916" style="max-height:430px;margin:auto">결과 영상 ▶ 00:21 / 00:30</div></div>
+  <div class="card">
+    <h3>체크리스트</h3>
+    <ul class="small chk" style="padding-left:16px;margin:0">
+      <li><span class="chip ok">통과</span> 기술 검사 (1080×1920, 30fps, 전체 decode)</li>
+      <li><span class="chip ok">통과</span> 장면 QA 평균 87 · 하드 실패 0</li>
+      <li><span class="chip ok">일치</span> 제품 원본 해시 (장면 4·5)</li>
+      <li><span class="chip ok">승인</span> claim "소가죽" · 증빙 2건</li>
+      <li><span class="chip ok">템플릿</span> AI 생성 연출 표시</li>
+      <li><span class="chip warn">확인</span> 프로필 링크 실기기 확인 12-01 (11일 전)</li>
+      <li><span class="chip">권리</span> 촬영 이미지 만료 없음</li>
+    </ul>
+    <h3 style="margin-top:12px">캡션</h3>
+    <div class="input area small">손톱만 한 공방에서 만든 듯한 가죽 케이스. 프로필 링크에서 확인하세요. #가죽케이스</div>
+    <div class="small faint">변경 시 승인 무효 · 재검수</div>
+  </div>
+</div>
+<div class="card" style="margin-top:12px">
+  <div class="row" style="justify-content:space-between"><h3>장면 타임라인</h3><span class="small muted">🔒 잠금 합성 · 세대 표시 g2 = 재생성 1회</span></div>
+  <div class="tl">
+    <div class="sc"><div class="thumb">1</div>0–4s 공방 · <b>91</b></div>
+    <div class="sc"><div class="thumb">2</div>4–11s 문제 · <b>88</b> <span class="faint">g2</span></div>
+    <div class="sc sel"><div class="thumb">3</div>11–19s 상상 연출 · <b>79</b> <span class="chip warn">BACKGROUND_DISCONTINUITY</span></div>
+    <div class="sc"><div class="thumb">4 🔒</div>19–25s 실제 제품 · <b>93</b></div>
+    <div class="sc"><div class="thumb">5 🔒</div>25–30s packshot · <b>95</b></div>
+  </div>
+</div>
+<div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
+  <div class="card">
+    <h3>장면 3 피드백 <span class="chip">사람 피드백 · HF 규칙</span></h3>
+    <div class="input area">책상 위 조명이 중간에 바뀌지 않게, 카메라는 고정하고 공방 도구만 천천히 움직이게</div>
+    <div class="small faint" style="margin:4px 0 8px">52/300자 · 장면 길이·대사·자막은 바뀌지 않음 · 제품(🔒) 장면은 대상 아님</div>
+    <div class="row"><span class="btn">미리보기</span></div>
+    <div class="note" style="margin-top:10px">
+      <b>재생성 미리보기</b><br>
+      영향: 장면 3만 · LTX 2.5 Q4 (로컬) · 예상 0원 · 약 7분 · GPU 대기 1번<br>
+      정책 검사: 새 광고 주장 없음 ✓ · 잠금 합성 영향 없음 ✓<br>
+      결과: 새 버전 v5 생성 → 재검수 필요 · 오늘 이 장면 재생성 2/5회
+    </div>
+    <div class="row" style="margin-top:8px"><span class="btn pri">재생성 요청</span><span class="small muted">미리보기 유효 9:41</span></div>
+    <div class="note bad" style="margin-top:10px">거부 예: "방수된다고 자막 넣어줘" → HF-04 승인되지 않은 주장(방수). 주장·증빙에서 먼저 승인하세요.</div>
+  </div>
+  <div class="card">
+    <h3>승인</h3>
+    <div class="small muted">게시 채널</div>
+    <div class="row small" style="margin:6px 0 10px"><span class="chip acc">☑ <span class="pf yt">YT</span> @mychannel</span><span class="chip acc">☑ <span class="pf ig">IG</span> @mybrand</span><span class="chip">☑ <span class="pf tt">TT</span> 수동</span><span class="chip">☐ 기타</span></div>
+    <table class="small">
+      <tbody>
+        <tr><td class="muted">렌더</td><td>v4 · sha256 3f9a…c21</td></tr>
+        <tr><td class="muted">CTA 목적지</td><td>랜딩 /l/mybrand · 카드 #1</td></tr>
+        <tr><td class="muted">추적 링크</td><td>v7k2m-yt · v7k2m-ig · v7k2m-tt (승인 시 확정)</td></tr>
+        <tr><td class="muted">예약</td><td>규칙 "자사 주2회" → 12-13 19:00 KST</td></tr>
+      </tbody>
+    </table>
+    <div class="small" style="margin:10px 0">☑ 끝까지 재생함 &nbsp; ☑ 공개 발행 허가 포함 (OWNER)</div>
+    <div class="row"><span class="btn ok">승인하고 예약</span><span class="btn">승인만</span></div>
+    <div class="note" style="margin-top:10px">캡션·장면·채널·상품/claim/가격·권리가 바뀌면 이 승인은 자동으로 무효가 됩니다.</div>
+    <div class="card" style="margin-top:10px;border-style:dashed;color:var(--faint)"><b>고객 승인</b> — 후속 범위 (고객사 광고) 자리</div>
+  </div>
+</div>
+</div>
+
+<!-- 모바일 승인 -->
+<div class="mobile-only">
+  <div class="row" style="justify-content:space-between;margin-bottom:8px"><b>가죽 이어폰 케이스 v4</b><span class="chip acc">검수 대기 1/3</span></div>
+  <div class="thumb v916" style="width:100%">결과 영상 ▶ 전체 화면<br>00:30 재생 완료</div>
+  <div class="row small" style="margin:8px 0;overflow-x:auto;flex-wrap:nowrap">
+    <span class="chip">1 · 91</span><span class="chip">2 · 88</span><span class="chip warn">3 · 79</span><span class="chip">4🔒 · 93</span><span class="chip">5🔒 · 95</span>
+  </div>
+  <div class="card small" style="margin-bottom:8px">
+    <div><span class="chip ok">통과</span> 기술·QA 87·하드 실패 0</div>
+    <div style="margin-top:4px"><span class="chip ok">일치</span> 제품 원본 해시</div>
+    <div style="margin-top:4px"><span class="chip ok">승인</span> claim 1 · 고지 템플릿</div>
+    <div style="margin-top:4px"><span class="chip warn">확인</span> 프로필 링크 11일 전 확인</div>
+  </div>
+  <div class="card small" style="margin-bottom:8px">
+    <b>장면 3 피드백</b>
+    <div class="input" style="margin:6px 0">조명 고정, 카메라 고정…</div>
+    <span class="btn">미리보기 → 0원 · 7분</span>
+  </div>
+  <div class="card small">
+    <div>채널 <span class="pf yt">YT</span> <span class="pf ig">IG</span> <span class="pf tt">TT</span> · 예약 12-13 19:00</div>
+    <div style="margin:6px 0">☑ 끝까지 재생함 · ☑ 공개 발행 허가 포함</div>
+    <div class="row"><span class="btn ok" style="flex:1;justify-content:center">승인하고 예약</span><span class="btn">반려</span></div>
+  </div>
+  <div class="row" style="margin-top:8px"><span class="anno">재생 완료 전 승인 버튼 비활성 · 하드 실패 시 승인 대신 사유 표시</span></div>
+</div>
+</main>
+</div>
+<nav class="bottomnav"><a class="" href="#"><b>⌂</b>홈</a><a class="on" href="review.html"><b>✓</b>검수</a><a class="" href="board.html"><b>▦</b>보드</a><a class="" href="library.html"><b>▤</b>라이브러리</a><a class="" href="#"><b>🔔</b>알림</a></nav>
+</body>
+</html>

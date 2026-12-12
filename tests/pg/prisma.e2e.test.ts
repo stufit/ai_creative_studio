@@ -31,7 +31,7 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
     const [v] = await t.db.$queryRaw<{ v: string }[]>`SELECT current_setting('server_version') AS v`;
     expect(v!.v.startsWith('17.')).toBe(true);
     const [m] = await t.db.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM _prisma_migrations WHERE finished_at IS NOT NULL`;
-    expect(m!.n).toBe(6);
+    expect(m!.n).toBe(11);
   });
 
   it('every table, column and enum carries a COMMENT (what DataGrip shows)', async () => {
@@ -152,6 +152,22 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
     const jobs = await t.db.publishJob.findMany({ where: { render: { projectId: p.id } }, orderBy: { createdAt: 'asc' } });
     expect(jobs.map((j) => [j.state, j.approvalId, j.bindingHash, j.externalPostId !== null])).toEqual([['PUBLISHED', approval.id, approval.bindingHash, true], ['PUBLISHED', approval.id, approval.bindingHash, true]]);
     expect((await t.db.project.findUniqueOrThrow({ where: { id: p.id } })).approvedRenderId).toBe(p.renderId);
+  });
+
+  it('two projects with byte-identical renders each publish to the same channel (idempotency key is per render)', async () => {
+    const a = pgRig(t, { withPublisher: true });
+    const ps = [await createAndRun(a, req('own_product')), await createAndRun(a, req('own_product'))];
+    // Mock renders with the same edit spec share one file (ACS_MOCK_RENDER_VIDEO); the rig's placeholders differ, so
+    // give the second render the first one's bytes.
+    await t.db.$executeRaw`UPDATE renders SET manifest_json = jsonb_set(manifest_json, '{output}', (SELECT manifest_json->'output' FROM renders WHERE id = ${ps[0]!.renderId!}::uuid)), output_sha256 = (SELECT output_sha256 FROM renders WHERE id = ${ps[0]!.renderId!}::uuid) WHERE id = ${ps[1]!.renderId!}::uuid`;
+    const shas = await t.db.render.findMany({ where: { id: { in: ps.map((p) => p.renderId!) } }, select: { outputSha256: true } });
+    expect(new Set(shas.map((x) => x.outputSha256)).size).toBe(1);
+    for (const p of ps) {
+      await a.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: [ID.ch_youtube] });
+      await a.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' });
+      expect((await a.studio.requestPublish(DEMO.operator, p.id)).state).toBe('PUBLISHED');
+    }
+    expect(a.publisher.calls.filter((x) => x.channelId === ID.ch_youtube)).toHaveLength(2);
   });
 
   it('a process that stops between nodes loses nothing: another process finishes without repeating a provider call', async () => {

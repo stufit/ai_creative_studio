@@ -17,8 +17,9 @@
     "db:up": "docker compose -f compose.dev.yaml up -d",
     "db:generate": "pnpm --filter @acs/db generate",
     "db:migrate": "pnpm --filter @acs/db migrate:deploy",
-    "test:integration": "node --env-file=.env node_modules/vitest/vitest.mjs run apps/worker tests/pg",
-    "test:db": "node --env-file=.env node_modules/vitest/vitest.mjs run tests/pg"
+    "dev:reset": "node --env-file=.env --import tsx scripts/dev-reset-workspace.mts",
+    "test:integration": "node --env-file=.env node_modules/vitest/vitest.mjs run apps/worker apps/api/test/pg tests/pg",
+    "test:db": "node --env-file=.env node_modules/vitest/vitest.mjs run tests/pg apps/api/test/pg"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

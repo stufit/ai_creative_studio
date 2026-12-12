@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>새 영상 만들기 — 시안 비교 · 와이어프레임</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<!-- 정적 와이어프레임. 데이터는 모두 가상 예시이며 실제 상품·성과가 아니다. 원본 조각에서 생성됨. -->
+<div class="app">
+<nav class="side"><div class="logo">AI Creative Studio</div><a href="#">홈</a><div class="grp">제작</div><a class="" href="board.html"><span>제작 보드</span></a><a class="on sub" href="wizard.html"><span>새 영상 만들기</span></a><a class="sub" href="#"><span>시리즈·자동화</span></a><a class="" href="library.html"><span>콘텐츠 라이브러리</span></a><a class="" href="review.html"><span>검수 대기</span><span class="n">3</span></a><div class="grp">게시</div><a class="" href="publish.html"><span>게시 일정</span></a><a class="sub" href="#"><span>추적 링크·랜딩</span></a><div class="grp">상품</div><a class="" href="product.html"><span>상품</span></a><a class="sub" href="#"><span>주장·증빙</span></a><a class="sub" href="#"><span>브랜드</span></a><div class="grp">분석</div><a class="" href="performance.html"><span>성과</span></a><a class="" href="#"><span>비용</span></a><div class="grp">운영</div><a class="" href="#"><span>알림 센터</span><span class="n">5</span></a><a class="" href="#"><span>설정</span></a><a class="later" href="#"><span>고객사 (후속)</span></a></nav>
+<main class="main">
+<div class="top"><h1>새 영상 만들기</h1><span class="btn">임시 저장</span></div>
+<div class="steps">
+  <span class="done">① 목적</span><span class="done">② 형식·스타일</span><span class="done">③ 상품·캐릭터</span><span class="done">④ 실행·예산</span><span class="on">⑤ 시안 3종 비교</span><span>⑥ 영상화</span>
+</div>
+<div class="card" style="margin-bottom:12px">
+  <div class="row small">
+    <span class="chip acc">자사 제품</span><span class="chip">미니어처</span><span class="chip">시네마틱</span><span class="chip">가죽 이어폰 케이스 v2 · 브라운</span><span class="chip">LOCKED_COMPOSITE</span><span class="chip">LOCAL_ONLY</span><span class="chip">30초</span><span class="chip">예산 상한 3,000원</span>
+    <span class="muted" style="margin-left:auto">시안 생성: Qwen 9B 로컬 · 비용 0원 · 예산 예약 없음</span>
+  </div>
+</div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h3>시안 A · 장인 공방</h3><span class="chip">시안</span></div>
+    <div class="thumb" style="height:120px;margin-bottom:8px">키프레임 (선택 생성)</div>
+    <div class="small"><b>훅</b> "손톱만 한 공방에서 케이스를 만든다면?"</div>
+    <ol class="small" style="padding-left:18px;margin:8px 0">
+      <li>0–4s 미니어처 공방 전경</li>
+      <li>4–11s 문제: 긁힌 케이스</li>
+      <li>11–19s 상상 연출 <span class="chip">연출 표시</span></li>
+      <li>19–25s 실제 제품 🔒 <span class="chip ok">claim: 소가죽</span></li>
+      <li>25–30s packshot + CTA 🔒</li>
+    </ol>
+    <div class="small muted">예상 0원 · 약 38분 (GPU) · 제품 장면 2 잠금 합성</div>
+    <div class="row" style="margin-top:10px"><span class="btn pri">이 시안으로 영상 만들기</span><span class="btn">키프레임</span></div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h3>시안 B · 출근길 반전</h3><span class="chip">시안</span></div>
+    <div class="thumb" style="height:120px;margin-bottom:8px">키프레임 없음</div>
+    <div class="small"><b>훅</b> "지하철에서 이어폰을 떨어뜨렸다"</div>
+    <ol class="small" style="padding-left:18px;margin:8px 0">
+      <li>0–5s 출근길 상황</li>
+      <li>5–14s 떨어뜨림·반전</li>
+      <li>14–24s 실제 제품 🔒</li>
+      <li>24–30s packshot + CTA 🔒</li>
+    </ol>
+    <div class="note warn">"충격 보호" 표현은 승인된 claim이 없어 시안에서 제외됨</div>
+    <div class="small muted" style="margin-top:6px">예상 0원 · 약 31분</div>
+    <div class="row" style="margin-top:10px"><span class="btn">이 시안으로 영상 만들기</span></div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h3>시안 C · 정적 모션</h3><span class="chip">시안</span></div>
+    <div class="thumb" style="height:120px;margin-bottom:8px">키프레임 없음</div>
+    <div class="small"><b>훅</b> "3초 안에 보는 색상 4종"</div>
+    <ol class="small" style="padding-left:18px;margin:8px 0">
+      <li>0–8s 촬영 사진 패닝 🔒</li>
+      <li>8–22s 색상별 줌 🔒</li>
+      <li>22–30s packshot + CTA 🔒</li>
+    </ol>
+    <div class="small muted">예상 0원 · 약 6분 (AI 영상 생성 없음)</div>
+    <div class="row" style="margin-top:10px"><span class="btn">이 시안으로 영상 만들기</span></div>
+  </div>
+</div>
+<div class="row" style="margin-top:12px">
+  <span class="anno">1개만 영상화 · 나머지 2개는 보관(나중에 새 영상으로)</span>
+  <span class="anno">선택 시 전체 예산 예약, 초과면 길이 축소·정지 이미지 대안 제시</span>
+  <span class="anno">지원되지 않는 목적·형식은 ①②에서 선택지로 나오지 않음</span>
+</div>
+<div class="card desktop-only" style="margin-top:12px">
+  <h3>① 목적 단계 예시 (지원 조합만 표시)</h3>
+  <div class="row"><span class="btn pri">엔터테인먼트</span><span class="btn">자사 제품 광고</span><span class="faint small">· 제휴 광고는 제휴 기능 검증 후 표시 · 고객사 광고는 후속 범위</span></div>
+</div>
+</main>
+</div>
+<nav class="bottomnav"><a class="" href="#"><b>⌂</b>홈</a><a class="" href="review.html"><b>✓</b>검수</a><a class="on" href="board.html"><b>▦</b>보드</a><a class="" href="library.html"><b>▤</b>라이브러리</a><a class="" href="#"><b>🔔</b>알림</a></nav>
+</body>
+</html>

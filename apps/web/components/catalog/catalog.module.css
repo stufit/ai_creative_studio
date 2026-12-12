@@ -1,0 +1,36 @@
+/* Catalog screens: products (W06), claims (W07), brands, commerce and rights settings. Tokens come from app/globals.css. */
+
+.small { font-size: var(--text-xs); }
+.grow { flex: 1; min-width: 0; }
+.mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--text-xs); word-break: break-all; }
+.steps { display: flex; flex-direction: column; gap: var(--space-4); }
+.stepTitle { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 var(--space-3); font-size: var(--text-md); }
+.parsed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); margin-top: var(--space-2); }
+.formGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.full { grid-column: 1 / -1; }
+
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
+.slot { border: 1px dashed var(--color-border-strong); border-radius: var(--radius-md); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-xs); background: var(--color-surface); }
+.slotFilled { border-style: solid; border-color: var(--color-border); }
+.slotHead { display: flex; justify-content: space-between; align-items: center; gap: var(--space-1); font-weight: var(--weight-bold); font-size: var(--text-sm); }
+.img { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; border-radius: var(--radius-sm); background: var(--color-surface-muted); display: block; }
+/* Transparent cutouts are compared on a checkerboard (W06-B3). */
+.checker { background-color: #fff; background-image: linear-gradient(45deg, #ddd 25%, transparent 25%), linear-gradient(-45deg, #ddd 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ddd 75%), linear-gradient(-45deg, transparent 75%, #ddd 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+.refBox { opacity: 0.85; border-style: dotted; }
+.placeholder { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; border-radius: var(--radius-sm); background: var(--color-surface-muted); color: var(--color-text-subtle); text-align: center; padding: var(--space-2); }
+
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); font-size: var(--text-sm); }
+.item:last-child { border-bottom: 0; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.fileLabel { display: inline-flex; }
+.fileLabel input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.quote { border-left: 3px solid var(--color-border-strong); padding-left: var(--space-2); color: var(--color-text-muted); }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.toggle:last-child { border-bottom: 0; }
+
+@media (max-width: 767px) {
+  .formGrid { grid-template-columns: minmax(0, 1fr); }
+  .slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

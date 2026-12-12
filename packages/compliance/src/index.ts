@@ -25,6 +25,24 @@ export function rightsIssues(r: RightsRecord | undefined, need: { commercial: bo
   return out;
 }
 
+/**
+ * Platform scope of the rights (user decision 2026-12-13): a render may be approved for, and posted to, a platform only
+ * when EVERY rights record the project relies on lists that platform in allowedPlatforms. Missing records are reported
+ * by rightsIssues; here they are skipped. One issue per (platform, rights record): `RIGHTS_PLATFORM_NOT_ALLOWED:<platform>:<rightsId>`.
+ */
+export function platformIssues(records: (RightsRecord | undefined)[], platforms: Platform[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const platform of [...new Set(platforms)]) {
+    for (const r of records) {
+      if (!r || seen.has(`${platform}:${r.id}`)) continue;
+      seen.add(`${platform}:${r.id}`);
+      if (!r.allowedPlatforms.includes(platform)) out.push(`RIGHTS_PLATFORM_NOT_ALLOWED:${platform}:${r.id}`);
+    }
+  }
+  return out;
+}
+
 // ---------- Claims ----------
 export interface ClaimRecord {
   claimId: string; approvedText: string; status: ReviewStatus; expiresAt: string | null;

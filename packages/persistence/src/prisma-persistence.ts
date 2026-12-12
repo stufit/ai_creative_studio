@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { type AdminAuthorization, DomainError, type Platform, type ProjectRequest, canonicalJson } from '@acs/contracts';
 import { Prisma, type PrismaClient } from '@acs/db';
 import {
-  type Approval, type Asset, type GenerationAttempt, type GenerationJob, InMemoryStore, type LedgerBackend, type LedgerEntry,
-  type OutboxEvent, type Persistence, type ProjectRecord, type PublishJob, type RenderRecord, type UnitOfWork, type UnitScope,
+  type Approval, type Asset, type ChannelPlatform, type ClientReviewDecision, type ClientReviewLink, type GenerationAttempt, type GenerationJob, InMemoryStore, type LedgerBackend, type LedgerEntry,
+  type ExtraWrite, type OutboxEvent, type Persistence, type ProjectMeta, type ProjectRecord, type PublishJob, type RenderRecord, type UnitOfWork, type UnitScope,
 } from '@acs/orchestrator';
 import type { AssetBlobStore } from './asset-store';
 
@@ -18,7 +18,8 @@ const date = (s: string | null | undefined): Date | null => (s ? new Date(s) : n
 const opt = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
 
 // Runtime names ↔ database enums (the schema predates the runtime naming).
-const PLATFORM_FROM_DB: Record<string, Platform> = { YOUTUBE: 'YOUTUBE_SHORTS', INSTAGRAM: 'INSTAGRAM_REELS' };
+const PLATFORM_FROM_DB: Record<string, Platform> = { YOUTUBE: 'YOUTUBE_SHORTS', INSTAGRAM: 'INSTAGRAM_REELS', TIKTOK: 'TIKTOK', OTHER: 'OTHER' };
+const CHANNEL_PLATFORM_FROM_DB: Record<string, ChannelPlatform> = PLATFORM_FROM_DB;
 const JOB_TO_DB = { PENDING: 'QUEUED', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED' } as const;
 const JOB_FROM_DB: Record<string, GenerationJob['state']> = { QUEUED: 'PENDING', RUNNING: 'PENDING', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED', CANCELED: 'FAILED', BLOCKED: 'FAILED', SKIPPED: 'FAILED' };
 const ATTEMPT_FROM_DB: Record<string, GenerationAttempt['state']> = { QUEUED: 'SUBMITTING', SUBMITTING: 'SUBMITTING', RUNNING: 'RUNNING', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED', CANCELED: 'FAILED', UNKNOWN: 'SUBMIT_UNKNOWN', SUBMIT_UNKNOWN: 'SUBMIT_UNKNOWN', NOT_ACCEPTED: 'NOT_ACCEPTED' };
@@ -31,10 +32,20 @@ const conflict = (message: string) => new DomainError('CONFLICT', message, [], '
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 /** Everything on ProjectRecord that has no dedicated column. */
-type Runtime = Pick<ProjectRecord, 'stateReasons' | 'plan' | 'storyboard' | 'scenes' | 'disclosures' | 'caption' | 'renderId' | 'compliance' | 'finalQa' | 'routeAudit' | 'qaRetries' | 'draftScript'>;
+type Runtime = Pick<ProjectRecord, 'stateReasons' | 'plan' | 'storyboard' | 'scenes' | 'disclosures' | 'caption' | 'renderId' | 'compliance' | 'finalQa' | 'routeAudit' | 'qaRetries' | 'draftScript' | 'nextRenderCause'>;
 const runtimeOf = (p: ProjectRecord): Runtime => ({
   stateReasons: p.stateReasons, plan: p.plan, storyboard: p.storyboard, scenes: p.scenes, disclosures: p.disclosures, caption: p.caption,
   renderId: p.renderId, compliance: p.compliance, finalQa: p.finalQa, routeAudit: p.routeAudit, qaRetries: p.qaRetries, draftScript: p.draftScript,
+  nextRenderCause: p.nextRenderCause,
+});
+/** Library columns of projects (platform web §8.1). */
+const metaOf = (row: { origin: string; title: string | null; conceptDraftId: string | null; automationRuleId: string | null; archivedAt: Date | null; externalJson: unknown }): ProjectMeta => ({
+  origin: row.origin as ProjectMeta['origin'], title: opt(row.title), conceptDraftId: opt(row.conceptDraftId), automationRuleId: opt(row.automationRuleId),
+  archivedAt: opt(iso(row.archivedAt)), external: (row.externalJson ?? undefined) as ProjectMeta['external'],
+});
+const metaColumns = (p: ProjectRecord) => ({
+  title: p.title ?? null, archivedAt: date(p.archivedAt), conceptDraftId: isUuid(p.conceptDraftId) ? p.conceptDraftId : null,
+  automationRuleId: isUuid(p.automationRuleId) ? p.automationRuleId : null, externalJson: jsonOrNull(p.external),
 });
 
 export interface PrismaPersistenceOptions {
@@ -66,9 +77,38 @@ export class PrismaPersistence implements Persistence {
     await this.db.outboxEvent.updateMany({ where: { id, publishedAt: null }, data: { publishedAt: new Date(at), attempts: { increment: 1 } } });
   }
 
+  /** Listing rows (newest 200). Runtime fields are read from runtime_json like loadProject does. */
+  async listProjects(workspaceId: string): Promise<ProjectRecord[]> {
+    if (!isUuid(workspaceId)) return [];
+    const rows = await this.db.project.findMany({ where: { workspaceId }, orderBy: { createdAt: 'desc' }, take: 200 });
+    return rows.map((row) => {
+      const rt = (row.runtimeJson ?? {}) as Partial<Runtime>;
+      return {
+        id: row.id, workspaceId, createdBy: row.createdById ?? '', request: row.configJson as unknown as ProjectRequest, state: row.state as ProjectRecord['state'],
+        stateReasons: rt.stateReasons ?? [], version: row.version, plan: rt.plan, storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [],
+        caption: rt.caption ?? '', renderId: rt.renderId, approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa,
+        routeAudit: [], qaRetries: rt.qaRetries ?? 0, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...metaOf(row),
+      };
+    });
+  }
+
+  async listRenders(workspaceId: string): Promise<RenderRecord[]> {
+    if (!isUuid(workspaceId)) return [];
+    const rows = await this.db.render.findMany({ where: { workspaceId }, orderBy: [{ projectId: 'asc' }, { version: 'asc' }], take: 2000 });
+    return rows.map((r) => {
+      const m = r.manifestJson as unknown as Pick<RenderRecord, 'output' | 'editSpec'>;
+      return { id: r.id, projectId: r.projectId, version: r.version, output: m.output, editSpec: m.editSpec, cause: r.cause, parentRenderId: opt(r.parentRenderId), createdAt: r.createdAt.toISOString() };
+    });
+  }
+
+  async findClientReviewLink(tokenHash: string): Promise<ClientReviewLink | undefined> {
+    const r = await this.db.clientReviewLink.findUnique({ where: { tokenHash } });
+    return r ? linkFromRow(r) : undefined;
+  }
+
   async open(scope: UnitScope): Promise<UnitOfWork> {
     const store = new InMemoryStore();
-    const inert: UnitOfWork = { store, commit: async () => {}, release: async () => {} };
+    const inert: UnitOfWork = { store, commit: async (extra) => { if (extra) await this.db.$transaction(async (tx) => extra(tx), { timeout: 20_000 }); }, release: async () => {} };
     // Unknown or malformed workspace: nothing to load and nowhere to write. The caller sees "not found".
     if (!isUuid(scope.workspaceId)) return inert;
     const w = scope.workspaceId;
@@ -104,7 +144,7 @@ export class PrismaPersistence implements Persistence {
         track('job', job.id, job); track('attempt', attempt.id, attempt);
       };
 
-      const commit = async () => {
+      const commit = async (extra?: ExtraWrite) => {
         try {
           await this.db.$transaction(async (tx) => {
             for (const p of store.projects.values()) {
@@ -120,7 +160,7 @@ export class PrismaPersistence implements Persistence {
                 data: {
                   state: p.state, stateReason: p.stateReasons.join('; ').slice(0, 2000) || null, version: p.version,
                   snapshotJson: jsonOrNull(p.snapshot), snapshotHash: p.snapshotHash ?? null, runtimeJson: json(runtimeOf(p)),
-                  approvedRenderId: p.approvedRenderId ?? null,
+                  approvedRenderId: p.approvedRenderId ?? null, ...metaColumns(p),
                 },
               });
               if (n.count !== 1) throw conflict('The project was changed by another request; reload and retry');
@@ -130,6 +170,8 @@ export class PrismaPersistence implements Persistence {
             for (const a of store.approvals) if (changed('approval', a.id, a)) await this.writeApproval(tx, w, a);
             for (const a of store.authorizations) if (changed('authorization', a.id, a)) await this.writeAuthorization(tx, a);
             for (const j of store.publishJobs) if (changed('publish', j.id, j)) await this.writePublishJob(tx, w, j);
+            for (const l of store.clientReviewLinks) if (l.workspaceId === w && changed('reviewLink', l.id, l)) await this.writeReviewLink(tx, l);
+            for (const d of store.clientReviews) if (d.workspaceId === w && !known('reviewDecision', d.id)) await this.writeReviewDecision(tx, d);
             for (const [k, projectId] of store.idempotency) {
               const prefix = `run:${w}:${projectId}:`;
               if (loadedKeys.has(k) || !k.startsWith(prefix)) continue;
@@ -146,7 +188,9 @@ export class PrismaPersistence implements Persistence {
             if (store.outbox.length) {
               await tx.outboxEvent.createMany({ data: store.outbox.map((e) => ({ id: e.id, workspaceId: e.workspaceId, topic: e.type, payload: { projectId: e.projectId } })) });
             }
-          });
+            // Platform rows of the same operation (posts, notifications, feedback...): one commit or none.
+            if (extra) await extra(tx);
+          }, { timeout: 20_000 });
         } catch (e) {
           if (isUniqueViolation(e)) throw conflict('Concurrent write detected; reload and retry');
           throw e;
@@ -160,6 +204,8 @@ export class PrismaPersistence implements Persistence {
         for (const a of store.approvals) track('approval', a.id, a);
         for (const a of store.authorizations) track('authorization', a.id, a);
         for (const j of store.publishJobs) track('publish', j.id, j);
+        for (const l of store.clientReviewLinks) track('reviewLink', l.id, l);
+        for (const d of store.clientReviews) track('reviewDecision', d.id, d);
       };
       return { store, ledger: this.ledger(), recordAttempt, commit, release, renewLease, leaseMs: renewLease ? this.leaseMs : undefined };
     } catch (e) { await release(); throw e; }
@@ -224,7 +270,7 @@ export class PrismaPersistence implements Persistence {
         language: r.language, maxCostKrw: r.maxCostKrw, allowCloudFallback: r.allowCloudFallback, autoPublish: r.autoPublish,
         variantCount: r.variantCount, configJson: json(r), state: p.state, stateReason: null, version: p.version, runtimeJson: json(runtimeOf(p)),
         campaignId: isUuid(r.input.campaignId) ? r.input.campaignId : null, createdById: isUuid(p.createdBy) ? p.createdBy : null,
-        createdAt: new Date(p.createdAt),
+        createdAt: new Date(p.createdAt), origin: p.origin ?? 'SYSTEM', ...metaColumns(p),
       },
     });
   }
@@ -233,6 +279,7 @@ export class PrismaPersistence implements Persistence {
       data: {
         id: r.id, workspaceId: w, projectId: r.projectId, version: r.version, editSpecHash: r.output.editSpecHash,
         manifestJson: json({ output: r.output, editSpec: r.editSpec }), manifestHash: r.output.editSpecHash, outputSha256: r.output.sha256,
+        cause: r.cause ?? 'INITIAL', parentRenderId: isUuid(r.parentRenderId) ? r.parentRenderId : null, ...(r.createdAt ? { createdAt: new Date(r.createdAt) } : {}),
       },
     });
   }
@@ -257,6 +304,8 @@ export class PrismaPersistence implements Persistence {
     });
   }
   private async writeApproval(tx: Tx, w: string, a: Approval): Promise<void> {
+    // A customer (link) decision has no user row; in PostgreSQL it lives in client_review_decisions (customer ads are follow-up scope).
+    if (a.kind === 'CLIENT' && !isUuid(a.reviewerId)) return;
     await tx.approval.upsert({
       where: { id: a.id },
       create: { id: a.id, workspaceId: w, kind: a.kind, bindingHash: a.bindingHash, bindingJson: { projectId: a.projectId, channelIds: a.channelIds }, approvedAt: new Date(a.approvedAt), renderId: a.renderId, reviewerId: a.reviewerId, revokedAt: date(a.revokedAt), revokeReason: a.revokeReason ?? null },
@@ -280,6 +329,20 @@ export class PrismaPersistence implements Persistence {
     });
   }
 
+  private async writeReviewLink(tx: Tx, l: ClientReviewLink): Promise<void> {
+    await tx.clientReviewLink.upsert({
+      where: { id: l.id },
+      create: { id: l.id, workspaceId: l.workspaceId, projectId: l.projectId, renderId: l.renderId, tokenHash: l.tokenHash, clientLabel: l.clientLabel, createdBy: l.createdBy, createdAt: new Date(l.createdAt), expiresAt: new Date(l.expiresAt), revokedAt: date(l.revokedAt) },
+      // Only revocation changes a link.
+      update: { revokedAt: date(l.revokedAt) },
+    });
+  }
+  private async writeReviewDecision(tx: Tx, d: ClientReviewDecision): Promise<void> {
+    await tx.clientReviewDecision.create({
+      data: { id: d.id, workspaceId: d.workspaceId, projectId: d.projectId, renderId: d.renderId, linkId: d.linkId, revisionNo: d.revisionNo, decision: d.decision, reviewerName: d.reviewerName, feedback: d.feedback, bindingHash: d.bindingHash, approvalId: d.approvalId ?? null, createdAt: new Date(d.at) },
+    });
+  }
+
   // ------------------------------------------------------------------ reads
   private async loadReference(s: InMemoryStore, w: string): Promise<void> {
     const db = this.db, where = { workspaceId: w };
@@ -290,7 +353,7 @@ export class PrismaPersistence implements Persistence {
       db.productClaim.findMany({ where }), db.campaign.findMany({ where }), db.destination.findMany({ where, include: { channel: true } }),
       db.offer.findMany({ where }), db.channel.findMany({ where }),
     ]);
-    for (const m of members) s.members.push({ userId: m.userId, workspaceId: w, role: m.role });
+    for (const m of members) s.members.push({ userId: m.userId, workspaceId: w, role: m.role, ...(m.clientId ? { clientId: m.clientId } : {}) });
     for (const r of rights) {
       s.rights.set(r.id, {
         id: r.id, workspaceId: w, status: r.revokedAt ? 'REJECTED' : r.permissionStatus, commercialAllowed: r.commercialAllowed,
@@ -309,14 +372,15 @@ export class PrismaPersistence implements Persistence {
       s.productVersions.set(pv.id, {
         id: pv.id, workspaceId: w, productId: pv.productId, source: pv.product.source, name: pv.name, category: pv.category,
         brandVersionId: pv.brandVersionId, rightsRecordId: pv.rightsId, attributes: (pv.attributesJson ?? {}) as Record<string, string>,
-        variants: [...pv.productVariants].sort((a, b) => a.sku.localeCompare(b.sku)).map((v) => ({ id: v.id, sku: v.sku, assetIds: v.productAssets.map((pa) => pa.assetId).sort() })),
+        // Composite inputs only: never a provider reference image, and an own photo only as its approved cutout (platform web §2.2, W06-B).
+        variants: [...pv.productVariants].sort((a, b) => a.sku.localeCompare(b.sku)).map((v) => ({ id: v.id, sku: v.sku, assetIds: v.productAssets.filter(compositeInput).map((pa) => pa.assetId).sort() })),
       });
     }
     for (const c of claims) s.claims.push({ workspaceId: w, claimId: c.id, approvedText: c.approvedText, status: c.status, expiresAt: iso(c.expiresAt), variantIds: c.variantId ? [c.variantId] : null, productVersionId: c.productVersionId });
     for (const c of campaigns) s.campaigns.set(c.id, { id: c.id, workspaceId: w, productVersionId: c.productVersionId, brandVersionId: c.brandVersionId, purpose: c.purpose, clientId: c.clientId, budgetKrw: c.budgetKrw, status: c.status as 'ACTIVE' | 'PAUSED' | 'ENDED' });
     for (const d of destinations) s.destinations.set(d.id, { id: d.id, workspaceId: w, kind: d.kind, platform: d.channel ? PLATFORM_FROM_DB[d.channel.platform] ?? null : null, ref: d.externalRef ?? d.url ?? '', verifiedAt: iso(d.verifiedAt) });
     for (const o of offers) s.offers.set(o.id, { id: o.id, workspaceId: w, productVersionId: o.productVersionId, variantId: o.variantId ?? '', stockStatus: o.stockStatus, validUntil: iso(o.validUntil), priceKrw: o.currency === 'KRW' && o.priceMinor !== null ? Number(o.priceMinor) : null });
-    for (const c of channels) s.channels.set(c.id, { id: c.id, workspaceId: w, platform: PLATFORM_FROM_DB[c.platform]!, enabled: c.enabled });
+    for (const c of channels) s.channels.set(c.id, { id: c.id, workspaceId: w, platform: CHANNEL_PLATFORM_FROM_DB[c.platform]!, enabled: c.enabled, publishMode: c.publishMode, displayName: opt(c.displayName) });
   }
 
   /** Returns the version the project had when loaded, or undefined when it does not exist in this workspace. */
@@ -330,11 +394,11 @@ export class PrismaPersistence implements Persistence {
       stateReasons: rt.stateReasons ?? [], version: row.version, plan: rt.plan, snapshot: opt(row.snapshotJson), snapshotHash: opt(row.snapshotHash),
       storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [], caption: rt.caption ?? '', renderId: rt.renderId,
       approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa, routeAudit: rt.routeAudit ?? [], qaRetries: rt.qaRetries ?? 0,
-      draftScript: rt.draftScript, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+      draftScript: rt.draftScript, nextRenderCause: rt.nextRenderCause, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...metaOf(row),
     };
     s.projects.set(p.id, p); track('project', p.id, p);
 
-    const [jobs, ledger, renders, approvals, authorizations, publishJobs, keys] = await Promise.all([
+    const [jobs, ledger, renders, approvals, authorizations, publishJobs, keys, links, decisions] = await Promise.all([
       db.generationJob.findMany({ where: { workspaceId: w, projectId: pid }, include: { generationAttempts: { orderBy: { attemptNo: 'asc' } } }, orderBy: { createdAt: 'asc' } }),
       db.costLedger.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { createdAt: 'asc' } }),
       db.render.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { version: 'asc' } }),
@@ -342,6 +406,8 @@ export class PrismaPersistence implements Persistence {
       db.adminAuthorization.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { createdAt: 'asc' } }),
       db.publishJob.findMany({ where: { workspaceId: w, render: { projectId: pid } }, orderBy: { createdAt: 'asc' } }),
       db.idempotencyKey.findMany({ where: { workspaceId: w, route: runRoute(pid) } }),
+      db.clientReviewLink.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { createdAt: 'asc' } }),
+      db.clientReviewDecision.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { createdAt: 'asc' } }),
     ]);
     for (const j of jobs) {
       const job: GenerationJob = { id: j.id, workspaceId: w, projectId: pid, sceneId: j.sceneKey, nodeKey: j.nodeKey, capability: j.capability, logicalKey: j.logicalKey, inputHash: j.inputHash, state: JOB_FROM_DB[j.state]!, artifact: opt(j.artifactJson) as GenerationJob['artifact'] };
@@ -356,7 +422,7 @@ export class PrismaPersistence implements Persistence {
     }
     for (const r of renders) {
       const m = r.manifestJson as unknown as Pick<RenderRecord, 'output' | 'editSpec'>;
-      const render: RenderRecord = { id: r.id, projectId: pid, version: r.version, output: m.output, editSpec: m.editSpec };
+      const render: RenderRecord = { id: r.id, projectId: pid, version: r.version, output: m.output, editSpec: m.editSpec, cause: r.cause, parentRenderId: opt(r.parentRenderId), createdAt: r.createdAt.toISOString() };
       s.renders.set(render.id, render); track('render', render.id, render);
     }
     for (const a of approvals) {
@@ -374,6 +440,19 @@ export class PrismaPersistence implements Persistence {
       s.publishJobs.push(job); track('publish', job.id, job);
     }
     for (const k of keys) s.idempotency.set(`run:${w}:${pid}:${k.key}`, pid);
+    for (const r of links) { const l = linkFromRow(r); s.clientReviewLinks.push(l); track('reviewLink', l.id, l); }
+    for (const r of decisions) {
+      const d: ClientReviewDecision = { id: r.id, workspaceId: w, projectId: pid, renderId: r.renderId, linkId: r.linkId, revisionNo: r.revisionNo, decision: r.decision as ClientReviewDecision['decision'], reviewerName: r.reviewerName, feedback: r.feedback, bindingHash: r.bindingHash, approvalId: opt(r.approvalId), at: r.createdAt.toISOString() };
+      s.clientReviews.push(d); track('reviewDecision', d.id, d);
+    }
     return row.version;
   }
+}
+
+/** LICENSED images are usable as registered; OWN_PHOTO only once a person approved the derived cutout; PROVIDER_REFERENCE never. */
+export const compositeInput = (pa: { origin: string; approvedAt: Date | null }): boolean =>
+  pa.origin === 'LICENSED' || (pa.origin === 'OWN_PHOTO' && pa.approvedAt !== null);
+
+function linkFromRow(r: { id: string; workspaceId: string; projectId: string; renderId: string; tokenHash: string; clientLabel: string; createdBy: string; createdAt: Date; expiresAt: Date; revokedAt: Date | null }): ClientReviewLink {
+  return { id: r.id, workspaceId: r.workspaceId, projectId: r.projectId, renderId: r.renderId, tokenHash: r.tokenHash, clientLabel: r.clientLabel, createdBy: r.createdBy, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(), revokedAt: opt(iso(r.revokedAt)) };
 }

@@ -89,6 +89,8 @@ enum Role {
 enum Platform {
   YOUTUBE
   INSTAGRAM
+  TIKTOK
+  OTHER
 }
 
 enum RightsStatus {
@@ -224,6 +226,101 @@ enum CampaignStatus {
   ENDED
 }
 
+enum ProjectOrigin {
+  SYSTEM
+  EXTERNAL
+}
+
+enum RenderCause {
+  INITIAL
+  AUTO_REGEN
+  HUMAN_FEEDBACK
+  CAPTION
+}
+
+enum PublishMode {
+  API
+  MANUAL
+}
+
+enum InfoSource {
+  PARTNERS_API
+  MANUAL
+}
+
+enum AssetOrigin {
+  OWN_PHOTO
+  LICENSED
+  PROVIDER_REFERENCE
+}
+
+enum PostKind {
+  API
+  MANUAL_SYSTEM
+  EXTERNAL
+}
+
+enum PostState {
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  PUBLISH_UNKNOWN
+  RECONCILING
+  CANCELED
+  BLOCKED
+  MANUAL_PENDING
+  REMOVED
+}
+
+enum ConceptState {
+  DRAFT
+  SELECTED
+  ARCHIVED
+}
+
+enum ClaimCandidateSource {
+  PROVIDER_PAGE_COPY
+  USER
+  PROVIDER_API
+}
+
+enum ClaimCandidateState {
+  CANDIDATE
+  PROMOTED
+  DISMISSED
+}
+
+enum RuleState {
+  ACTIVE
+  PAUSED
+}
+
+enum TrackingLinkStatus {
+  ACTIVE
+  EXPIRED
+  DISABLED
+  SOLD_OUT
+}
+
+enum AttributionLevel {
+  TRACKING_LINK
+  CAMPAIGN
+  ACCOUNT
+}
+
+enum SceneFeedbackState {
+  REJECTED_BY_POLICY
+  QUEUED
+  DONE
+  FAILED
+}
+
+enum MetricSource {
+  API
+  MANUAL
+}
+
 enum ReviewDecision {
   APPROVED
   CHANGES_REQUESTED
@@ -240,7 +337,9 @@ model User {
   id                    String                 @id @default(uuid()) @db.Uuid
   email                 String                 @unique
   displayName           String                 @map("display_name")
+  passwordHash          String?                @map("password_hash")
   createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  sessions              UserSession[]          @relation("UserSession_user")
   workspaces            Workspace[]            @relation("Workspace_owner")
   memberships           Membership[]           @relation("Membership_user")
   rightsRecords         RightsRecord[]         @relation("RightsRecord_reviewer")
@@ -305,6 +404,20 @@ model Workspace {
   commerceReportImports CommerceReportImport[]
   revenueEvents         RevenueEvent[]
   experimentAssignments ExperimentAssignment[]
+  userSessions          UserSession[]
+  clientReviewLinks     ClientReviewLink[]
+  clientReviewDecisions ClientReviewDecision[]
+  posts                 Post[]
+  conceptDrafts         ConceptDraft[]
+  claimCandidates       ClaimCandidate[]
+  automationRules       AutomationRule[]
+  notifications         Notification[]
+  notificationSettings  NotificationSetting[]
+  sceneFeedback         SceneFeedback[]
+  trackingLinks         TrackingLink[]
+  landingPages          LandingPage[]
+  landingItems          LandingItem[]
+  platformSettings      PlatformSetting?
 
   @@index([ownerId])
   @@map("workspaces")
@@ -329,17 +442,27 @@ model Membership {
 }
 
 model Channel {
-  id                String        @id @default(uuid()) @db.Uuid
-  workspaceId       String        @map("workspace_id") @db.Uuid
-  workspace         Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  platform          Platform
-  externalChannelId String        @map("external_channel_id")
-  displayName       String?       @map("display_name")
-  credentialRef     String?       @map("credential_ref")
-  enabled           Boolean       @default(false)
-  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  publishJobs       PublishJob[]  @relation("PublishJob_channel")
-  destinations      Destination[] @relation("Destination_channel")
+  id                    String        @id @default(uuid()) @db.Uuid
+  workspaceId           String        @map("workspace_id") @db.Uuid
+  workspace             Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  platform              Platform
+  externalChannelId     String        @map("external_channel_id")
+  displayName           String?       @map("display_name")
+  credentialRef         String?       @map("credential_ref")
+  enabled               Boolean       @default(false)
+  publishMode           PublishMode   @default(API) @map("publish_mode")
+  status                String        @default("DISCONNECTED")
+  scopes                String[]      @default([])
+  tokenExpiresAt        DateTime?     @map("token_expires_at") @db.Timestamptz(6)
+  profileUrl            String?       @map("profile_url")
+  profileLinkVerifiedAt DateTime?     @map("profile_link_verified_at") @db.Timestamptz(6)
+  testUploadVerifiedAt  DateTime?     @map("test_upload_verified_at") @db.Timestamptz(6)
+  lastPublishedAt       DateTime?     @map("last_published_at") @db.Timestamptz(6)
+  linkPolicyJson        Json?         @map("link_policy_json")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  posts                 Post[]        @relation("Post_channel")
+  publishJobs           PublishJob[]  @relation("PublishJob_channel")
+  destinations          Destination[] @relation("Destination_channel")
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, platform, externalChannelId])
@@ -481,6 +604,16 @@ model Project {
   approvedRender      Render?              @relation("Project_approvedRender", fields: [workspaceId, approvedRenderId], references: [workspaceId, id], onDelete: Restrict)
   createdById         String?              @map("created_by_id") @db.Uuid
   createdBy           User?                @relation("Project_createdBy", fields: [createdById], references: [id], onDelete: Restrict)
+  origin              ProjectOrigin        @default(SYSTEM)
+  title               String?
+  conceptDraftId      String?              @map("concept_draft_id") @db.Uuid
+  automationRuleId    String?              @map("automation_rule_id") @db.Uuid
+  externalJson        Json?                @map("external_json")
+  archivedAt          DateTime?            @map("archived_at") @db.Timestamptz(6)
+  posts               Post[]               @relation("Post_project")
+  sceneFeedback       SceneFeedback[]      @relation("SceneFeedback_project")
+  trackingLinks       TrackingLink[]       @relation("TrackingLink_project")
+  clientReviewLinks   ClientReviewLink[]   @relation("ClientReviewLink_project")
   scenes              Scene[]              @relation("Scene_project")
   generationJobs      GenerationJob[]      @relation("GenerationJob_project")
   costLedgers         CostLedger[]         @relation("CostLedger_project")
@@ -677,7 +810,11 @@ model Render {
   manifestJson        Json                 @map("manifest_json")
   manifestHash        String               @map("manifest_hash")
   outputSha256        String?              @map("output_sha256")
+  cause               RenderCause          @default(INITIAL)
+  parentRenderId      String?              @map("parent_render_id") @db.Uuid
   createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  posts               Post[]               @relation("Post_render")
+  clientReviewLinks   ClientReviewLink[]   @relation("ClientReviewLink_render")
   projectId           String               @map("project_id") @db.Uuid
   project             Project              @relation("Render_project", fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Restrict)
   outputAssetId       String?              @map("output_asset_id") @db.Uuid
@@ -788,17 +925,22 @@ model PublishJob {
 }
 
 model AnalyticsSnapshot {
-  id           String     @id @default(uuid()) @db.Uuid
-  workspaceId  String     @map("workspace_id") @db.Uuid
-  workspace    Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  sampledAt    DateTime   @map("sampled_at") @db.Timestamptz(6)
-  metricsJson  Json       @map("metrics_json")
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  publishJobId String     @map("publish_job_id") @db.Uuid
-  publishJob   PublishJob @relation("AnalyticsSnapshot_publishJob", fields: [workspaceId, publishJobId], references: [workspaceId, id], onDelete: Restrict)
+  id           String       @id @default(uuid()) @db.Uuid
+  workspaceId  String       @map("workspace_id") @db.Uuid
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  sampledAt    DateTime     @map("sampled_at") @db.Timestamptz(6)
+  metricsJson  Json         @map("metrics_json")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishJobId String?      @map("publish_job_id") @db.Uuid
+  publishJob   PublishJob?  @relation("AnalyticsSnapshot_publishJob", fields: [workspaceId, publishJobId], references: [workspaceId, id], onDelete: Restrict)
+  postId       String?      @map("post_id") @db.Uuid
+  post         Post?        @relation("AnalyticsSnapshot_post", fields: [workspaceId, postId], references: [workspaceId, id], onDelete: Restrict)
+  source       MetricSource @default(API)
 
   @@unique([workspaceId, id])
   @@unique([publishJobId, sampledAt])
+  @@unique([postId, sampledAt])
+  @@index([postId])
   @@index([publishJobId])
   @@map("analytics_snapshots")
 }
@@ -977,6 +1119,7 @@ model ProductVersion {
   category        ProductCategory
   name            String
   attributesJson  Json             @map("attributes_json")
+  infoSource      InfoSource       @default(MANUAL) @map("info_source")
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   productId       String           @map("product_id") @db.Uuid
   product         Product          @relation("ProductVersion_product", fields: [workspaceId, productId], references: [workspaceId, id], onDelete: Restrict)
@@ -1027,6 +1170,10 @@ model ProductAsset {
   angle               String
   type                String
   transformationScope String         @map("transformation_scope")
+  origin              AssetOrigin    @default(LICENSED)
+  parentAssetId       String?        @map("parent_asset_id") @db.Uuid
+  derivation          String?
+  approvedAt          DateTime?      @map("approved_at") @db.Timestamptz(6)
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   variantId           String         @map("variant_id") @db.Uuid
   variant             ProductVariant @relation("ProductAsset_variant", fields: [workspaceId, variantId], references: [workspaceId, id], onDelete: Restrict)
@@ -1264,21 +1411,26 @@ model ClientReview {
 
 model ClickEvent {
   /// No raw IP by default.
-  id                String      @id @default(uuid()) @db.Uuid
-  workspaceId       String      @map("workspace_id") @db.Uuid
-  workspace         Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  eventId           String      @map("event_id")
-  occurredAt        DateTime    @map("occurred_at") @db.Timestamptz(6)
-  attributionMethod String      @map("attribution_method")
-  consentScope      String      @map("consent_scope")
-  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  destinationId     String      @map("destination_id") @db.Uuid
-  destination       Destination @relation("ClickEvent_destination", fields: [workspaceId, destinationId], references: [workspaceId, id], onDelete: Restrict)
-  creativeId        String?     @map("creative_id") @db.Uuid
-  creative          AdCreative? @relation("ClickEvent_creative", fields: [workspaceId, creativeId], references: [workspaceId, id], onDelete: Restrict)
+  id                String        @id @default(uuid()) @db.Uuid
+  workspaceId       String        @map("workspace_id") @db.Uuid
+  workspace         Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  eventId           String        @map("event_id")
+  occurredAt        DateTime      @map("occurred_at") @db.Timestamptz(6)
+  attributionMethod String        @map("attribution_method")
+  consentScope      String        @map("consent_scope")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  destinationId     String        @map("destination_id") @db.Uuid
+  destination       Destination   @relation("ClickEvent_destination", fields: [workspaceId, destinationId], references: [workspaceId, id], onDelete: Restrict)
+  creativeId        String?       @map("creative_id") @db.Uuid
+  creative          AdCreative?   @relation("ClickEvent_creative", fields: [workspaceId, creativeId], references: [workspaceId, id], onDelete: Restrict)
+  trackingLinkId    String?       @map("tracking_link_id") @db.Uuid
+  trackingLink      TrackingLink? @relation("ClickEvent_trackingLink", fields: [workspaceId, trackingLinkId], references: [workspaceId, id], onDelete: Restrict)
+  srcPlatform       String?       @map("src_platform")
+  landingPageId     String?       @map("landing_page_id") @db.Uuid
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, eventId])
+  @@index([trackingLinkId])
   @@index([destinationId])
   @@index([creativeId])
   @@map("click_events")
@@ -1310,29 +1462,33 @@ model CommerceReportImport {
 
 model RevenueEvent {
   /// Append-only (trigger). Refunds/cancels are new revisions.
-  id              String                @id @default(uuid()) @db.Uuid
-  workspaceId     String                @map("workspace_id") @db.Uuid
-  workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  externalEventId String                @map("external_event_id")
-  revision        Int
-  type            String
-  amountMinor     BigInt                @map("amount_minor")
-  currency        String
-  eventDate       DateTime              @map("event_date") @db.Timestamptz(6)
-  status          RevenueStatus
-  provenance      Json
-  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  accountId       String                @map("account_id") @db.Uuid
-  account         CommerceAccount       @relation("RevenueEvent_account", fields: [workspaceId, accountId], references: [workspaceId, id], onDelete: Restrict)
-  campaignId      String?               @map("campaign_id") @db.Uuid
-  campaign        Campaign?             @relation("RevenueEvent_campaign", fields: [workspaceId, campaignId], references: [workspaceId, id], onDelete: Restrict)
-  creativeId      String?               @map("creative_id") @db.Uuid
-  creative        AdCreative?           @relation("RevenueEvent_creative", fields: [workspaceId, creativeId], references: [workspaceId, id], onDelete: Restrict)
-  reportImportId  String?               @map("report_import_id") @db.Uuid
-  reportImport    CommerceReportImport? @relation("RevenueEvent_reportImport", fields: [workspaceId, reportImportId], references: [workspaceId, id], onDelete: Restrict)
+  id               String                @id @default(uuid()) @db.Uuid
+  workspaceId      String                @map("workspace_id") @db.Uuid
+  workspace        Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  externalEventId  String                @map("external_event_id")
+  revision         Int
+  type             String
+  amountMinor      BigInt                @map("amount_minor")
+  currency         String
+  eventDate        DateTime              @map("event_date") @db.Timestamptz(6)
+  status           RevenueStatus
+  provenance       Json
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  accountId        String                @map("account_id") @db.Uuid
+  account          CommerceAccount       @relation("RevenueEvent_account", fields: [workspaceId, accountId], references: [workspaceId, id], onDelete: Restrict)
+  campaignId       String?               @map("campaign_id") @db.Uuid
+  campaign         Campaign?             @relation("RevenueEvent_campaign", fields: [workspaceId, campaignId], references: [workspaceId, id], onDelete: Restrict)
+  creativeId       String?               @map("creative_id") @db.Uuid
+  creative         AdCreative?           @relation("RevenueEvent_creative", fields: [workspaceId, creativeId], references: [workspaceId, id], onDelete: Restrict)
+  reportImportId   String?               @map("report_import_id") @db.Uuid
+  reportImport     CommerceReportImport? @relation("RevenueEvent_reportImport", fields: [workspaceId, reportImportId], references: [workspaceId, id], onDelete: Restrict)
+  trackingLinkId   String?               @map("tracking_link_id") @db.Uuid
+  trackingLink     TrackingLink?         @relation("RevenueEvent_trackingLink", fields: [workspaceId, trackingLinkId], references: [workspaceId, id], onDelete: Restrict)
+  attributionLevel AttributionLevel      @default(CAMPAIGN) @map("attribution_level")
 
   @@unique([workspaceId, id])
   @@unique([accountId, externalEventId, revision])
+  @@index([trackingLinkId])
   @@index([workspaceId, eventDate])
   @@index([accountId])
   @@index([campaignId])
@@ -1359,4 +1515,319 @@ model ExperimentAssignment {
   @@unique([experimentId, creativeId, platform])
   @@index([creativeId])
   @@map("experiment_assignments")
+}
+
+// ---------------------------------------------------------------- platform web (docs/PLATFORM_WEB_DESIGN.md §8)
+
+model UserSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation("UserSession_user", fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model ClientReviewLink {
+  id          String                 @id @default(uuid()) @db.Uuid
+  workspaceId String                 @map("workspace_id") @db.Uuid
+  workspace   Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  projectId   String                 @map("project_id") @db.Uuid
+  project     Project                @relation("ClientReviewLink_project", fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Restrict)
+  renderId    String                 @map("render_id") @db.Uuid
+  render      Render                 @relation("ClientReviewLink_render", fields: [workspaceId, renderId], references: [workspaceId, id], onDelete: Restrict)
+  tokenHash   String                 @unique @map("token_hash")
+  clientLabel String                 @map("client_label")
+  createdBy   String                 @map("created_by")
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt   DateTime               @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime?              @map("revoked_at") @db.Timestamptz(6)
+  decisions   ClientReviewDecision[] @relation("ClientReviewDecision_link")
+
+  @@unique([workspaceId, id])
+  @@index([projectId])
+  @@map("client_review_links")
+}
+
+model ClientReviewDecision {
+  id           String           @id @default(uuid()) @db.Uuid
+  workspaceId  String           @map("workspace_id") @db.Uuid
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  projectId    String           @map("project_id") @db.Uuid
+  renderId     String           @map("render_id") @db.Uuid
+  linkId       String           @map("link_id") @db.Uuid
+  link         ClientReviewLink @relation("ClientReviewDecision_link", fields: [workspaceId, linkId], references: [workspaceId, id], onDelete: Restrict)
+  revisionNo   Int              @map("revision_no")
+  decision     ReviewDecision
+  reviewerName String           @map("reviewer_name")
+  feedback     String
+  bindingHash  String           @map("binding_hash")
+  approvalId   String?          @map("approval_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@index([projectId])
+  @@index([linkId])
+  @@map("client_review_decisions")
+}
+
+model Post {
+  id                 String              @id @default(uuid()) @db.Uuid
+  workspaceId        String              @map("workspace_id") @db.Uuid
+  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  projectId          String              @map("project_id") @db.Uuid
+  project            Project             @relation("Post_project", fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Restrict)
+  renderId           String?             @map("render_id") @db.Uuid
+  render             Render?             @relation("Post_render", fields: [workspaceId, renderId], references: [workspaceId, id], onDelete: Restrict)
+  channelId          String?             @map("channel_id") @db.Uuid
+  channel            Channel?            @relation("Post_channel", fields: [workspaceId, channelId], references: [workspaceId, id], onDelete: Restrict)
+  platform           Platform
+  kind               PostKind
+  publishJobId       String?             @unique @map("publish_job_id") @db.Uuid
+  approvalId         String?             @map("approval_id") @db.Uuid
+  url                String?
+  externalPostId     String?             @map("external_post_id")
+  state              PostState
+  stateReason        String?             @map("state_reason")
+  scheduledAtUtc     DateTime?           @map("scheduled_at_utc") @db.Timestamptz(6)
+  scheduleLocal      String?             @map("schedule_local")
+  publishedAt        DateTime?           @map("published_at") @db.Timestamptz(6)
+  removedAt          DateTime?           @map("removed_at") @db.Timestamptz(6)
+  registeredBy       String              @map("registered_by")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  analyticsSnapshots AnalyticsSnapshot[] @relation("AnalyticsSnapshot_post")
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, platform, externalPostId])
+  @@unique([workspaceId, url])
+  @@index([projectId])
+  @@index([workspaceId, state])
+  @@index([workspaceId, scheduledAtUtc])
+  @@map("posts")
+}
+
+model ConceptDraft {
+  id                String       @id @default(uuid()) @db.Uuid
+  workspaceId       String       @map("workspace_id") @db.Uuid
+  workspace         Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  groupId           String       @map("group_id") @db.Uuid
+  position          Int
+  purpose           Purpose
+  format            Format
+  style             Style
+  campaignId        String?      @map("campaign_id") @db.Uuid
+  productVersionId  String?      @map("product_version_id") @db.Uuid
+  automationRuleId  String?      @map("automation_rule_id") @db.Uuid
+  requestJson       Json         @map("request_json")
+  scriptJson        Json         @map("script_json")
+  keyframeAssetId   String?      @map("keyframe_asset_id") @db.Uuid
+  estimateJson      Json         @map("estimate_json")
+  modelRef          String       @map("model_ref")
+  state             ConceptState @default(DRAFT)
+  selectedProjectId String?      @map("selected_project_id") @db.Uuid
+  createdBy         String       @map("created_by")
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@unique([groupId, position])
+  @@index([workspaceId, state])
+  @@map("concept_drafts")
+}
+
+model ClaimCandidate {
+  id               String               @id @default(uuid()) @db.Uuid
+  workspaceId      String               @map("workspace_id") @db.Uuid
+  workspace        Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  productVersionId String               @map("product_version_id") @db.Uuid
+  variantId        String?              @map("variant_id") @db.Uuid
+  text             String
+  source           ClaimCandidateSource
+  untrusted        Boolean              @default(true)
+  riskTags         String[]             @default([]) @map("risk_tags")
+  state            ClaimCandidateState  @default(CANDIDATE)
+  promotedClaimId  String?              @map("promoted_claim_id") @db.Uuid
+  createdBy        String               @map("created_by")
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@index([productVersionId])
+  @@index([workspaceId, state])
+  @@map("claim_candidates")
+}
+
+model AutomationRule {
+  id                String        @id @default(uuid()) @db.Uuid
+  workspaceId       String        @map("workspace_id") @db.Uuid
+  workspace         Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  name              String
+  seriesId          String?       @map("series_id") @db.Uuid
+  purpose           Purpose
+  format            Format
+  style             Style
+  executionMode     ExecutionMode @map("execution_mode")
+  requestJson       Json          @map("request_json")
+  scheduleJson      Json          @map("schedule_json")
+  dailyCap          Int           @default(1) @map("daily_cap")
+  monthlyCap        Int           @default(30) @map("monthly_cap")
+  perVideoBudgetKrw Int           @default(0) @map("per_video_budget_krw")
+  publishSlotsJson  Json          @map("publish_slots_json")
+  channelIds        String[]      @default([]) @map("channel_ids")
+  state             RuleState     @default(ACTIVE)
+  version           Int           @default(1)
+  lastRunAt         DateTime?     @map("last_run_at") @db.Timestamptz(6)
+  createdBy         String        @map("created_by")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, state])
+  @@map("automation_rules")
+}
+
+model Notification {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  kind        String
+  severity    String
+  entityType  String    @map("entity_type")
+  entityId    String    @map("entity_id")
+  title       String
+  body        String
+  href        String?
+  dedupeKey   String    @map("dedupe_key")
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, dedupeKey])
+  @@index([workspaceId, readAt])
+  @@map("notifications")
+}
+
+model NotificationSetting {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  kind        String
+  enabled     Boolean   @default(true)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, kind])
+  @@map("notification_settings")
+}
+
+model SceneFeedback {
+  id                    String             @id @default(uuid()) @db.Uuid
+  workspaceId           String             @map("workspace_id") @db.Uuid
+  workspace             Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  projectId             String             @map("project_id") @db.Uuid
+  project               Project            @relation("SceneFeedback_project", fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Restrict)
+  sceneId               String             @map("scene_id")
+  baseRenderId          String             @map("base_render_id") @db.Uuid
+  authorId              String             @map("author_id")
+  text                  String
+  policyResultJson      Json               @map("policy_result_json")
+  estimateKrw           Int?               @map("estimate_krw")
+  estimateSec           Int?               @map("estimate_sec")
+  previewTokenHash      String?            @map("preview_token_hash")
+  attemptId             String?            @map("attempt_id") @db.Uuid
+  resultRenderId        String?            @map("result_render_id") @db.Uuid
+  actualCostKrw         Int?               @map("actual_cost_krw")
+  invalidatedApprovalId String?            @map("invalidated_approval_id") @db.Uuid
+  state                 SceneFeedbackState
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@index([projectId, sceneId])
+  @@map("scene_feedback")
+}
+
+model TrackingLink {
+  id              String             @id @default(uuid()) @db.Uuid
+  workspaceId     String             @map("workspace_id") @db.Uuid
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  projectId       String             @map("project_id") @db.Uuid
+  project         Project            @relation("TrackingLink_project", fields: [workspaceId, projectId], references: [workspaceId, id], onDelete: Restrict)
+  platform        Platform
+  affiliateLinkId String?            @map("affiliate_link_id") @db.Uuid
+  destinationId   String?            @map("destination_id") @db.Uuid
+  campaignId      String?            @map("campaign_id") @db.Uuid
+  subId           String?            @map("sub_id")
+  placement       String             @default("profile")
+  officialUrl     String             @map("official_url")
+  status          TrackingLinkStatus @default(ACTIVE)
+  issuedAt        DateTime           @map("issued_at") @db.Timestamptz(6)
+  approvalId      String?            @map("approval_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  clickEvents     ClickEvent[]       @relation("ClickEvent_trackingLink")
+  revenueEvents   RevenueEvent[]     @relation("RevenueEvent_trackingLink")
+  landingItems    LandingItem[]      @relation("LandingItem_trackingLink")
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, projectId, platform, placement, affiliateLinkId])
+  @@unique([workspaceId, subId])
+  @@index([projectId])
+  @@map("tracking_links")
+}
+
+model LandingPage {
+  id                        String        @id @default(uuid()) @db.Uuid
+  workspaceId               String        @map("workspace_id") @db.Uuid
+  workspace                 Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  handle                    String        @unique
+  title                     String
+  destinationId             String?       @map("destination_id") @db.Uuid
+  disclosureTemplateVersion String        @map("disclosure_template_version")
+  publishedVersion          Int           @default(0) @map("published_version")
+  verifiedAt                DateTime?     @map("verified_at") @db.Timestamptz(6)
+  createdAt                 DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  items                     LandingItem[] @relation("LandingItem_page")
+
+  @@unique([workspaceId, id])
+  @@map("landing_pages")
+}
+
+model LandingItem {
+  id             String       @id @default(uuid()) @db.Uuid
+  workspaceId    String       @map("workspace_id") @db.Uuid
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  landingPageId  String       @map("landing_page_id") @db.Uuid
+  landingPage    LandingPage  @relation("LandingItem_page", fields: [workspaceId, landingPageId], references: [workspaceId, id], onDelete: Restrict)
+  trackingLinkId String       @map("tracking_link_id") @db.Uuid
+  trackingLink   TrackingLink @relation("LandingItem_trackingLink", fields: [workspaceId, trackingLinkId], references: [workspaceId, id], onDelete: Restrict)
+  position       Int
+  visible        Boolean      @default(true)
+  hiddenReason   String?      @map("hidden_reason")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@unique([landingPageId, trackingLinkId])
+  @@map("landing_items")
+}
+
+model PlatformSetting {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @unique @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  flagsJson   Json      @map("flags_json")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("platform_settings")
 }
