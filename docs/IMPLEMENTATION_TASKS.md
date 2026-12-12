@@ -38,7 +38,7 @@
 | P1-QUOTE | 견적 갱신·가격 버전 기록, 레지스트리 DB 적재 | P1-DB-REPO | 유료 모델 1종이 가드 조건을 모두 만족하는 절차 문서화 |
 | P1-CLOUD-ADAPTER | fal 어댑터 1종(모션 전이). **실제 호출은 관리자 승인 후에만** | P1-QUOTE, P1-POLL, 계정 | SUBMIT_UNKNOWN reconcile 실동작, 청구 대사 |
 | P1-BENCH | 3~5초 벤치마크 경로(계약 밖), CSV 누적 | 어댑터 | `benchmark_template.csv` 형식 출력 |
-| P1-WEB | 운영 웹. [플랫폼 웹 설계](PLATFORM_WEB_DESIGN.md) §10에 따라 아래 P1-WEB-01~17로 나눈다. 권장 첫 묶음: 01→02→03→04→05→06→07→08→12. 공통 기반(P0-WEB, `ec892a8`)과 세션 인증(P1-AUTH, `e2268bd`) 완료. 01~17 구현(2026-12-12, mock 공급자·mock 게시). 검증: `scripts/e2e-flow.mjs`(API, 메모리·PostgreSQL 74/74), `scripts/ui-flow.mjs`(헤드리스 브라우저 UI 22/22), 스크린샷 `docs/screenshots/p1-web/` | P1-AUTH | 화면별 완료 기준(설계서 §10) |
+| P1-WEB | 운영 웹. [플랫폼 웹 설계](PLATFORM_WEB_DESIGN.md) §10에 따라 아래 P1-WEB-01~17로 나눈다. 권장 첫 묶음: 01→02→03→04→05→06→07→08→12. 공통 기반(P0-WEB, `ec892a8`)과 세션 인증(P1-AUTH, `e2268bd`) 완료. 01~17 구현(2026-12-12, mock 공급자·mock 게시). 검증: `scripts/e2e-flow.mjs`(API, PostgreSQL 76/76), `scripts/ui-flow.mjs`(헤드리스 브라우저 UI 22/22, 2026-12-13 E2E 워크스페이스), 스크린샷 `docs/screenshots/p1-web/` | P1-AUTH | 화면별 완료 기준(설계서 §10) |
 | P1-CLIENT-REVIEW | **후속 범위(고객사 광고)** — 고객 승인 흐름, CLIENT_AD 매트릭스 개방, 고객 검수 화면. 플랫폼 웹 1차 범위에서 제외하고 화면 자리만 둔다([설계서 §4.3](PLATFORM_WEB_DESIGN.md#43-고객사-광고후속-자리)) | P1-PRODUCT-API, 별도 결정 | A22 고객/관리자 독립 승인 |
 | P1-FORMATS | UGC, COMEDY, DRAMA/SITCOM 제한형 템플릿 | 어댑터 | 형식별 E2E, A10·A13 |
 | P1-AFFILIATE | offer·제휴 링크, MANUAL 리포트 import, 매출 원장 | P1-PRODUCT-API | A15, A16, A19, A20 |
@@ -54,9 +54,9 @@
 |---|---|---|---|---|
 | P1-WEB-01 | 앱 셸(좌측 메뉴, 모바일 하단 탭, 세션, 공통 오류·빈 화면, SSE/polling) | P1-AUTH | 권한별 메뉴 숨김, 키보드·대비 기본 | ✅ `c505f88`, `708526d` (메뉴 스크롤·모바일 폭 수정 `0b76351`). SSE 대신 polling |
 | P1-WEB-02 | 기능 상태 + `GET /support-matrix` | 01 | 미지원 조합이 운영 화면 선택지에 없음 | ✅ `9b12bb6`, `2d6963a` (`/settings/features`) |
-| P1-WEB-03 | 제작 보드(칸반, 차단 레인, 로컬 GPU 큐 중계) | 01, P1-LOCAL-WORKER | 상태→칸 매핑, 워커 끊김 표시 | ✅ `2d6963a`. 로컬 GPU 큐는 파생 보기(워커 접촉 없음), 하트비트 수신 경로 미연결 |
+| P1-WEB-03 | 제작 보드(칸반, 차단 레인, 로컬 GPU 큐 중계) | 01, P1-LOCAL-WORKER | 상태→칸 매핑, 워커 끊김 표시 | ✅ `2d6963a`. 로컬 GPU 큐는 파생 보기. 하트비트는 스케줄러가 `ACS_LOCAL_INFERENCE_URL` 설정 시 확인(`83c5d14`) |
 | P1-WEB-04 | 생성 위저드 + 시안 3종(`concept_drafts`) | 02 | 1개 선택 시 예산 1회 예약, 나머지 보관 | ✅ `128ff0e`. 시안은 결정적 mock |
-| P1-WEB-05 | 검수·승인(원본/결과, 장면 타임라인, 체크리스트, 캡션, 승인+발행 허가) | 03 | A09 UI 경로 | ✅ `9604286`. 반려 버튼·렌더 영상 재생 경로 미구현(mock 플레이어) |
+| P1-WEB-05 | 검수·승인(원본/결과, 장면 타임라인, 체크리스트, 캡션, 승인+발행 허가) | 03 | A09 UI 경로 | ✅ `9604286`. 반려·렌더 영상 재생·권리 플랫폼 차단 `c92645c`, `c945ef7` |
 | P1-WEB-06 | 사람 장면 피드백([HF-01~11](HUMAN_SCENE_FEEDBACK.md)), `scene_feedback`, 미리보기 토큰 | 05 | 규칙별 거부, 예산 예약, 승인 무효화, 예약 취소 | ✅ `9604286`. 규칙은 고정 패턴 검사(분류 모델 아님), 운영 시 `ACS_REVIEW_TOKEN_SECRET` 필요 |
 | P1-WEB-07 | 모바일 승인 | 05 | 재생 완료 전 승인 불가, 하드 실패 시 승인 숨김 | ✅ `9604286` |
 | P1-WEB-08 | 콘텐츠 라이브러리 + 영상 상세 + 게시용 다운로드 | 05 | 미승인 버전·채널 다운로드 403 | ✅ `fc47d77`, `5a09157`. 다운로드는 서명 URL 대신 렌더 주소 |
@@ -66,18 +66,25 @@
 | P1-WEB-12 | 게시 일정, `posts`, 수동 링크 등록, 외부 영상 등록 | 08 | 외부 등록에 시스템 렌더 거부, 수동 게시는 바인딩 채널 필요 | ✅ `fc47d77` |
 | P1-WEB-13 | 채널 연결 + API 예약 게시 연결 | 12, P1-PUBLISH | 비공개 테스트 업로드, 토큰 만료 알림, A27 | 🟡 `fc47d77`. 채널 연결·비공개 테스트 업로드는 mock, 실제 OAuth·게시 어댑터 없음 |
 | P1-WEB-14 | 알림 센터 + 홈 + 웹 푸시 | 03 | 종류별 생성·중복 제거 | ✅ `2d6963a`. 웹 푸시는 자리만 |
-| P1-WEB-15 | 시리즈·자동화 규칙 | 04, 12, 14 | 일일 상한, 승인 전 예약 0건, 유료 규칙은 허가 대기 | ✅ `128ff0e`. 정기 실행 타이머 미연결(`runDueRules` 수동 호출) |
+| P1-WEB-15 | 시리즈·자동화 규칙 | 04, 12, 14 | 일일 상한, 승인 전 예약 0건, 유료 규칙은 허가 대기 | ✅ `128ff0e`. 정기 실행 `83c5d14`(API 프로세스 스케줄러) |
 | P1-WEB-16 | 추적 링크·랜딩 | 11, 12, 랜딩 정책 확인 | 비콘에 IP·쿠키 없음, 자동 리디렉트 없음 | ✅ `d17f422` (D1 서브ID, D2 조건부 랜딩) |
 | P1-WEB-17 | 성과 + 리포트 업로드 | 16, P1-AFFILIATE | A19·A20·A21 UI 경로 | ✅ `d17f422`. 파트너스 실 API 대신 mock 동기화 |
 | 후속 | 고객사 광고 화면(P1-CLIENT-REVIEW) | 별도 결정 | A22·A29 | 자리만(placeholder) |
 
-P1-WEB 남은 과제(2026-12-12):
-- 권리 기록의 `allowedPlatforms`가 승인·게시 어디에서도 검사되지 않고, 계약 enum이 YouTube·Instagram만 허용해 TikTok·기타 수동 채널을 표현할 수 없다. 승인 시 채널 플랫폼 검사 + enum 확장 결정 필요.
-- 검수 화면 반려(§5.8-5)와 체크리스트 응답 저장, 렌더 영상 재생 경로(현재 mock 플레이어).
-- 정기 실행: 자동화 규칙(`runDueRules`), 권리 만료 점검(`checkRightsExpiry`), 로컬 워커 하트비트(`recordWorkerHeartbeat`) 호출자 없음.
+P1-WEB 후속 정리(2026-12-13, `c92645c`, `c945ef7`, `fb976dd`, `83c5d14`, `76023ca`, `beb7311` 이후):
+- ✅ 플랫폼 TIKTOK·OTHER(기타) 추가. YouTube·Instagram은 API 게시, TikTok·기타는 수동 링크. 권리 기록 `allowedPlatforms` 하드 차단: 승인 시(409 `RIGHTS_PLATFORM_NOT_ALLOWED`, 검수 화면에 채널별 사유), 게시 직전 재검증(승인 무효·`BLOCKED_RIGHTS`·게시물 취소), 수동 링크·수동 게시·재예약·다운로드도 같은 검사. 마이그레이션 `20261213090000_rights_allowed_platforms`(값 정규화 + CHECK).
+- ✅ 검수 반려(`POST /v1/review/:id/reject`, 사유 1~500자 → `FAILED`/`REVIEW_REJECTED`, 승인 무효). 렌더 영상 재생 경로(`GET /v1/review/:id/renders/:renderId/content`, Range 지원). mock 렌더도 재생 가능한 MP4(`ACS_MOCK_RENDER_VIDEO=true`, ffmpeg 테스트 패턴). 끝까지 재생해야 승인 규칙 유지(실제 `<video>` 연속 재생만 인정).
+- ✅ 정기 실행: API 프로세스 안 `PlatformScheduler`(자동화 규칙 60초, 권리 만료 1시간, 예약 게시 60초(mock 어댑터일 때만), 로컬 워커 하트비트 10초(`ACS_LOCAL_INFERENCE_URL`일 때만)). PostgreSQL에서는 advisory lock으로 다중 프로세스 중복 실행 방지. `ACS_SCHEDULER=false`로 끔.
+- ✅ 플랫폼 저장소 쓰기와 Studio 변경을 PostgreSQL 한 트랜잭션으로(`PlatformContext.transaction`): 승인·캡션·반려·장면 피드백 확정·재예약·게시 취소·프로젝트 취소. 이벤트는 커밋 뒤 전달.
+- ✅ 사이드바 하단 계정 영역이 '운영'(알림 센터·설정)을 가리던 문제(데스크톱·모바일 확인, `docs/screenshots/p1-web/nav-open-mobile.png`).
+- ✅ 개발 데이터 분리: e2e·UI 흐름은 별도 "E2E 테스트 워크스페이스"(`e2e-owner@demo.local`, `e2e-viewer@demo.local`)에서만 실행. `pnpm dev:reset --workspace e2e|demo --yes`로 한 워크스페이스를 비우고 다시 시드(로컬 `acs_*` DB만). 데모 화면 데이터는 `scripts/dev-showcase.mjs`. 스크린샷은 깨끗한 시드 + showcase로 재촬영.
+- ✅ 게시 멱등 키에 렌더 id 포함(바이트가 같은 두 렌더가 같은 채널에 게시될 때 unique 충돌하던 버그).
+
+P1-WEB 남은 과제:
 - 실제 채널 OAuth·게시 어댑터, 파트너스 실 API(계정 연결 후 공식 가이드로 엔드포인트·서명·제한 재확인), 웹 푸시.
-- 플랫폼 저장소 쓰기가 Studio 작업 단위와 같은 트랜잭션이 아님(예: 승인 후 게시물 생성 사이 실패 시 재시도 필요). 고객 승인은 durable 모드에서 저장되지 않음(B2B 범위 밖).
-- 라이브러리·성과 필터 일부(상품 출처·시리즈·기간), 영상 상세 이력·게시물별 성과 탭, 랜딩 카드 썸네일.
+- 트랜잭션 밖에 남은 것: `publishNow`(외부 호출이 있어 Studio 단위 안에서 직접 처리), 승인 후 추적 링크 발급(커밋 뒤 이벤트로 실행, 실패 시 자동 재시도 없음). 메모리 저장소 모드는 트랜잭션 없음. 고객 승인은 durable 모드에서 저장되지 않음(B2B 범위 밖).
+- 스케줄러는 API 프로세스 하나에 붙어 있음(워커 분리·리더 선출 없음, advisory lock으로 중복만 방지). 실제 게시 어댑터가 생기면 예약 게시 작업을 큐로 옮길 것.
+- 체크리스트 응답 저장, 라이브러리·성과 필터 일부(상품 출처·시리즈·기간), 영상 상세 이력·게시물별 성과 탭, 랜딩 카드 썸네일.
 
 ## 인수 테스트 추적
 
