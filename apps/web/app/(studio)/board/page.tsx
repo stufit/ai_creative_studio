@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../components/ComingSoon';
+import { BoardView } from '../../../components/ops/BoardView';
 
+/** W04 production board (docs/PLATFORM_WEB_DESIGN.md §5.4). */
 export default function Page() {
-  return <ComingSoon title="제작 보드" task="P1-WEB-03" />;
+  return <BoardView />;
 }

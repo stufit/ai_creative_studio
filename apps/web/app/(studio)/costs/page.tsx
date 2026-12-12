@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../components/ComingSoon';
+import { CostsView } from '../../../components/ops/CostsView';
 
+/** W15 costs (docs/PLATFORM_WEB_DESIGN.md §5.15). */
 export default function Page() {
-  return <ComingSoon title="비용" task="P1-WEB-14" />;
+  return <CostsView />;
 }
