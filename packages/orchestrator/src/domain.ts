@@ -28,6 +28,12 @@ export interface MediaRef { uri: string; sha256: string; modelKey?: string; jobI
 export interface SceneState {
   sceneId: string; generationNo: number; keyframe?: MediaRef; media?: MediaRef; audio?: MediaRef; composite?: CompositeManifest;
   qa?: { passed: boolean; score: number | null; hardFails: string[] };
+  /**
+   * Human scene feedback (docs/HUMAN_SCENE_FEEDBACK.md HF-03): the reviewer's own words for the NEXT generation of this
+   * scene only, passed to the provider in the separate `human_direction` option slot (never merged into the prompt).
+   * Cleared when the automatic QA retry resets the scene (HF-10: never re-injected into the automatic loop).
+   */
+  humanDirection?: string;
 }
 export interface ProjectRecord {
   id: string; workspaceId: string; createdBy: string; request: ProjectRequest; state: ProjectState; stateReasons: string[]; version: number;

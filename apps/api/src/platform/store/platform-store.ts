@@ -21,7 +21,7 @@ const SPECS = {
   automationRules: { name: 'automation_rules', updatedAt: true } as CollectionSpec<AutomationRule>,
   notifications: { name: 'notifications', unique: [['workspaceId', 'dedupeKey']] } as CollectionSpec<Notification>,
   notificationSettings: { name: 'notification_settings', updatedAt: true, unique: [['workspaceId', 'kind']] } as CollectionSpec<NotificationSetting>,
-  sceneFeedback: { name: 'scene_feedback', updatedAt: true } as CollectionSpec<SceneFeedback>,
+  sceneFeedback: { name: 'scene_feedback', updatedAt: true, appendOnly: { mutable: ['attemptId', 'resultRenderId', 'actualCostKrw', 'state', 'invalidatedApprovalId', 'estimateKrw', 'estimateSec', 'previewTokenHash'] } } as CollectionSpec<SceneFeedback>,
   trackingLinks: { name: 'tracking_links', updatedAt: true, unique: [['workspaceId', 'projectId', 'platform', 'affiliateLinkId'], ['workspaceId', 'subId']] } as CollectionSpec<TrackingLink>,
   landingPages: { name: 'landing_pages', updatedAt: true, unique: [['handle']] } as CollectionSpec<LandingPage>,
   landingItems: { name: 'landing_items', updatedAt: true, unique: [['landingPageId', 'trackingLinkId']] } as CollectionSpec<LandingItem>,

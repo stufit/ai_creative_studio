@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../components/ComingSoon';
+import { ReviewList } from '../../../components/review/ReviewList';
 
+/** 검수 대기 목록 (§4.1 "검수"). */
 export default function Page() {
-  return <ComingSoon title="검수 대기" task="P1-WEB-05" />;
+  return <ReviewList />;
 }

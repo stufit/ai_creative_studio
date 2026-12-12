@@ -21,9 +21,11 @@ export async function createPostsForApproval(ctx: PlatformContext, actor: Actor,
 }): Promise<Post[]> {
   const channels = await workspaceChannels(ctx, actor);
   const out: Post[] = [];
+  // Idempotent per (approval, channel): calling twice for one approval never duplicates posts.
+  const existing = new Set((await ctx.store.posts.find(actor.workspaceId, { approvalId: input.approvalId })).map((p) => p.channelId));
   for (const channelId of input.channelIds) {
     const ch = channels.find((c) => c.id === channelId);
-    if (!ch) continue;
+    if (!ch || existing.has(channelId)) continue;
     const manual = (ch.publishMode ?? 'API') === 'MANUAL';
     const at = input.scheduleAt?.[channelId] ?? null;
     out.push(await ctx.store.posts.insert({

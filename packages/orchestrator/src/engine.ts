@@ -53,6 +53,8 @@ export interface EngineDeps {
 export class Halt extends Error {
   constructor(readonly state: ProjectState, readonly reasons: string[]) { super(`${state}: ${reasons.join(', ')}`); }
 }
+/** HF-03: the reviewer's words travel in their own option slot, never concatenated into the system/product prompt. */
+const humanSlot = (st: SceneState): Record<string, unknown> => (st.humanDirection ? { human_direction: st.humanDirection } : {});
 const block = (state: BlockedState, reasons: string[]): never => { throw new Halt(state, reasons); };
 
 const MAX_TRANSIENT_RETRIES = 2;
@@ -335,9 +337,9 @@ export class Engine {
     for (const s of p.storyboard!.scenes.filter((x) => x.renderStrategy === 'GENERATIVE')) {
       const st = p.scenes[s.sceneId]!;
       if (st.media) continue;
-      const key = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_GENERATE', inputAssetIds: [], prompt: s.imagePrompt, options: { aspectRatio: '9:16' }, generationNo: st.generationNo });
+      const key = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_GENERATE', inputAssetIds: [], prompt: s.imagePrompt, options: { aspectRatio: '9:16', ...humanSlot(st) }, generationNo: st.generationNo });
       st.keyframe = { uri: key.uri, sha256: key.sha256, modelKey: key.modelKey };
-      const vid = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_TO_VIDEO', inputAssetIds: [key.sha256], prompt: s.videoPrompt, durationSec: s.durationMs / 1000, options: { aspectRatio: '9:16' }, generationNo: st.generationNo });
+      const vid = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_TO_VIDEO', inputAssetIds: [key.sha256], prompt: s.videoPrompt, durationSec: s.durationMs / 1000, options: { aspectRatio: '9:16', ...humanSlot(st) }, generationNo: st.generationNo });
       st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
     }
   }
@@ -352,7 +354,7 @@ export class Engine {
         prompt: s.videoPrompt, durationSec: s.durationMs / 1000,
         inputRoles: { [i.characterAssetId!]: 'character_image', [i.motionAssetId!]: 'driving_video' },
         // Original audio is dropped until its rights are cleared (architecture §4.2).
-        options: { segmentStartMs: s.startMs, keepOriginalSound: false }, generationNo: st.generationNo,
+        options: { segmentStartMs: s.startMs, keepOriginalSound: false, ...humanSlot(st) }, generationNo: st.generationNo,
       });
       st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
     }
@@ -417,7 +419,8 @@ export class Engine {
     if (p.qaRetries >= MAX_QA_RETRIES_PER_PROJECT) throw new Halt('FAILED', failed.map((f) => `SCENE_QA_FAILED:${f.sceneId}:${f.qa!.hardFails.join('+') || f.qa!.score}`));
     // One automatic retry, failed scenes only (architecture §10.3). Budget is enforced again on the new attempts.
     p.qaRetries += 1;
-    for (const f of failed) this.resetScene(p, f.sceneId);
+    // HF-10: a human direction counts for one generation + one QA; the automatic retry runs without it.
+    for (const f of failed) { this.resetScene(p, f.sceneId); f.humanDirection = undefined; }
     this.setState(p, 'GENERATING', ['QA_RETRY']);
     this.reopen(p, ['generate', 'motion', 'scene_qa']);
     const self = p.plan!.nodes.find((n) => n.key === 'scene_qa')!;

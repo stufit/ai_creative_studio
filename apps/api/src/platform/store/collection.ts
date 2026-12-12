@@ -34,6 +34,8 @@ export interface CollectionSpec<T> {
   unique?: (keyof T & string)[][];
   /** The model has an updatedAt column. */
   updatedAt?: boolean;
+  /** Append-only record (e.g. scene_feedback, HF-08): delete is refused; only these fields may change after insert. */
+  appendOnly?: { mutable: (keyof T & string)[] };
 }
 
 const duplicate = (name: string) => new DomainError('CONFLICT', `${name}: a row with the same unique key exists`, [], 'DUPLICATE');
@@ -56,6 +58,15 @@ const sortRows = <T>(rows: T[], o: FindOptions<T> = {}): T[] => {
   return o.limit ? out.slice(0, o.limit) : out;
 };
 const clone = <T>(r: T): T => structuredClone(r);
+/** Same rule as the database triggers of append-only tables: refuse delete, refuse a change to any non-result field. */
+function guardAppendOnly<T>(spec: CollectionSpec<T>, patch?: Partial<T>, cur?: T): void {
+  if (!spec.appendOnly) return;
+  if (!patch) throw new DomainError('CONFLICT', `${spec.name} is append-only`, [], 'APPEND_ONLY');
+  const ignored = ['id', 'workspaceId', 'updatedAt'];
+  const bad = Object.entries(patch).filter(([k, v]) => v !== undefined && !ignored.includes(k) && !(spec.appendOnly!.mutable as string[]).includes(k)
+    && (!cur || JSON.stringify((cur as Record<string, unknown>)[k]) !== JSON.stringify(v)));
+  if (bad.length) throw new DomainError('CONFLICT', `${spec.name}: ${bad.map(([k]) => k).join(', ')} cannot change`, [], 'APPEND_ONLY');
+}
 
 export class MemoryCollection<T extends Row> implements Collection<T> {
   private readonly rows = new Map<string, T>();
@@ -80,6 +91,7 @@ export class MemoryCollection<T extends Row> implements Collection<T> {
   async update(workspaceId: string, id: string, patch: Partial<T>) {
     const cur = this.rows.get(id);
     if (!cur || cur.workspaceId !== workspaceId) throw notFound();
+    guardAppendOnly(this.spec, patch, cur);
     const next = { ...cur, ...patch, id: cur.id, workspaceId: cur.workspaceId, ...(this.spec.updatedAt ? { updatedAt: this.now() } : {}) } as T;
     if (this.clash(next, id)) throw duplicate(this.spec.name);
     this.rows.set(id, clone(next));
@@ -88,6 +100,7 @@ export class MemoryCollection<T extends Row> implements Collection<T> {
   async delete(workspaceId: string, id: string) {
     const cur = this.rows.get(id);
     if (!cur || cur.workspaceId !== workspaceId) return false;
+    guardAppendOnly(this.spec);
     return this.rows.delete(id);
   }
   async count(workspaceId: string, where?: Where<T>) { return (await this.find(workspaceId, where)).length; }
@@ -133,6 +146,7 @@ export class PrismaCollection<T extends Row> implements Collection<T> {
   }
   async update(workspaceId: string, id: string, patch: Partial<T>) {
     const { id: _i, workspaceId: _w, createdAt: _c, updatedAt: _u, ...data } = patch as Record<string, unknown>;
+    if (this.spec.appendOnly) guardAppendOnly(this.spec, data as Partial<T>, await this.get(workspaceId, id));
     return this.guard(async () => {
       const n = isUuid(id) && isUuid(workspaceId) ? await this.d.updateMany({ where: { id, workspaceId }, data: toData(data, this.spec.jsonFields ?? []) }) : { count: 0 };
       if (n.count !== 1) throw notFound();
@@ -140,6 +154,7 @@ export class PrismaCollection<T extends Row> implements Collection<T> {
     });
   }
   async delete(workspaceId: string, id: string) {
+    guardAppendOnly(this.spec);
     if (!isUuid(id) || !isUuid(workspaceId)) return false;
     return (await this.d.deleteMany({ where: { id, workspaceId } })).count === 1;
   }

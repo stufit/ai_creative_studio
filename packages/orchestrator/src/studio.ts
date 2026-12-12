@@ -1,14 +1,14 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
-  type AdminAuthorization, type AuthorizationKind, DomainError, type GenerationProvider, type Platform, type ProjectRequest,
+  type AdminAuthorization, type AuthorizationKind, type Capability, DomainError, type GenerationProvider, type Platform, type ProjectRequest,
   activeAuthorization, canTransition, hashJson, isBlocked, parseProjectRequest,
 } from '@acs/contracts';
 import { POLICY_VERSION, approvalBindingHash } from '@acs/compliance';
-import type { FxSnapshot, ModelRegistry } from '@acs/providers';
+import { type FxSnapshot, type ModelRegistry, route, usdMicrosToKrw } from '@acs/providers';
 import { MockRenderer, type Renderer } from '@acs/render';
 import { type WorkflowTemplate, compilePlan } from '@acs/workflows';
 import { Semaphore } from './budget';
-import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, InMemoryStore, type ProjectRecord, type PublishJob, type RenderRecord } from './domain';
+import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, InMemoryStore, type ProjectRecord, type PublishJob, type RenderCause, type RenderRecord } from './domain';
 import { Engine } from './engine';
 import { InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
 import { type PollPolicyResolver, abandonsUnit } from './polling';
@@ -301,22 +301,89 @@ export class Studio {
     this.audit(c, actor, 'project.caption.update', p.id);
   }
 
-  /** POST /v1/scenes/:id/regenerate — new attempt for that scene only; every approval is voided (T08/A22). */
-  async regenerateScene(actor: Actor, projectId: string, sceneId: string): Promise<void> {
-    await this.work({ workspaceId: actor.workspaceId, projectId }, (c) => this.doRegenerate(c, actor, projectId, sceneId));
+  /**
+   * POST /v1/scenes/:id/regenerate — new attempt for that scene only; every approval is voided (T08/A22).
+   * Platform web scene feedback (docs/HUMAN_SCENE_FEEDBACK.md) passes `opts`: the reviewer's direction for those scenes
+   * (HF-03 slot), adjacent scenes (HF-02), the render cause, and the project version/render the preview was made for
+   * (HF-06: a stale preview is refused with 409 STALE_PREVIEW, nothing changes).
+   */
+  async regenerateScene(actor: Actor, projectId: string, sceneId: string, opts: RegenerateOptions = {}): Promise<RegenerateResult> {
+    const out = await this.work({ workspaceId: actor.workspaceId, projectId }, (c) => this.doRegenerate(c, actor, projectId, sceneId, opts));
     await this.relayOutbox();
+    return out;
   }
-  private doRegenerate(c: Ctx, actor: Actor, projectId: string, sceneId: string): void {
+  private doRegenerate(c: Ctx, actor: Actor, projectId: string, sceneId: string, opts: RegenerateOptions): RegenerateResult {
     this.requireRole(c, actor, OPERATORS);
     const p = this.project(c, actor, projectId);
-    if (p.state !== 'REVIEW_REQUIRED' && p.state !== 'APPROVED') throw new DomainError('CONFLICT', `Cannot regenerate in state ${p.state}`);
-    if (p.scenes[sceneId]?.composite) throw new DomainError('CONFLICT', 'Locked-composite scenes are deterministic and cannot be regenerated');
-    c.engine.resetScene(p, sceneId);
-    this.revokeApprovals(c, p, 'SCENE_REGENERATED');
-    c.engine.setState(p, 'GENERATING', [`REGENERATE:${sceneId}`]);
+    if (opts.expect && (p.version !== opts.expect.version || (p.renderId ?? null) !== opts.expect.renderId)) {
+      throw new DomainError('CONFLICT', 'The project changed since the preview; preview again', [], 'STALE_PREVIEW');
+    }
+    if (p.state !== 'REVIEW_REQUIRED' && p.state !== 'APPROVED' && p.state !== 'SCHEDULED') throw new DomainError('CONFLICT', `Cannot regenerate in state ${p.state}`);
+    const sceneIds = [sceneId, ...(opts.alsoSceneIds ?? []).filter((x) => x !== sceneId)];
+    for (const id of sceneIds) {
+      if (!p.scenes[id]) throw new DomainError('NOT_FOUND', 'Scene not found');
+      if (p.scenes[id]!.composite) throw new DomainError('CONFLICT', 'Locked-composite scenes are deterministic and cannot be regenerated');
+    }
+    const revokedApprovalIds = c.store.approvals.filter((a) => a.projectId === p.id && !a.revokedAt).map((a) => a.id);
+    for (const id of sceneIds) {
+      c.engine.resetScene(p, id);
+      p.scenes[id]!.humanDirection = opts.humanDirection || undefined;
+    }
+    const feedback = opts.cause === 'HUMAN_FEEDBACK';
+    this.revokeApprovals(c, p, feedback ? 'SCENE_FEEDBACK' : 'SCENE_REGENERATED');
+    if (opts.cause) p.nextRenderCause = opts.cause;
+    if (p.state === 'SCHEDULED') c.engine.setState(p, 'REVIEW_REQUIRED', [feedback ? 'SCENE_FEEDBACK' : 'SCENE_REGENERATED']);
+    c.engine.setState(p, 'GENERATING', sceneIds.map((id) => `${feedback ? 'FEEDBACK' : 'REGENERATE'}:${id}`));
     c.engine.reopen(p, ['generate', 'motion', 'scene_qa', 'render', 'final_qa', 'ad_qa', 'approval']);
-    this.audit(c, actor, 'scene.regenerate', p.id, { sceneId });
+    this.audit(c, actor, feedback ? 'scene.feedback.regenerate' : 'scene.regenerate', p.id, { sceneIds, cause: opts.cause ?? null, revokedApprovalIds });
     this.emitAdvance(c, p);
+    return { sceneIds, revokedApprovalIds, version: p.version };
+  }
+
+  /**
+   * HF-06 preview: which models a regeneration of these scenes would use, where they run, and the upper-bound cost and
+   * time — computed with the same router and provider estimates as a real run, changing nothing. Routing follows the
+   * project's own execution mode and cloud consent (HF-11).
+   */
+  estimateSceneRegeneration(actor: Actor, projectId: string, sceneIds: string[]): Promise<SceneRegenerationEstimate> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, async (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      const sb = p.storyboard;
+      if (!sb || !p.plan) throw new DomainError('CONFLICT', 'Project has no storyboard yet');
+      const active = (key: string) => p.plan!.nodes.some((n) => n.key === key && n.status !== 'SKIPPED');
+      const steps: SceneRegenerationEstimate['steps'] = [];
+      let paidRequired = false;
+      for (const id of sceneIds) {
+        const s = sb.scenes.find((x) => x.sceneId === id);
+        if (!s) throw new DomainError('NOT_FOUND', 'Scene not found');
+        const caps: Capability[] = s.renderStrategy === 'GENERATIVE' && active('generate') ? ['IMAGE_GENERATE', 'IMAGE_TO_VIDEO']
+          : active('motion') ? ['MOTION_TRANSFER'] : s.renderStrategy === 'GENERATIVE' ? ['IMAGE_GENERATE', 'IMAGE_TO_VIDEO'] : [];
+        for (const capability of [...caps, 'QUALITY_CHECK' as Capability]) {
+          const d = route(this.o.registry, { capability, executionMode: p.request.executionMode, allowCloudFallback: p.request.allowCloudFallback, now: this.now() });
+          const model = d.selected, provider = model ? this.o.providers[model.provider] : undefined;
+          if (!model || !provider) { steps.push({ sceneId: id, capability, modelKey: null, location: null, billing: null, estimateKrw: null, estimateSec: null }); continue; }
+          const est = await provider.estimateCost({ jobId: 'estimate', attemptId: 'estimate', workspaceId: p.workspaceId, capability, modelKey: model.key, inputAssetIds: [], durationSec: s.durationMs / 1000, options: {} });
+          const krw = est.currency === 'USD' ? usdMicrosToKrw(est.upperBoundMicros, this.fx) : Math.ceil(est.upperBoundMicros / 1_000_000);
+          if (model.billing === 'PAID') paidRequired = true;
+          steps.push({ sceneId: id, capability, modelKey: model.key, location: model.location, billing: model.billing, estimateKrw: krw, estimateSec: stepSeconds(capability, model.location, !!model.isMock) });
+        }
+      }
+      const known = steps.every((x) => x.estimateKrw !== null);
+      const committed = c.engine.budget.committedKrw(p.id);
+      const paidAuth = activeAuthorization(c.store.authorizations.filter((a) => a.workspaceId === p.workspaceId), 'PAID_API_CALL', p.id, this.now());
+      const busy = this.memory ? [...c.store.projects.values()].filter((x) => x.workspaceId === p.workspaceId && x.id !== p.id && ['GENERATING', 'QUALITY_CHECK', 'RENDERING'].includes(x.state)).length : null;
+      return {
+        projectId: p.id, version: p.version, renderId: p.renderId ?? null, state: p.state, executionMode: p.request.executionMode,
+        steps, runnable: known,
+        estimateKrw: known ? steps.reduce((a, x) => a + (x.estimateKrw ?? 0), 0) : null,
+        estimateSec: known ? steps.reduce((a, x) => a + (x.estimateSec ?? 0), 0) + 20 : null,
+        maxCostKrw: p.request.maxCostKrw, committedKrw: committed, remainingKrw: Math.max(0, p.request.maxCostKrw - committed),
+        paidAuthorizationRequired: paidRequired, paidAuthorized: !paidRequired || !!paidAuth,
+        liveApprovalIds: c.store.approvals.filter((a) => a.projectId === p.id && !a.revokedAt).map((a) => a.id),
+        queueAhead: busy,
+      };
+    });
   }
 
   /** Operator resolution of SUBMIT_UNKNOWN after checking the provider console (architecture §7.1). */
@@ -368,6 +435,15 @@ export class Studio {
     return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
       const p = this.project(c, actor, projectId);
       return this.inspection(c, p, c.store.role(actor)!);
+    });
+  }
+  /** Bytes of a file the project's inspection lists (product originals, character, motion source). Members only (review screen). */
+  projectAsset(actor: Actor, projectId: string, assetId: string): Promise<{ mime: string; bytes: Uint8Array; sha256: string }> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      const p = this.project(c, actor, projectId);
+      if (!this.inspection(c, p, c.store.role(actor)!).assets.some((a) => a.id === assetId)) throw new DomainError('NOT_FOUND', 'Asset not found');
+      const a = c.store.scoped(c.store.assets, p.workspaceId, assetId)!;
+      return { mime: a.mime, bytes: a.bytes, sha256: a.sha256 };
     });
   }
   private inspection(c: Ctx, p: ProjectRecord, role: string): ProjectInspection {
@@ -684,6 +760,37 @@ export class Studio {
     this.audit(c, actor, 'publish.result', p.id, { state: p.state, authorizationId: auth.id });
     return { state: p.state, jobs };
   }
+}
+
+/** Rough wall-clock per step for the preview (HF-06). Mock models answer at once. */
+function stepSeconds(cap: Capability, location: 'LOCAL' | 'CLOUD', mock: boolean): number {
+  if (mock) return 2;
+  const local: Partial<Record<Capability, number>> = { IMAGE_GENERATE: 60, IMAGE_TO_VIDEO: 420, MOTION_TRANSFER: 480, QUALITY_CHECK: 45 };
+  const cloud: Partial<Record<Capability, number>> = { IMAGE_GENERATE: 20, IMAGE_TO_VIDEO: 150, MOTION_TRANSFER: 180, QUALITY_CHECK: 15 };
+  return (location === 'LOCAL' ? local : cloud)[cap] ?? 60;
+}
+
+export interface RegenerateOptions {
+  cause?: RenderCause;
+  /** HF-03: vetted reviewer text for the `human_direction` slot of these scenes' next generation. */
+  humanDirection?: string;
+  /** HF-02: explicitly selected adjacent scenes (the caller checks adjacency). */
+  alsoSceneIds?: string[];
+  /** The project version and current render the preview was computed for. */
+  expect?: { version: number; renderId: string | null };
+}
+export interface RegenerateResult { sceneIds: string[]; revokedApprovalIds: string[]; version: number }
+export interface SceneRegenerationEstimate {
+  projectId: string; version: number; renderId: string | null; state: string; executionMode: string;
+  steps: { sceneId: string; capability: string; modelKey: string | null; location: 'LOCAL' | 'CLOUD' | null; billing: 'FREE' | 'PAID' | null; estimateKrw: number | null; estimateSec: number | null }[];
+  /** False when some step has no runnable model (the regeneration would block). */
+  runnable: boolean;
+  estimateKrw: number | null; estimateSec: number | null;
+  maxCostKrw: number; committedKrw: number; remainingKrw: number;
+  paidAuthorizationRequired: boolean; paidAuthorized: boolean;
+  liveApprovalIds: string[];
+  /** Other projects of the workspace currently generating (null = unknown in durable mode). */
+  queueAhead: number | null;
 }
 
 const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
