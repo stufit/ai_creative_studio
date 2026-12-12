@@ -1,0 +1,18 @@
+{
+  "profileKey": "ltx25.mlx.q8",
+  "capability": "TEXT_TO_VIDEO",
+  "modelDir": "/Users/stufit/AIStudio/models/dgrauet/ltx-2.5-mlx-q8",
+  "parameters": {
+    "prompt": "A paper lantern sways gently on a wooden porch at dusk, warm light flickering, soft wind and distant crickets.",
+    "seed": 42
+  },
+  "output": {
+    "width": 448,
+    "height": 832,
+    "fps": 24,
+    "durationMs": 1000
+  },
+  "inputs": [],
+  "outDir": "/Users/stufit/AIStudio/cache/smoke/ltx/q8-t2v-448x832-1s",
+  "options": {}
+}

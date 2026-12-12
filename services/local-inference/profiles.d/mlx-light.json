@@ -1,0 +1,144 @@
+{
+  "profiles": [
+    {
+      "profileKey": "qwen35.9b.mlx",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MLX_NATIVE",
+      "capabilities": ["SCRIPT"],
+      "inputRoles": {"SCRIPT": []},
+      "supportedOutputs": [],
+      "venv": "mlx-text",
+      "runner": "mlx_lm_script.py",
+      "modelDir": "mlx-community/Qwen3.5-9B-4bit",
+      "source": {
+        "repo": "https://pypi.org/project/mlx-lm/",
+        "commit": null,
+        "packages": {"mlx-lm": "0.32.2", "mlx": "0.32.5", "mlx-metal": "0.32.5", "transformers": "5.27.1", "tokenizers": "0.23.3", "numpy": "2.5.5"},
+        "python": "3.12.15",
+        "model": {"repo": "mlx-community/Qwen3.5-9B-4bit", "revision": "8b2b98c00a6b4d291155e4890773ca8f769aee53"}
+      },
+      "options": {
+        "maxTokens": 2048,
+        "temperature": 0.7,
+        "topP": 0.8,
+        "topK": 20,
+        "enableThinking": false,
+        "defaultSeed": 0
+      },
+      "timeoutSec": 900,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
+      "profileKey": "flux2.klein4b.mlx",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MLX_NATIVE",
+      "capabilities": ["IMAGE_GENERATE", "IMAGE_EDIT"],
+      "inputRoles": {"IMAGE_GENERATE": [], "IMAGE_EDIT": ["source_image"]},
+      "supportedOutputs": [
+        {"width": 480, "height": 848, "fps": null, "minDurationMs": null, "maxDurationMs": null}
+      ],
+      "venv": "mlx-image",
+      "runner": "flux_image.py",
+      "modelDir": "mlx-community/flux2-klein-4b-4bit",
+      "source": {
+        "repo": "https://pypi.org/project/mflux/",
+        "commit": null,
+        "packages": {"mflux": "0.24.0", "mlx": "0.32.5", "mlx-metal": "0.32.5", "transformers": "5.24.1", "tokenizers": "0.23.3", "pillow": "13.0.0", "numpy": "2.5.5"},
+        "python": "3.12.15",
+        "model": {"repo": "mlx-community/flux2-klein-4b-4bit", "revision": "860e87183ceb29e39627c0612ebd66d8ea66e68c"}
+      },
+      "options": {
+        "steps": 4,
+        "guidance": 1.0,
+        "computePrecision": null,
+        "defaultSeed": 0
+      },
+      "timeoutSec": 900,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
+      "profileKey": "qwen.tts.0.6b.customvoice",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MLX_NATIVE",
+      "capabilities": ["TTS"],
+      "inputRoles": {"TTS": []},
+      "supportedOutputs": [],
+      "venv": "mlx-audio",
+      "runner": "mlx_audio_tts.py",
+      "modelDir": "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16",
+      "source": {
+        "repo": "https://pypi.org/project/mlx-audio/",
+        "commit": null,
+        "packages": {"mlx-audio": "0.6.10", "mlx": "0.32.5", "mlx-metal": "0.32.5", "transformers": "5.27.1", "tokenizers": "0.23.3", "numpy": "2.5.5"},
+        "python": "3.12.15",
+        "model": {"repo": "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16", "revision": "6415d95f88be018ff9e46813119dc3bc12261328"}
+      },
+      "options": {
+        "voices": {"ko-female-1": "sohee", "en-male-1": "ryan"},
+        "defaultVoice": "sohee",
+        "defaultLanguage": "auto",
+        "maxTokens": 1024,
+        "defaultSeed": 0
+      },
+      "timeoutSec": 600,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
+      "profileKey": "qwen.tts.1.7b.customvoice",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MLX_NATIVE",
+      "capabilities": ["TTS"],
+      "inputRoles": {"TTS": []},
+      "supportedOutputs": [],
+      "venv": "mlx-audio",
+      "runner": "mlx_audio_tts.py",
+      "modelDir": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
+      "source": {
+        "repo": "https://pypi.org/project/mlx-audio/",
+        "commit": null,
+        "packages": {"mlx-audio": "0.6.10", "mlx": "0.32.5", "mlx-metal": "0.32.5", "transformers": "5.27.1", "tokenizers": "0.23.3", "numpy": "2.5.5"},
+        "python": "3.12.15",
+        "model": {"repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16", "revision": "52f4770fd9726457eae3d3b6aa92047a25a10776"}
+      },
+      "options": {
+        "voices": {"ko-female-1": "sohee", "en-male-1": "ryan"},
+        "defaultVoice": "sohee",
+        "defaultLanguage": "auto",
+        "maxTokens": 1024,
+        "defaultSeed": 0
+      },
+      "timeoutSec": 600,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
+      "profileKey": "whisper.local",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MLX_NATIVE",
+      "capabilities": ["STT"],
+      "inputRoles": {"STT": ["audio"]},
+      "supportedOutputs": [],
+      "venv": "mlx-audio",
+      "runner": "mlx_whisper_stt.py",
+      "modelDir": "mlx-community/whisper-turbo",
+      "source": {
+        "repo": "https://pypi.org/project/mlx-whisper/",
+        "commit": null,
+        "packages": {"mlx-whisper": "0.4.3", "mlx": "0.32.5", "mlx-metal": "0.32.5", "tiktoken": "0.14.0", "numba": "0.68.1", "scipy": "1.18.1", "numpy": "2.5.5"},
+        "python": "3.12.15",
+        "model": {"repo": "mlx-community/whisper-turbo", "revision": "ec8e501925a1e2e85b082740a208c37ff6c4f59a"}
+      },
+      "options": {
+        "wordTimestamps": true,
+        "conditionOnPreviousText": true,
+        "fp16": true
+      },
+      "timeoutSec": 600,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    }
+  ]
+}

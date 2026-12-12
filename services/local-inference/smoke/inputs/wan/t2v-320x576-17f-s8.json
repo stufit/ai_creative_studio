@@ -1,0 +1,23 @@
+{
+  "profileKey": "wan22.ti2v.mlx.q8",
+  "capability": "TEXT_TO_VIDEO",
+  "modelDir": "/Users/stufit/AIStudio/models/Anes1032/Wan2.2-TI2V-5B-mlx-q8",
+  "parameters": {
+    "prompt": "A small red paper boat drifting slowly across a calm blue pond, soft morning light, gentle ripples, static camera",
+    "seed": 42
+  },
+  "output": {
+    "width": 320,
+    "height": 576,
+    "fps": 24,
+    "durationMs": 667
+  },
+  "inputs": [],
+  "outDir": "/Users/stufit/AIStudio/cache/jobs/smoke-wan-t2v-320x576-17f-s8/out",
+  "options": {
+    "steps": 8,
+    "guideScale": 5.0,
+    "tokenizerDir": "../../google/umt5-xxl",
+    "t5Dtype": "bfloat16"
+  }
+}
