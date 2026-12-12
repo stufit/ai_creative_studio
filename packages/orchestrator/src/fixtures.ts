@@ -10,6 +10,8 @@ export const DEMO = {
   owner: { userId: 'user_owner', workspaceId: 'ws_demo' } as Actor,
   operator: { userId: 'user_operator', workspaceId: 'ws_demo' } as Actor,
   viewer: { userId: 'user_viewer', workspaceId: 'ws_demo' } as Actor,
+  /** Customer reviewer of the fictional client 'client_demo' (sees only that client's projects). */
+  clientReviewer: { userId: 'user_client', workspaceId: 'ws_demo' } as Actor,
   outsider: { userId: 'user_other', workspaceId: 'ws_other' } as Actor,
 };
 
@@ -20,7 +22,7 @@ function asset(workspaceId: string, id: string, kind: Asset['kind'], mime: strin
 
 export function seedDemo(s: InMemoryStore, now: Date): void {
   const w = DEMO.workspaceId, at = now.toISOString();
-  s.members.push({ ...DEMO.owner, role: 'OWNER' }, { ...DEMO.operator, role: 'OPERATOR' }, { ...DEMO.viewer, role: 'VIEWER' }, { ...DEMO.outsider, role: 'OWNER' });
+  s.members.push({ ...DEMO.owner, role: 'OWNER' }, { ...DEMO.operator, role: 'OPERATOR' }, { ...DEMO.viewer, role: 'VIEWER' }, { ...DEMO.outsider, role: 'OWNER' }, { ...DEMO.clientReviewer, role: 'CLIENT_REVIEWER', clientId: 'client_demo' });
   s.rights.set('rights_demo', { id: 'rights_demo', workspaceId: w, status: 'APPROVED', commercialAllowed: true, generativeProcessingAllowed: true, externalTransferAllowed: true, allowedPlatforms: ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS'], expiresAt: null });
   s.rights.set('rights_audio_demo', { id: 'rights_audio_demo', workspaceId: w, status: 'APPROVED', commercialAllowed: true, generativeProcessingAllowed: true, externalTransferAllowed: true, allowedPlatforms: ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS'], expiresAt: null });
   for (const a of [asset(w, 'asset_product_demo', 'PRODUCT_IMAGE', 'image/png', 'rights_demo'), asset(w, 'char_demo', 'CHARACTER', 'image/png', 'rights_demo'), asset(w, 'motion_demo', 'MOTION_VIDEO', 'video/mp4', 'rights_demo'), asset(w, 'evidence_demo', 'EVIDENCE', 'application/pdf', 'rights_demo'), asset(w, 'audio_demo', 'AUDIO', 'audio/wav', 'rights_audio_demo')]) s.assets.set(a.id, a);

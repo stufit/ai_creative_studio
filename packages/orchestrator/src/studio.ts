@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   type AdminAuthorization, type AuthorizationKind, DomainError, type GenerationProvider, type Platform, type ProjectRequest,
   activeAuthorization, hashJson, isBlocked, parseProjectRequest,
@@ -8,7 +8,7 @@ import type { FxSnapshot, ModelRegistry } from '@acs/providers';
 import { MockRenderer, type Renderer } from '@acs/render';
 import { type WorkflowTemplate, compilePlan } from '@acs/workflows';
 import { Semaphore } from './budget';
-import { type Actor, type Approval, InMemoryStore, type ProjectRecord, type PublishJob } from './domain';
+import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, InMemoryStore, type ProjectRecord, type PublishJob } from './domain';
 import { Engine } from './engine';
 import { InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
 import { type PollPolicyResolver, abandonsUnit } from './polling';
@@ -123,7 +123,10 @@ export class Studio {
   }
   private project(c: Ctx, actor: Actor, id: string): ProjectRecord {
     const p = c.store.scoped(c.store.projects, actor.workspaceId, id);
-    if (!p || !c.store.role(actor)) {
+    const member = c.store.member(actor);
+    // A CLIENT_REVIEWER sees only its own client's projects; anything else looks missing (A29).
+    const outOfScope = !!p && member?.role === 'CLIENT_REVIEWER' && (!member.clientId || projectClientId(c.store, p) !== member.clientId);
+    if (!p || !member || outOfScope) {
       this.audit(c, actor, 'access.denied', id);
       throw new DomainError('NOT_FOUND', 'Project not found');
     }
@@ -344,6 +347,177 @@ export class Studio {
     });
   }
 
+  // ---------------------------------------------------------------- listing / inspection (web UI)
+  /** GET /v1/projects — newest first. In-memory mode reads the shared store; durable mode asks the persistence adapter. */
+  async listProjects(actor: Actor): Promise<ProjectRecord[]> {
+    return this.work({ workspaceId: actor.workspaceId }, async (c) => {
+      const member = c.store.member(actor);
+      if (!member) throw new DomainError('NOT_FOUND', 'Not found');
+      const rows = this.memory ? [...c.store.projects.values()].filter((p) => p.workspaceId === actor.workspaceId)
+        : await (this.persistence.listProjects?.(actor.workspaceId) ?? Promise.resolve([]));
+      const visible = member.role === 'CLIENT_REVIEWER' ? rows.filter((p) => !!member.clientId && projectClientId(c.store, p) === member.clientId) : rows;
+      return visible.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    });
+  }
+
+  /**
+   * Everything about one project a reviewer may need, read in one unit of work (customer review link, later the review screens).
+   * Returned objects are the working store's rows: callers must treat them as read-only and must not expose asset bytes.
+   */
+  inspect(actor: Actor, projectId: string): Promise<ProjectInspection> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      const p = this.project(c, actor, projectId);
+      return this.inspection(c, p, c.store.role(actor)!);
+    });
+  }
+  private inspection(c: Ctx, p: ProjectRecord, role: string): ProjectInspection {
+    const s = c.store, w = p.workspaceId, i = p.request.input;
+    const jobs = [...s.jobs.values()].filter((j) => j.projectId === p.id);
+    const jobIds = new Set(jobs.map((j) => j.id));
+    const pv = s.scoped(s.productVersions, w, i.productVersionId);
+    const assetIds = new Set<string>([
+      ...(pv?.variants.find((v) => v.id === i.variantId)?.assetIds ?? []),
+      ...Object.values(p.scenes).map((sc) => sc.composite?.productAssetId).filter((x): x is string => !!x),
+      ...[i.characterAssetId, i.motionAssetId, i.audioAssetId, i.compositeBackgroundAssetId, i.compositeOcclusionAssetId].filter((x): x is string => !!x),
+    ]);
+    return {
+      role, project: p,
+      render: p.renderId ? s.renders.get(p.renderId) : undefined,
+      approvals: s.approvals.filter((a) => a.projectId === p.id),
+      clientReviews: s.clientReviews.filter((r) => r.projectId === p.id && r.workspaceId === w),
+      clientReviewLinks: s.clientReviewLinks.filter((l) => l.projectId === p.id && l.workspaceId === w),
+      ledger: s.ledger.filter((e) => e.projectId === p.id),
+      jobs, attempts: s.attempts.filter((a) => jobIds.has(a.jobId)),
+      productVersion: pv, brandVersion: s.scoped(s.brandVersions, w, i.brandVersionId),
+      claims: s.claims.filter((x) => x.workspaceId === w && (i.claimIds ?? []).includes(x.claimId)),
+      destination: s.scoped(s.destinations, w, i.destinationId), offer: s.scoped(s.offers, w, i.offerSnapshotId),
+      rights: s.scoped(s.rights, w, i.rightsRecordId), campaign: s.scoped(s.campaigns, w, i.campaignId),
+      assets: [...assetIds].map((id) => s.scoped(s.assets, w, id)).filter((a): a is NonNullable<typeof a> => !!a)
+        .map(({ bytes, ...meta }) => ({ ...meta, size: bytes.length })),
+      channels: [...s.channels.values()].filter((ch) => ch.workspaceId === w),
+    };
+  }
+
+  // ---------------------------------------------------------------- customer review link (A07, A22, A29)
+  /**
+   * Owner/operator issues a link for the CURRENT render. The token is returned once; only its hash is kept.
+   * In-memory mode only for now: the durable schema has no table for links yet.
+   */
+  createClientReviewLink(actor: Actor, projectId: string, input: { clientLabel?: string; expiresInHours?: number }): Promise<{ link: ClientReviewLink; token: string }> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      this.requireMemoryMode('Customer review links');
+      const p = this.project(c, actor, projectId);
+      if (!p.renderId || (p.state !== 'REVIEW_REQUIRED' && p.state !== 'APPROVED')) throw new DomainError('CONFLICT', `Project in state ${p.state} has no render to review`);
+      const hours = Math.min(Math.max(Math.trunc(input.expiresInHours ?? 72), 1), 24 * 14);
+      const token = randomBytes(32).toString('base64url');
+      const now = this.now();
+      const link: ClientReviewLink = {
+        id: randomUUID(), workspaceId: p.workspaceId, projectId: p.id, renderId: p.renderId, tokenHash: tokenHash(token),
+        clientLabel: (input.clientLabel ?? '').trim().slice(0, 120) || '고객 검수자', createdBy: actor.userId,
+        createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + hours * 3_600_000).toISOString(),
+      };
+      c.store.clientReviewLinks.push(link);
+      this.audit(c, actor, 'client_review.link.create', p.id, { linkId: link.id, renderId: link.renderId, expiresAt: link.expiresAt });
+      return { link, token };
+    });
+  }
+
+  revokeClientReviewLink(actor: Actor, projectId: string, linkId: string): Promise<void> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      const link = c.store.clientReviewLinks.find((l) => l.id === linkId && l.projectId === p.id && l.workspaceId === p.workspaceId);
+      if (!link) throw new DomainError('NOT_FOUND', 'Link not found');
+      link.revokedAt ??= this.now().toISOString();
+      this.audit(c, actor, 'client_review.link.revoke', p.id, { linkId });
+    });
+  }
+
+  /**
+   * Resolve a customer token. Unknown, revoked or expired tokens are indistinguishable (404) and audited.
+   * A link whose render was superseded still resolves (read-only) so the customer is told a newer version exists.
+   */
+  clientReview(token: string, access?: { assetId?: string }): Promise<ClientReviewView> {
+    this.requireMemoryMode('Customer review links');
+    const link = this.linkFor(token);
+    return this.work({ workspaceId: link.workspaceId, projectId: link.projectId }, (c) => {
+      const p = c.store.scoped(c.store.projects, link.workspaceId, link.projectId);
+      if (!p) throw this.linkDenied(c, link, 'project_missing');
+      const view = this.inspection(c, p, 'CLIENT_LINK');
+      if (access?.assetId !== undefined && !view.assets.some((a) => a.id === access.assetId)) {
+        // A29: a valid link never opens files outside its own project.
+        throw this.linkDenied(c, link, 'asset_out_of_scope', { assetId: access.assetId });
+      }
+      return { link, superseded: p.renderId !== link.renderId, inspection: view };
+    });
+  }
+
+  /** Asset bytes reachable through a customer link (only files of that link's project). */
+  async clientReviewAsset(token: string, assetId: string): Promise<{ mime: string; bytes: Uint8Array; sha256: string }> {
+    const { link } = await this.clientReview(token, { assetId });
+    const a = this.store.scoped(this.store.assets, link.workspaceId, assetId)!;
+    return { mime: a.mime, bytes: a.bytes, sha256: a.sha256 };
+  }
+
+  /**
+   * Customer decision on the render the link was issued for. Independent of the internal ADMIN approval (commerce §5):
+   * APPROVED records a CLIENT approval bound to the same binding hash; a re-render supersedes the link (409, A22).
+   */
+  decideClientReview(token: string, input: { decision: 'APPROVED' | 'CHANGES_REQUESTED'; reviewerName: string; feedback?: string }): Promise<ClientReviewDecision> {
+    this.requireMemoryMode('Customer review links');
+    const link = this.linkFor(token);
+    return this.work({ workspaceId: link.workspaceId, projectId: link.projectId }, (c) => {
+      const p = c.store.scoped(c.store.projects, link.workspaceId, link.projectId);
+      if (!p) throw this.linkDenied(c, link, 'project_missing');
+      if (input.decision !== 'APPROVED' && input.decision !== 'CHANGES_REQUESTED') throw new DomainError('VALIDATION', 'decision must be APPROVED or CHANGES_REQUESTED', [{ path: 'decision', message: 'invalid' }]);
+      const reviewerName = (input.reviewerName ?? '').trim().slice(0, 80);
+      if (!reviewerName) throw new DomainError('VALIDATION', 'reviewerName is required', [{ path: 'reviewerName', message: 'required' }]);
+      const feedback = (input.feedback ?? '').trim().slice(0, 4000);
+      if (input.decision === 'CHANGES_REQUESTED' && !feedback) throw new DomainError('VALIDATION', 'feedback is required when requesting changes', [{ path: 'feedback', message: 'required' }]);
+      if (p.renderId !== link.renderId) throw new DomainError('CONFLICT', 'This render was replaced; a new review link is required', [], 'RENDER_SUPERSEDED');
+      if (p.state !== 'REVIEW_REQUIRED' && p.state !== 'APPROVED') throw new DomainError('CONFLICT', `Project in state ${p.state} is not awaiting review`);
+      const at = this.now().toISOString();
+      const bindingHash = this.binding(c, p, []);
+      const prior = c.store.clientReviews.filter((r) => r.projectId === p.id && r.renderId === link.renderId);
+      const actorId = `client-link:${link.id}`;
+      let approvalId: string | undefined;
+      if (input.decision === 'APPROVED') {
+        for (const a of c.store.approvals) if (a.projectId === p.id && a.kind === 'CLIENT' && !a.revokedAt) { a.revokedAt = at; a.revokeReason = 'SUPERSEDED_BY_CLIENT_DECISION'; }
+        const a: Approval = { id: randomUUID(), projectId: p.id, renderId: link.renderId, kind: 'CLIENT', reviewerId: actorId, bindingHash, channelIds: [], approvedAt: at };
+        c.store.approvals.push(a);
+        approvalId = a.id;
+      } else {
+        for (const a of c.store.approvals) if (a.projectId === p.id && a.kind === 'CLIENT' && !a.revokedAt) { a.revokedAt = at; a.revokeReason = 'CLIENT_CHANGES_REQUESTED'; }
+      }
+      const d: ClientReviewDecision = {
+        id: randomUUID(), workspaceId: p.workspaceId, projectId: p.id, renderId: link.renderId, linkId: link.id, revisionNo: prior.length + 1,
+        decision: input.decision, reviewerName, feedback, bindingHash, approvalId, at,
+      };
+      c.store.clientReviews.push(d);
+      c.store.audit.push({ workspaceId: p.workspaceId, actorId, action: `client_review.${input.decision === 'APPROVED' ? 'approve' : 'request_changes'}`, entityId: p.id, at, data: { linkId: link.id, renderId: link.renderId, bindingHash } });
+      return d;
+    });
+  }
+
+  private requireMemoryMode(what: string): void {
+    if (!this.memory) throw new DomainError('UNSUPPORTED', `${what} are not available in PostgreSQL mode yet`);
+  }
+  private linkFor(token: string): ClientReviewLink {
+    const s = this.store, hash = tokenHash(String(token ?? ''));
+    const link = s.clientReviewLinks.find((l) => l.tokenHash === hash);
+    const now = this.now();
+    if (!link || link.revokedAt || new Date(link.expiresAt) <= now) {
+      s.audit.push({ workspaceId: link?.workspaceId ?? 'unknown', actorId: 'client-link', action: 'client_review.denied', entityId: link?.projectId ?? 'n/a', at: now.toISOString(), data: { reason: !link ? 'unknown_token' : link.revokedAt ? 'revoked' : 'expired' } });
+      throw new DomainError('NOT_FOUND', 'Review link not found');
+    }
+    return link;
+  }
+  private linkDenied(c: Ctx, link: ClientReviewLink, reason: string, data?: Record<string, unknown>): DomainError {
+    c.store.audit.push({ workspaceId: link.workspaceId, actorId: `client-link:${link.id}`, action: 'client_review.denied', entityId: link.projectId, at: this.now().toISOString(), data: { reason, ...data } });
+    return new DomainError('NOT_FOUND', 'Not found');
+  }
+
   // ---------------------------------------------------------------- publish (separate, explicitly approved request)
   /**
    * POST /v1/publish-jobs. Requires: APPROVED state, an unrevoked approval whose binding still matches live data,
@@ -397,3 +571,33 @@ export class Studio {
     return { state: p.state, jobs };
   }
 }
+
+const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex');
+
+/** The client a project belongs to: explicit input.clientId, else its campaign's client. */
+export function projectClientId(s: InMemoryStore, p: ProjectRecord): string | null {
+  return p.request.input.clientId ?? s.scoped(s.campaigns, p.workspaceId, p.request.input.campaignId)?.clientId ?? null;
+}
+
+export interface ProjectInspection {
+  role: string;
+  project: ProjectRecord;
+  render?: import('./domain').RenderRecord;
+  approvals: Approval[];
+  clientReviews: ClientReviewDecision[];
+  clientReviewLinks: ClientReviewLink[];
+  ledger: import('./domain').LedgerEntry[];
+  jobs: import('./domain').GenerationJob[];
+  attempts: import('./domain').GenerationAttempt[];
+  productVersion?: import('./domain').ProductVersion;
+  brandVersion?: import('./domain').BrandVersion;
+  claims: (import('@acs/compliance').ClaimRecord & { workspaceId: string })[];
+  destination?: import('@acs/compliance').Destination;
+  offer?: import('@acs/compliance').Offer;
+  rights?: import('@acs/compliance').RightsRecord;
+  campaign?: import('./domain').Campaign;
+  /** Metadata only; bytes are served by a separate, access-checked route. */
+  assets: (Omit<import('./domain').Asset, 'bytes'> & { size: number })[];
+  channels: import('./domain').Channel[];
+}
+export interface ClientReviewView { link: ClientReviewLink; superseded: boolean; inspection: ProjectInspection }

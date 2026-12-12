@@ -66,6 +66,21 @@ export class PrismaPersistence implements Persistence {
     await this.db.outboxEvent.updateMany({ where: { id, publishedAt: null }, data: { publishedAt: new Date(at), attempts: { increment: 1 } } });
   }
 
+  /** Listing rows (newest 200). Runtime fields are read from runtime_json like loadProject does. */
+  async listProjects(workspaceId: string): Promise<ProjectRecord[]> {
+    if (!isUuid(workspaceId)) return [];
+    const rows = await this.db.project.findMany({ where: { workspaceId }, orderBy: { createdAt: 'desc' }, take: 200 });
+    return rows.map((row) => {
+      const rt = (row.runtimeJson ?? {}) as Partial<Runtime>;
+      return {
+        id: row.id, workspaceId, createdBy: row.createdById ?? '', request: row.configJson as unknown as ProjectRequest, state: row.state as ProjectRecord['state'],
+        stateReasons: rt.stateReasons ?? [], version: row.version, plan: rt.plan, storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [],
+        caption: rt.caption ?? '', renderId: rt.renderId, approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa,
+        routeAudit: [], qaRetries: rt.qaRetries ?? 0, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+      };
+    });
+  }
+
   async open(scope: UnitScope): Promise<UnitOfWork> {
     const store = new InMemoryStore();
     const inert: UnitOfWork = { store, commit: async () => {}, release: async () => {} };

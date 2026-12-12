@@ -1,70 +1,75 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Post } from '@nestjs/common';
 import { DomainError } from '@acs/contracts';
-import type { Actor, ProjectRecord, Studio } from '@acs/orchestrator';
+import type { Actor, Studio } from '@acs/orchestrator';
 import { InMemoryQueue } from '@acs/orchestrator';
+import { CurrentActor, Public } from './auth/auth.guard';
 import { STUDIO } from './studio.factory';
+import { projectSummary, projectView } from './views';
 
-/** Dev-only identity from headers. Real OAuth/session auth replaces this before any shared deployment (task P1-AUTH). */
-function actor(h: Record<string, string | undefined>): Actor {
-  const userId = h['x-user-id'], workspaceId = h['x-workspace-id'];
-  if (!userId || !workspaceId) throw new DomainError('NOT_FOUND', 'Not found');
-  return { userId, workspaceId };
-}
-const view = (p: ProjectRecord) => ({
-  id: p.id, state: p.state, stateReasons: p.stateReasons, version: p.version, purpose: p.request.purpose, format: p.request.format,
-  executionMode: p.request.executionMode, renderId: p.renderId ?? null, approvedRenderId: p.approvedRenderId ?? null,
-  nodes: p.plan?.nodes.map((n) => ({ key: n.key, status: n.status, detail: n.detail })) ?? [],
-  scenes: Object.values(p.scenes).map((s) => ({ sceneId: s.sceneId, generationNo: s.generationNo, qa: s.qa ?? null, model: s.media?.modelKey ?? null })),
-  disclosures: p.disclosures, compliance: p.compliance ?? null, finalQa: p.finalQa ?? null,
-});
-
+/** Identity comes from the session (SessionGuard). Roles and workspace scope are checked by the Studio on every call. */
 @Controller('v1')
 export class ProjectsController {
   constructor(@Inject(STUDIO) private readonly studio: Studio) {}
 
+  @Public()
   @Get('health')
   health() { return { status: 'ok', phase: 2, store: this.studio.durable ? 'postgresql' : 'in-memory', paidProviders: false, publishing: false }; }
 
+  @Get('projects')
+  async list(@CurrentActor() a: Actor) { return { projects: (await this.studio.listProjects(a)).map(projectSummary) }; }
+
   @Post('projects')
-  async create(@Headers() h: Record<string, string>, @Body() body: unknown) { return view(await this.studio.createProject(actor(h), body)); }
+  async create(@CurrentActor() a: Actor, @Body() body: unknown) { return projectView(await this.studio.createProject(a, body)); }
 
   @Get('projects/:id')
-  async get(@Headers() h: Record<string, string>, @Param('id') id: string) { return view(await this.studio.getProject(actor(h), id)); }
+  async get(@CurrentActor() a: Actor, @Param('id') id: string) { return projectView(await this.studio.getProject(a, id)); }
 
   @Post('projects/:id/run')
   @HttpCode(202)
-  async run(@Headers() h: Record<string, string>, @Param('id') id: string) {
-    const key = h['idempotency-key'];
+  async run(@CurrentActor() a: Actor, @Headers('idempotency-key') key: string | undefined, @Param('id') id: string) {
     if (!key) throw new DomainError('VALIDATION', 'Idempotency-Key header is required');
-    const r = await this.studio.runProject(actor(h), id, key);
+    const r = await this.studio.runProject(a, id, key);
     // Without a worker process (in-memory queue) the API drains inline so local dev works end to end.
     if (this.studio.queue instanceof InMemoryQueue) await this.studio.drain();
     return r;
   }
 
   @Get('projects/:id/costs')
-  costs(@Headers() h: Record<string, string>, @Param('id') id: string) { return this.studio.costs(actor(h), id); }
+  costs(@CurrentActor() a: Actor, @Param('id') id: string) { return this.studio.costs(a, id); }
 
   @Post('projects/:id/scenes/:sceneId/regenerate')
   @HttpCode(202)
-  async regenerate(@Headers() h: Record<string, string>, @Param('id') id: string, @Param('sceneId') sceneId: string) {
-    await this.studio.regenerateScene(actor(h), id, sceneId);
+  async regenerate(@CurrentActor() a: Actor, @Param('id') id: string, @Param('sceneId') sceneId: string) {
+    await this.studio.regenerateScene(a, id, sceneId);
     if (this.studio.queue instanceof InMemoryQueue) await this.studio.drain();
     return { accepted: true };
   }
 
   @Post('projects/:id/renders/:renderId/approve')
-  async approve(@Headers() h: Record<string, string>, @Param('id') id: string, @Param('renderId') renderId: string, @Body() body: { channelIds?: string[] }) {
-    const a = await this.studio.approveRender(actor(h), id, { renderId, channelIds: body?.channelIds ?? [] });
-    return { approvalId: a.id, bindingHash: a.bindingHash };
+  async approve(@CurrentActor() a: Actor, @Param('id') id: string, @Param('renderId') renderId: string, @Body() body: { channelIds?: string[] }) {
+    const r = await this.studio.approveRender(a, id, { renderId, channelIds: Array.isArray(body?.channelIds) ? body.channelIds.map(String) : [] });
+    return { approvalId: r.id, bindingHash: r.bindingHash };
+  }
+
+  /** Issue a customer review link for the current render. The token appears in this response only. */
+  @Post('projects/:id/client-review-links')
+  async createLink(@CurrentActor() a: Actor, @Param('id') id: string, @Body() body: { clientLabel?: string; expiresInHours?: number }) {
+    const { link, token } = await this.studio.createClientReviewLink(a, id, { clientLabel: body?.clientLabel, expiresInHours: body?.expiresInHours });
+    return { id: link.id, token, path: `/review/${token}`, renderId: link.renderId, clientLabel: link.clientLabel, expiresAt: link.expiresAt };
+  }
+
+  @Delete('projects/:id/client-review-links/:linkId')
+  @HttpCode(204)
+  async revokeLink(@CurrentActor() a: Actor, @Param('id') id: string, @Param('linkId') linkId: string): Promise<void> {
+    await this.studio.revokeClientReviewLink(a, id, linkId);
   }
 
   @Post('projects/:id/authorizations')
-  async authorize(@Headers() h: Record<string, string>, @Param('id') id: string, @Body() body: { kind: 'PAID_API_CALL' | 'EXTERNAL_FALLBACK' | 'PUBLIC_PUBLISH'; maxAmountKrw?: number; expiresAt?: string }) {
-    const a = await this.studio.grantAuthorization(actor(h), { projectId: id, ...body });
-    return { authorizationId: a.id, kind: a.kind };
+  async authorize(@CurrentActor() a: Actor, @Param('id') id: string, @Body() body: { kind: 'PAID_API_CALL' | 'EXTERNAL_FALLBACK' | 'PUBLIC_PUBLISH'; maxAmountKrw?: number; expiresAt?: string }) {
+    const r = await this.studio.grantAuthorization(a, { projectId: id, ...body });
+    return { authorizationId: r.id, kind: r.kind };
   }
 
   @Post('projects/:id/publish')
-  async publish(@Headers() h: Record<string, string>, @Param('id') id: string) { return this.studio.requestPublish(actor(h), id); }
+  async publish(@CurrentActor() a: Actor, @Param('id') id: string) { return this.studio.requestPublish(a, id); }
 }

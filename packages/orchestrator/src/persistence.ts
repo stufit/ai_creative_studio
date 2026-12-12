@@ -37,6 +37,8 @@ export interface Persistence {
   open(scope: UnitScope): Promise<UnitOfWork>;
   pendingOutbox(): Promise<OutboxEvent[]>;
   markOutboxPublished(id: string, at: string): Promise<void>;
+  /** Project rows of one workspace for listings (durable mode). In-memory mode reads its shared store instead. */
+  listProjects?(workspaceId: string): Promise<import('./domain').ProjectRecord[]>;
 }
 
 export class InMemoryPersistence implements Persistence {

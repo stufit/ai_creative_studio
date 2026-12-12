@@ -5,7 +5,8 @@ import type { CompositeManifest, EditSpec, RenderOutput } from '@acs/render';
 import type { ExecutionPlan } from '@acs/workflows';
 
 export interface Actor { userId: string; workspaceId: string }
-export interface Member { userId: string; workspaceId: string; role: Role }
+/** clientId scopes a CLIENT_REVIEWER to one client's projects (commerce design §6, A29). */
+export interface Member { userId: string; workspaceId: string; role: Role; clientId?: string }
 export interface Asset { id: string; workspaceId: string; kind: 'PRODUCT_IMAGE' | 'CHARACTER' | 'MOTION_VIDEO' | 'EVIDENCE' | 'AUDIO'; mime: string; sha256: string; bytes: Uint8Array; rightsId: string }
 export interface ProductVersion {
   id: string; workspaceId: string; productId: string; source: 'OWN' | 'CLIENT' | 'AFFILIATE'; name: string; category: ProductCategory;
@@ -40,6 +41,18 @@ export interface LedgerEntry { eventKey: string; workspaceId: string; projectId:
 export interface RenderRecord { id: string; projectId: string; version: number; output: RenderOutput; editSpec: EditSpec }
 export interface Approval { id: string; projectId: string; renderId: string; kind: 'ADMIN' | 'CLIENT'; reviewerId: string; bindingHash: string; channelIds: string[]; approvedAt: string; revokedAt?: string; revokeReason?: string }
 export interface PublishJob { id: string; projectId: string; renderId: string; channelId: string; approvalId: string; authorizationId: string; bindingHash: string; publishedAt?: string; idempotencyKey: string; state: 'PENDING' | 'PUBLISHED' | 'FAILED' | 'UNKNOWN'; externalPostId?: string; error?: string }
+/**
+ * Customer review link (commerce design §5, §10). Only the SHA-256 of the token is kept; the token itself is shown once.
+ * The link is bound to one render: a re-render supersedes it and needs a new link and a new customer decision (A22).
+ */
+export interface ClientReviewLink {
+  id: string; workspaceId: string; projectId: string; renderId: string; tokenHash: string; clientLabel: string;
+  createdBy: string; createdAt: string; expiresAt: string; revokedAt?: string;
+}
+export interface ClientReviewDecision {
+  id: string; workspaceId: string; projectId: string; renderId: string; linkId: string; revisionNo: number;
+  decision: 'APPROVED' | 'CHANGES_REQUESTED'; reviewerName: string; feedback: string; bindingHash: string; approvalId?: string; at: string;
+}
 export interface AuditEvent { workspaceId: string; actorId: string; action: string; entityId: string; at: string; data?: unknown }
 export interface OutboxEvent { id: string; type: 'project.advance'; workspaceId: string; projectId: string; publishedAt?: string }
 
@@ -69,12 +82,17 @@ export class InMemoryStore {
   audit: AuditEvent[] = [];
   outbox: OutboxEvent[] = [];
   idempotency = new Map<string, string>();
+  clientReviewLinks: ClientReviewLink[] = [];
+  clientReviews: ClientReviewDecision[] = [];
 
   scoped<T extends { workspaceId: string }>(map: Map<string, T>, workspaceId: string, id: string | undefined): T | undefined {
     const row = id === undefined ? undefined : map.get(id);
     return row && row.workspaceId === workspaceId ? row : undefined;
   }
   role(actor: Actor): Role | undefined {
-    return this.members.find((m) => m.userId === actor.userId && m.workspaceId === actor.workspaceId)?.role;
+    return this.member(actor)?.role;
+  }
+  member(actor: Actor): Member | undefined {
+    return this.members.find((m) => m.userId === actor.userId && m.workspaceId === actor.workspaceId);
   }
 }
