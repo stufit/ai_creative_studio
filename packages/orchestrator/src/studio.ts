@@ -821,7 +821,9 @@ export class Studio {
     c.engine.setState(p, 'PUBLISHING');
     const render = c.store.renders.get(approval.renderId)!;
     for (const channelId of apiChannelIds) {
-      const idempotencyKey = hashJson({ render: render.output.sha256, channelId });
+      // The render id is part of the key: two projects (or renders) can produce byte-identical files (mock renders
+      // share one file per edit spec), and each is still its own post. A retry of the same render keeps its key.
+      const idempotencyKey = hashJson({ renderId: render.id, render: render.output.sha256, channelId });
       let job = c.store.publishJobs.find((j) => j.idempotencyKey === idempotencyKey);
       if (!job) {
         const created: PublishJob = { id: randomUUID(), projectId: p.id, renderId: render.id, channelId, approvalId: approval.id, authorizationId: auth.id, bindingHash: approval.bindingHash, idempotencyKey, state: 'PENDING' };
