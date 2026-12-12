@@ -317,14 +317,16 @@ API 표기: **[있음]** main의 `apps/api` 라우트(README §6) · **[WIP]** `
 
 ### 5.11 W11 추적 링크·랜딩 페이지
 
-- **추적 링크**: 영상 × 플랫폼 × 상품마다 하나. 승인 시 자동 발급 후보 생성 → 바인딩 해시 계산 전에 확정. 표시: 서브ID, 공식 링크(파트너스 생성), 랜딩 카드 위치, 상태(활성/만료/품절), 클릭 수(동의 범위 내), 수수료(리포트 귀속 시).
-  - 서브ID 규칙(제안): `v{영상 short id}-{yt|ig|tt|ot}` (예: `v7k2m-yt`). 파트너스 링크 생성 API가 서브ID 파라미터를 지원하는지, 리포트에 서브ID별 실적이 나오는지는 **미확인**이며 확인 전에는 서브ID 없이 캠페인 단위 링크만 발급한다.
+- **추적 링크**: 영상 × 플랫폼 × 위치(placement)마다 하나. 상품이 있는 영상이 승인되면(`approval.granted`) 승인에 묶인 채널의 플랫폼마다 자동 발급한다 — 같은 승인이 두 번 와도, 재승인되어도 새로 만들지 않고 같은 행(같은 서브ID)을 다시 활성·재바인딩한다(멱등). 승인이 무효화되면(`approval.revoked`) 활성 링크는 `DISABLED`. 기본 위치: YouTube `profile`·`desc`, 그 외 `profile`; 고정 댓글 등은 수동 발급(`pin`). 표시: 서브ID(복사), 공식 링크(복사/입력), 위치, 상태(활성/만료/품절/비활성), 클릭 수(랜딩 최소 집계), 수수료 pending/confirmed(리포트 귀속 시, 없으면 `—`).
+  - 서브ID 규칙(**D1 확정**): `{yt|ig|tt|ot}_{영상ID 8자}_{위치}` (예: `yt_abc12345_desc`). `[A-Za-z0-9_]`만, 최대 30자(자체 보수적 한도), 검증 함수 `subIdIssues()`. 다른 영상과 앞 8자가 겹치면 10·12자로 늘린다. 공식 링크는 파트너스 딥링크 API(`coupangUrls[]`, `subId`) 또는 파트너스 사이트에서 같은 서브ID로 만든 링크를 붙여 넣는다.
+  - **재확인 필요**: 실제 엔드포인트·HMAC 서명·서브ID 길이/문자 제한·리포트 열 구성은 계정 연결 후 공식 가이드로 다시 확인한다. 그 전까지 실제 API 호출은 꺼져 있고(`partners.apiEnabled=false`, 실 어댑터는 호출 시 거절), 개발은 네트워크를 쓰지 않는 모의 어댑터만 쓴다.
 - **랜딩 페이지**: 프로필 링크용 단일 페이지(`/l/{handle}`). 최근 승인 영상 순서로 상품 카드(썸네일=우리 영상 프레임, 상품명, 제휴 고지 문구(정책 템플릿), [상품 보기] 버튼). 이용자가 상품을 고르면 그 카드의 공식 제휴 링크로 이동한다(COMM §8 "이용자가 상품을 선택").
-  - 클릭 집계: 버튼 클릭 시 1st-party 비콘(쿠키·핑거프린팅 없음, 원 IP 저장 없음)으로 `event_id`, 카드(=추적 링크), 시각, 플랫폼 추정 파라미터(`?src=yt`)만 기록. 쿠키 동의 배너 없이 가능한 최소 집계를 기본으로 하고, 동의 시에만 세션 단위 중복 제거.
+  - 클릭 집계: 버튼 클릭 시 1st-party 비콘(쿠키·핑거프린팅 없음, 원 IP·UA 저장 없음)으로 `event_id`, 카드(=추적 링크, 서버가 카드 id로 결정), 시각, 플랫폼 파라미터(`?src=yt`)만 기록. 동의 없이 가능한 최소 집계가 기본이고, 체류 시간은 방문자가 동의한 경우에만 구간(`<10s`·`10~30s`·`30~60s`·`>60s`)으로 기록한다. 동의 여부는 그 페이지 보기 동안 메모리에만 둔다(쿠키·localStorage 없음). 같은 `event_id` 재전송은 한 번만 집계.
+  - 링크는 평범한 `<a rel="sponsored noopener">`이며 이용자가 누를 때만 이동한다. 이동할 도메인을 카드에 표시하고, 리퍼러는 우리 출처(origin)를 그대로 보낸다(숨기지 않음). 고지 문구는 페이지 상단과 모든 카드에 표시.
   - 금지: 자동 리디렉트, 페이지 진입만으로 제휴 쿠키 삽입, 숨은 iframe, 강제 클릭, 클릭 유도 보상(COMM §8). 품절·만료 카드는 "현재 구매 불가"로 바꾸고 링크 비활성(운영자 확인 후).
-  - 랜딩 자체가 파트너스 미디어 정책상 허용되는 형태인지 출시 전 확인(§11-D2).
+  - 공개 조건(**D2 확정, 조건부**): 랜딩 도메인/URL이 파트너스 활동 페이지로 등록되어 있고(`flags.landing.partnersActivityUrl`) 사람이 확인한 시각(`partnersActivityRegisteredAt`)이 있으며 공개 스위치가 켜졌을 때만 공개(`landingPublic()`). 아니면 공개 API·페이지 모두 404. handle을 바꾸면 등록 확인 시각이 지워진다. 플랫폼별 외부 링크 정책 체크리스트는 설정 › 채널 연결에 둔다.
 - **쇼츠·인스타 제약 반영**: 캡션·설명란 URL은 클릭 불가로 간주한다. 캡션에는 "프로필 링크에서 n번 상품" 같은 안내 문구만 정책 템플릿으로 넣는다. 설명란 URL을 유일한 구매 경로로 등록하면 `BLOCKED_DESTINATION`(A14).
-- **API**: [WIP] `POST /destinations` · [COMM] `POST /affiliate-links` · [신규] `GET /tracking-links?projectId=`, `POST /tracking-links/:id/deactivate`, `GET /landing/:handle`(공개, 인증 없음, 읽기 전용), `POST /landing/:handle/click`(공개, rate limit, 바디 최소), `PUT /landing-pages/:id`(카드 순서·숨김).
+- **API (구현)**: `GET /v1/tracking-links?projectId=`(열람 이상), `POST /v1/tracking-links`(수동 위치 발급), `PATCH /v1/tracking-links/:id`(공식 링크·품절/만료), `POST /v1/tracking-links/:id/deactivate`, `POST /v1/tracking-links/:id/deeplink`(파트너스 딥링크, 모의/실 어댑터) — 소유자·운영자. `GET/PUT /v1/landing-page`, `PUT /v1/landing-page/cards`(카드 순서·숨김, 영상 단위) — 소유자·운영자. 공개: `GET /v1/public/landing/:handle?src=`(인증 없음, 미공개면 404, 3xx 없음), `POST /v1/public/landing/:handle/events`(click/dwell 비콘, 202, handle 단위 rate limit). 등록·공개 스위치는 `PUT /v1/platform/settings`(소유자).
 
 ### 5.12 W12 성과 (와이어프레임 `performance.html`)
 
@@ -332,9 +334,12 @@ API 표기: **[있음]** main의 `apps/api` 라우트(README §6) · **[WIP]** `
 - **KPI 타일**: 조회, 클릭(추적 가능), CTR, 구매(귀속 가능), CVR, 수수료 pending, 수수료 confirmed, 변동비, 공헌이익(confirmed 기준). null은 `—`와 "데이터 없음" 툴팁, 0과 구분.
 - **퍼널**: 조회 → 클릭 → 구매 → 확정. 단계 간 범위(cohort·기간)가 다르면 비율을 계산하지 않고 "범위 불일치"로 표시(A21).
 - **영상별 표**: 영상, 플랫폼, 조회(7d), 클릭, CTR, 구매, 수수료(pending/confirmed), 변동비, 공헌이익, 귀속 방법(서브ID/캠페인). 캠페인 단위만 가능한 행은 영상별 구매·수수료 `—`, 하단에 "캠페인 귀속 합계" 행.
-- **리포트 업로드**: CSV 선택 → dry run 결과(신규/중복/수정 건수, 기간, 합계) → commit. 같은 파일 재업로드는 중복 0(A19).
+- **리포트 업로드**: CSV 선택 → dry run 결과(줄별 서브ID 일치/불일치, 신규/중복/수정/취소 건수, 기간, 합계) → commit. 같은 파일 재업로드는 추가 0(A19). 파트너스 리포트는 실시간이 아니므로 API 경로는 "최근 N일 재동기화"로 같은 엔진을 탄다(API 꺼짐이면 409, 개발은 모의 어댑터).
+  - 리포트 키: 주문번호+상품+서브ID(주문번호가 없으면 날짜+상품+서브ID+순번). 상태·금액은 키에 넣지 않는다. `revenue_events`는 추가 전용: 키의 현재값은 상태(PENDING/CONFIRMED/REVERSED)별 합계이고, 재동기화는 차이만 추가한다(변동 없으면 0건, 금액·상태 변경은 `ADJUSTMENT`, 취소는 `CANCEL_ADJUSTMENT`로 PENDING/CONFIRMED에서 빼고 REVERSED에 더함). 상태는 앞으로만 간다(취소된 주문이 옛 주문 줄 재수신으로 되살아나지 않음).
+  - 서브ID가 발급된 추적 링크와 일치하면 `attribution_level=TRACKING_LINK`(영상×플랫폼), 아니면 `ACCOUNT`(계정 합계 행에만). 클릭 리포트(서브ID×일)는 `analytics_snapshots`(kind `PARTNERS_CLICKS`)에 upsert.
+- **수동 지표**: API 연결이 없는 게시물은 누적 조회수를 수동 입력(`analytics_snapshots.source=MANUAL`). 비운 값은 0이 아니라 없음.
 - **데이터 신선도**: 지표별 마지막 수집 시각, 출처(YouTube Analytics / Instagram Insights / 랜딩 / 파트너스 CSV·API).
-- **API**: [COMM] `GET /campaigns/:id/performance`, `POST /commerce/report-imports` · [신규] `GET /performance/summary`, `GET /performance/videos`, `GET /performance/funnel`.
+- **API (구현)**: `GET /v1/performance/summary`(KPI+퍼널), `GET /v1/performance/videos`(영상×플랫폼, 계정 합계), `GET /v1/performance/report-imports` — 열람 이상. `POST /v1/performance/report-imports {csv, dryRun}`, `POST /v1/performance/partners-sync {days}`, `POST /v1/performance/posts/:postId/metrics` — 소유자·운영자. 다른 기능용 계약: `postViews7d()`, `commissionTotals()`(apps/api/src/platform/growth/metrics.ts, null=데이터 없음).
 
 ### 5.13 W13 시리즈·자동화 규칙
 
@@ -475,6 +480,11 @@ flowchart LR
   REV -- 서브ID 없음 --> CMP[캠페인/계정 단위만]
 ```
 
+- 서브ID는 영상×플랫폼×위치마다 자동 발급(`yt_abc12345_desc`), 프로필 링크 경로에서는 랜딩의 `?src=`에 맞는 플랫폼 카드 링크가 선택된다.
+- 랜딩 공개는 D2 조건(파트너스 활동 페이지 등록+확인 시각)을 만족할 때만. 미공개면 프로필 링크에 공식 링크를 직접 쓴다.
+- 리포트는 실시간이 아님 → 최근 N일 재동기화 + upsert, 수익은 추가 전용 이벤트(정정·취소=조정 이벤트), pending/confirmed/취소 분리.
+- 실제 파트너스 API 호출은 계정 연결·공식 가이드 재확인 전까지 비활성(모의 어댑터만).
+
 ## 7. 사람 프롬프트 피드백 규칙
 
 [SCENE_QUALITY](SCENE_QUALITY.md)의 "검수 모델이 반환한 자유 텍스트는 후속 모델 지시에 포함하지 않는다"는 **자동 QA 모델 출력**에 대한 규칙이며 그대로 유지한다. 아래는 검수자(사람)가 직접 입력한 자연어를 생성 지시에 넣는 새 경로의 규칙이다. 상세 규칙 원문은 [HUMAN_SCENE_FEEDBACK.md](HUMAN_SCENE_FEEDBACK.md)에 둔다. `docs/SCENE_QUALITY.md`는 2026-12-12 현재 `feat/local-inference` 작업 폴더에서 아직 커밋되지 않아 이 브랜치에 없으므로, 그 문서가 커밋된 뒤 HUMAN_SCENE_FEEDBACK.md 끝에 적은 연결 문장 한 줄을 추가한다.
@@ -538,6 +548,8 @@ unique(workspace_id, platform, external_post_id), unique(workspace_id, url). `MA
 | tracking_links | project_id, platform, affiliate_link_id, destination_id, sub_id nullable, official_url, status(`ACTIVE`/`EXPIRED`/`DISABLED`/`SOLD_OUT`), issued_at, approval_id nullable; unique(workspace_id, project_id, platform, affiliate_link_id); unique(workspace_id, sub_id) |
 | landing_pages | handle unique, destination_id(kind=LANDING), disclosure_template_version, published_version, verified_at |
 | landing_items | landing_page_id, tracking_link_id, position, visible, hidden_reason |
+
+`tracking_links`는 실제로 `placement`(기본 `profile`)를 가지며 유일 키는 (workspace, project, platform, placement, affiliate_link_id)와 (workspace, sub_id). 서브ID는 D1에 따라 자동 발급, 승인 무효화 시 `DISABLED`. 랜딩 카드는 영상(프로젝트) 단위로 묶어 보여 주며 `landing_items`는 플랫폼별 링크 행을 가리킨다. 랜딩 클릭은 `click_events`(IP 없음, `consent_scope` NONE/ANALYTICS, `attribution_method` LANDING_CLICK 또는 DWELL:구간; DB 모드에서 `destination_id`는 랜딩 생성 시 만든 LANDING destination). 수익은 `revenue_events`(추가 전용, `commerce_accounts`의 COUPANG_PARTNERS 계정에 귀속, `commerce_report_imports`는 파일 해시당 1행).
 
 랜딩 페이지 카드 집합 변경은 새 `published_version`. 이미 승인된 영상의 CTA 목적지는 "랜딩 페이지"(destination 단위)로 바인딩되며 카드 추가·순서 변경은 기존 승인을 무효화하지 않는다. 단 해당 영상의 카드를 숨기면 그 영상 게시물에 경고를 띄운다(§11-D3에서 확정).
 
@@ -616,8 +628,8 @@ UPDATE는 결과 필드(attempt·render·cost·state)만 허용, 원문·작성�
 
 | ID | 질문 | 제안 기본값 |
 |---|---|---|
-| D1 | 파트너스 API가 서브ID(subId)를 링크 생성·리포트에서 지원하는지 계정에서 확인. 미지원이면 영상별 귀속은 랜딩 클릭까지만 가능 | 확인 전에는 캠페인 단위 귀속만 표시 |
-| D2 | 프로필 링크용 자체 랜딩 페이지가 파트너스 미디어 등록·링크 정책상 허용되는지, 랜딩 도메인을 미디어로 등록할지 | 허용 확인 전 랜딩 공개 비활성, 프로필 링크에 공식 링크 직접 사용 |
+| D1 | 파트너스 API가 서브ID(subId)를 링크 생성·리포트에서 지원하는지 | **결정(지원)**: 딥링크 API(`POST /v2/providers/affiliate_open_api/apis/openapi/v1/deeplink`, body `coupangUrls[]`, `subId`), 검색·골드박스·베스트 카테고리 API가 subId를 받고, 리포트(클릭·주문·취소·수수료)가 subId별로 나뉜다. 영상×플랫폼(×위치)마다 subId 자동 발급(`yt_abc12345_desc`, `[A-Za-z0-9_]`, 짧게, 검증 함수). 리포트는 실시간이 아니므로 최근 N일 재동기화+upsert, pending/confirmed/취소 분리, 수익은 추가 전용 이벤트(취소·정정=조정 이벤트). **실제 엔드포인트·서명·파라미터 제한은 계정 연결 후 공식 가이드로 재확인**, 그 전까지 실제 API 호출 비활성(모의 어댑터만). |
+| D2 | 프로필 링크용 자체 랜딩 페이지가 파트너스 미디어 등록·링크 정책상 허용되는지 | **결정(조건부 허용)**: 랜딩 도메인/URL이 파트너스 활동 페이지로 등록된 경우에만 공개(`landing.partnersActivityUrl` + `partnersActivityRegisteredAt`, 미등록이면 공개 페이지 비활성, `landingPublic()`). 이용자의 명시적 클릭만 subId가 붙은 공식 링크로 이동, 자동·강제 리디렉트·클로킹·URL 숨김 없음, 페이지와 각 카드에 고지. 클릭·체류 분석은 동의 기반(체류는 동의 시에만)+subId 추적. 플랫폼별 외부 링크 정책 체크리스트는 채널 설정에. |
 | D3 | 랜딩 카드 변경(숨김·순서)이 이미 승인된 영상의 승인을 무효화해야 하는가 | 순서 변경은 무효화 안 함, 해당 영상 카드 숨김·링크 교체는 경고 + 재승인 권장(강제는 아님) — 더 엄격히 하려면 강제 재승인 |
 | D4 | 수동 플랫폼(TikTok 등)에 올릴 때도 시스템 승인을 필수로 할지(본 설계: 필수) | 필수 유지 |
 | D5 | 자동화 규칙에서 시안 선택까지 사람이 하는가(본 설계: 사람) 또는 "점수 1위 자동 선택"을 허용하는가. 자동 선택해도 최종 승인은 사람 | 사람 선택 유지 |

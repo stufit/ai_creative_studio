@@ -1,5 +1,6 @@
 import type { Actor, ProjectRecord } from '@acs/orchestrator';
 import type { PlatformContext } from '../context';
+import { commissionTotals } from '../growth/metrics';
 import { notify } from '../notifications/notify';
 
 /**
@@ -233,10 +234,20 @@ export async function dashboard(ctx: PlatformContext, actor: Actor) {
     gpu: { status: q.worker.status, running: q.running.length, queued: q.queued.length },
     /** This KST month, projects created this month. Monthly cap arrives with P1-OPS: null until then. */
     costs: { month, committedKrw: sumKnown(monthCosts.map((c) => c.committedKrw)), settledKrw: sumKnown(monthCosts.map((c) => c.settledKrw)), monthlyCapKrw: null as number | null },
-    /** Commission is the growth feature's (W12); unknown here. */
-    commission7d: { confirmedKrw: null as number | null, pendingKrw: null as number | null },
+    /** Last 7 KST days incl. today, from the growth feature (null until a Partners report was imported). */
+    commission7d: await commission7d(ctx, w, now),
     generatedAt: now.toISOString(),
   };
+}
+
+async function commission7d(ctx: PlatformContext, workspaceId: string, now: Date): Promise<{ confirmedKrw: number | null; pendingKrw: number | null }> {
+  const day = (d: Date) => new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+  try {
+    const r = await commissionTotals(ctx, workspaceId, day(new Date(now.getTime() - 6 * 86_400_000)), day(now));
+    return { confirmedKrw: r.confirmedKrw, pendingKrw: r.pendingKrw };
+  } catch {
+    return { confirmedKrw: null, pendingKrw: null };
+  }
 }
 
 // ---------------------------------------------------------------- costs (§5.15)

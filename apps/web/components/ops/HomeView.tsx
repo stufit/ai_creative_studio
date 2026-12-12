@@ -125,8 +125,8 @@ export function HomeView() {
               <dt>이번 달 예약</dt><dd>{krw(data.costs.committedKrw)}</dd>
               <dt>이번 달 정산</dt><dd>{krw(data.costs.settledKrw)}</dd>
               <dt>월 상한</dt><dd title="상한 설정은 후속(P1-OPS)">{krw(data.costs.monthlyCapKrw)}</dd>
-              <dt>7일 확정 수수료</dt><dd title="데이터 없음">{krw(data.commission7d.confirmedKrw)}</dd>
-              <dt>7일 미확정 수수료</dt><dd title="데이터 없음">{krw(data.commission7d.pendingKrw)}</dd>
+              <dt>7일 확정 수수료</dt><dd title={data.commission7d.confirmedKrw === null ? "리포트 미수입" : undefined}>{krw(data.commission7d.confirmedKrw)}</dd>
+              <dt>7일 미확정 수수료</dt><dd title={data.commission7d.pendingKrw === null ? "리포트 미수입" : undefined}>{krw(data.commission7d.pendingKrw)}</dd>
             </dl>
             <p className={s.small}><Link href="/costs">비용 보기</Link></p>
           </Card>
