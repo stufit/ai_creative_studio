@@ -148,7 +148,9 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
     const b = pgRig(t, { queue, leaseMs: 1500 });
     expect(await fail(() => b.studio.handleJob(stuck!))).toBe('CONFLICT:PROJECT_BUSY'); // A still holds the lease
     await new Promise((res) => setTimeout(res, 1600));
-    await b.studio.handleJob(stuck!); // lease expired → B takes over
+    // Lease expired → B takes over. The attempt is RUNNING with an external id, so B asks its provider about that task
+    // (P1-POLL resume); B's provider has never heard of it → outcome unknown, nothing is submitted.
+    await b.studio.handleJob(stuck!);
     const after = await b.studio.getProject(DEMO.operator, p.id);
     expect([after.state, after.stateReasons]).toEqual(['SUBMIT_UNKNOWN', [`attempt:${inFlight[0]!.id}`]]);
     expect(b.submits()).toBe(0);

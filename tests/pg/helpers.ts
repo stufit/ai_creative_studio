@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { type PrismaClient, createPrismaClient } from '@acs/db';
-import { InMemoryQueue, type JobQueue, Studio } from '@acs/orchestrator';
+import { InMemoryQueue, type JobQueue, type PollPolicyResolver, Studio } from '@acs/orchestrator';
 import { LocalAssetStore, PrismaPersistence, seedDemoDatabase } from '@acs/persistence';
 import { type MockProvider, createMockProviders, loadRegistryFile, mockRegistryEntries } from '@acs/providers';
 import { loadTemplateFile } from '@acs/workflows';
@@ -48,8 +48,17 @@ export async function createTestDb(): Promise<TestDb> {
 export interface PgRig { studio: Studio; persistence: PrismaPersistence; providers: Record<string, MockProvider>; publisher: RecordingPublisher; queue: JobQueue; submits: () => number }
 
 /** A Studio "process": its own Prisma client, providers and (unless shared) queue. Mock providers only. */
-export function pgRig(t: TestDb, o: { queue?: JobQueue; paidCloud?: boolean; paidEnabled?: boolean; withPublisher?: boolean; leaseMs?: number; disable?: string[]; wrap?: (p: Record<string, MockProvider>) => void } = {}): PgRig {
-  const providers = createMockProviders({ includePaidCloud: o.paidCloud });
+export interface PgRigOptions {
+  queue?: JobQueue; paidCloud?: boolean; paidEnabled?: boolean; withPublisher?: boolean; leaseMs?: number; disable?: string[];
+  wrap?: (p: Record<string, MockProvider>) => void;
+  /** The providers of another "process": the orchestrator restarted, the inference worker (and its running tasks) did not. */
+  providers?: Record<string, MockProvider>;
+  /** Engine clock (default: the fixed NOW), poll policy and sleep (defaults: mock models poll without delay; real timer). */
+  now?: () => Date; pollPolicy?: PollPolicyResolver; sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; random?: () => number;
+}
+
+export function pgRig(t: TestDb, o: PgRigOptions = {}): PgRig {
+  const providers = o.providers ?? createMockProviders({ includePaidCloud: o.paidCloud });
   o.wrap?.(providers);
   const registry = loadRegistryFile(resolve(ROOT, 'model-registry.example.json'), mockRegistryEntries(NOW, { includePaidCloud: o.paidCloud }));
   for (const k of o.disable ?? []) registry.models.find((m) => m.key === k)!.enabled = false;
@@ -57,8 +66,8 @@ export function pgRig(t: TestDb, o: { queue?: JobQueue; paidCloud?: boolean; pai
   const publisher = new RecordingPublisher();
   const queue = o.queue ?? new InMemoryQueue();
   const studio = new Studio({
-    registry, providers, template: loadTemplateFile(resolve(ROOT, 'workflow-template.example.json')), persistence, queue, now: () => NOW,
-    paidProvidersEnabled: o.paidEnabled ?? false, publisher: o.withPublisher ? publisher : undefined,
+    registry, providers, template: loadTemplateFile(resolve(ROOT, 'workflow-template.example.json')), persistence, queue, now: o.now ?? (() => NOW),
+    pollPolicy: o.pollPolicy, sleep: o.sleep, random: o.random, paidProvidersEnabled: o.paidEnabled ?? false, publisher: o.withPublisher ? publisher : undefined,
   });
   return { studio, persistence, providers, publisher, queue, submits: () => Object.values(providers).reduce((n, p) => n + p.submitCount(), 0) };
 }

@@ -10,10 +10,13 @@ async function main(): Promise<void> {
   const queue = new BullMqQueue(connection, name);
   const { studio, close } = await createStudioFromEnv(process.env, queue);
   const worker = startWorker(connection, (job) => studio.handleJob(job), name);
-  worker.on('failed', (job, err) => console.error('[worker] job failed', job?.id, err.message));
+  // Most "failures" here are deliveries refused because another worker holds the project; they are retried (see QueueTuning).
+  worker.on('failed', (job, err) => console.error('[worker] job failed', job?.id, `attempt ${job?.attemptsMade ?? '?'}/${job?.opts.attempts ?? '?'}`, err.message));
   // Outbox rows written by a process that died before relaying them are picked up here.
   const relay = setInterval(() => { studio.relayOutbox().catch((e) => console.error('[worker] outbox relay failed', (e as Error).message)); }, 2000);
-  const stop = async () => { clearInterval(relay); await worker.close(); await queue.close(); await close(); process.exit(0); };
+  // A node may be minutes into waiting on a provider. interrupt() makes it stop polling now (attempt stays RUNNING, lease is
+  // released), so close() returns promptly and the retried job resumes the same provider task on whichever worker is up.
+  const stop = async () => { clearInterval(relay); studio.interrupt(); await worker.close(); await queue.close(); await close(); process.exit(0); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
   console.log('[worker] listening | store:', studio.durable ? 'postgresql' : 'in-memory');
 }

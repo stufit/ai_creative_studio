@@ -30,7 +30,11 @@ export interface ProjectRecord {
   createdAt: string; updatedAt: string;
 }
 export type AttemptState = 'SUBMITTING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'SUBMIT_UNKNOWN' | 'NOT_ACCEPTED';
-export interface GenerationAttempt { id: string; jobId: string; attemptNo: number; modelKey: string; provider: string; location: 'LOCAL' | 'CLOUD'; externalId?: string; state: AttemptState; reservedKrw: number; error?: string }
+export interface GenerationAttempt {
+  id: string; jobId: string; attemptNo: number; modelKey: string; provider: string; location: 'LOCAL' | 'CLOUD'; externalId?: string; state: AttemptState; reservedKrw: number; error?: string;
+  /** When the provider accepted the task. The poll deadline counts from here, also after a resume in another process. */
+  submittedAt?: string;
+}
 export interface GenerationJob { id: string; workspaceId: string; projectId: string; sceneId: string | null; nodeKey: string; capability: string; logicalKey: string; inputHash: string; state: 'PENDING' | 'SUCCEEDED' | 'FAILED'; artifact?: { uri: string; sha256: string; json?: unknown; durationMs?: number; modelKey: string } }
 export interface LedgerEntry { eventKey: string; workspaceId: string; projectId: string; attemptId: string | null; type: 'RESERVE' | 'SETTLE' | 'RELEASE'; amountKrw: number; providerMicrosUsd: number | null; fxUsdKrw: number; at: string }
 export interface RenderRecord { id: string; projectId: string; version: number; output: RenderOutput; editSpec: EditSpec }

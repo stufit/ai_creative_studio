@@ -40,7 +40,10 @@ const runtimeOf = (p: ProjectRecord): Runtime => ({
 export interface PrismaPersistenceOptions {
   /** Reads asset bytes (product images are composited byte-for-byte, so the engine needs them). */
   blobs?: AssetBlobStore;
-  /** How long a worker may hold a project before another worker may take over (crash recovery). */
+  /**
+   * How long a worker may hold a project without a heartbeat before another worker may take over (crash recovery).
+   * Nodes that wait on a provider renew it every leaseMs / 3, so it bounds silence, not node duration. Default 15 min.
+   */
   leaseMs?: number;
 }
 
@@ -76,6 +79,11 @@ export class PrismaPersistence implements Persistence {
     const release = async () => {
       if (lease && pid) await this.db.project.updateMany({ where: { id: pid, leaseOwner: lease }, data: { leaseOwner: null, leaseExpiresAt: null } });
     };
+    // Heartbeat for nodes that wait on a provider longer than one lease. Same owner-token guard as release():
+    // once another worker has taken the project (or we released it) this matches no row and reports false.
+    const renewLease = lease && pid ? async () => (await this.db.$executeRaw`
+      UPDATE projects SET lease_expires_at = now() + (${this.leaseMs} * interval '1 millisecond')
+      WHERE id = ${pid}::uuid AND workspace_id = ${w}::uuid AND lease_owner = ${lease}`) === 1 : undefined;
     try {
       const fingerprints = new Map<string, string>();
       const track = (kind: string, id: string, v: unknown) => fingerprints.set(`${kind}:${id}`, canonicalJson(v));
@@ -153,7 +161,7 @@ export class PrismaPersistence implements Persistence {
         for (const a of store.authorizations) track('authorization', a.id, a);
         for (const j of store.publishJobs) track('publish', j.id, j);
       };
-      return { store, ledger: this.ledger(), recordAttempt, commit, release };
+      return { store, ledger: this.ledger(), recordAttempt, commit, release, renewLease, leaseMs: renewLease ? this.leaseMs : undefined };
     } catch (e) { await release(); throw e; }
   }
 
@@ -237,7 +245,11 @@ export class PrismaPersistence implements Persistence {
     });
   }
   private async writeAttempt(tx: Tx, w: string, a: GenerationAttempt): Promise<void> {
-    const mutable = { state: a.state, externalId: a.externalId ?? null, errorCode: a.error?.slice(0, 500) ?? null, reservedKrw: a.reservedKrw, completedAt: TERMINAL_ATTEMPT.has(a.state) ? new Date() : null };
+    const mutable = {
+      state: a.state, externalId: a.externalId ?? null, errorCode: a.error?.slice(0, 500) ?? null, reservedKrw: a.reservedKrw, completedAt: TERMINAL_ATTEMPT.has(a.state) ? new Date() : null,
+      // Once the provider accepted the task, submitted_at is the acceptance time on the engine clock (poll deadline origin).
+      ...(a.submittedAt ? { submittedAt: new Date(a.submittedAt) } : {}),
+    };
     await tx.generationAttempt.upsert({
       where: { id: a.id },
       create: { id: a.id, workspaceId: w, jobId: a.jobId, attemptNo: a.attemptNo, provider: a.provider, modelKey: a.modelKey, executionLocation: a.location, submittedAt: new Date(), ...mutable },
@@ -335,7 +347,7 @@ export class PrismaPersistence implements Persistence {
       const job: GenerationJob = { id: j.id, workspaceId: w, projectId: pid, sceneId: j.sceneKey, nodeKey: j.nodeKey, capability: j.capability, logicalKey: j.logicalKey, inputHash: j.inputHash, state: JOB_FROM_DB[j.state]!, artifact: opt(j.artifactJson) as GenerationJob['artifact'] };
       s.jobs.set(job.id, job); track('job', job.id, job);
       for (const a of j.generationAttempts) {
-        const attempt: GenerationAttempt = { id: a.id, jobId: j.id, attemptNo: a.attemptNo, modelKey: a.modelKey, provider: a.provider, location: a.executionLocation, externalId: opt(a.externalId), state: ATTEMPT_FROM_DB[a.state]!, reservedKrw: a.reservedKrw, error: opt(a.errorCode) };
+        const attempt: GenerationAttempt = { id: a.id, jobId: j.id, attemptNo: a.attemptNo, modelKey: a.modelKey, provider: a.provider, location: a.executionLocation, externalId: opt(a.externalId), state: ATTEMPT_FROM_DB[a.state]!, reservedKrw: a.reservedKrw, error: opt(a.errorCode), submittedAt: opt(iso(a.submittedAt)) };
         s.attempts.push(attempt); track('attempt', attempt.id, attempt);
       }
     }
