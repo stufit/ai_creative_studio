@@ -15,3 +15,13 @@ coverage/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Smoke media inputs are local-only: their rights are not cleared for the repository.
+services/local-inference/smoke/inputs/**/*.png
+services/local-inference/smoke/inputs/**/*.jpg
+services/local-inference/smoke/inputs/**/*.jpeg
+services/local-inference/smoke/inputs/**/*.webp
+services/local-inference/smoke/inputs/**/*.mp4
+services/local-inference/smoke/inputs/**/*.mov
+services/local-inference/smoke/inputs/**/*.wav
+services/local-inference/smoke/inputs/**/*.mp3
