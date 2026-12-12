@@ -3,7 +3,8 @@
  * Every AI model — local or cloud, free or paid — is reached only through GenerationProvider.
  */
 export const CAPABILITIES = ['MOTION_TRANSFER', 'CHARACTER_REPLACE', 'IMAGE_TO_VIDEO', 'IMAGE_GENERATE', 'IMAGE_EDIT',
-  'SCRIPT', 'TTS', 'STT', 'QUALITY_CHECK', 'PERFORMANCE_TRANSFER', 'AUDIO_DRIVEN_LIPSYNC', 'VIDEO_EDIT'] as const;
+  'SCRIPT', 'TTS', 'STT', 'QUALITY_CHECK', 'PERFORMANCE_TRANSFER', 'AUDIO_DRIVEN_LIPSYNC', 'VIDEO_EDIT',
+  'TEXT_TO_VIDEO', 'AUDIO_TO_VIDEO'] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
 export type TaskState = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN' | 'CANCELED';
