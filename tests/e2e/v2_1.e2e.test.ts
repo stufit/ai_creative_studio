@@ -1,3 +1,4 @@
+import { sha256Hex } from '@acs/contracts';
 import { MockProvider, LOCAL_WORKER_PROVIDER_KEY } from '@acs/providers';
 import { describe, expect, it } from 'vitest';
 import { DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
@@ -95,11 +96,39 @@ it('passes explicit motion roles and structured script and QA prompts to the loc
     executionMode: dance.executionMode,
   });
   expect(local.submits.find((req) => req.capability === 'SCRIPT')?.prompt).toContain(`"format":"${dance.format}"`);
-  expect(local.submits.find((req) => req.capability === 'QUALITY_CHECK')?.prompt).toContain('motionSimilarity');
+  const quality = local.submits.find((req) => req.capability === 'QUALITY_CHECK')!;
+  expect(quality.prompt).toContain('motionSimilarity');
+  expect(quality.options.inputRoles).toEqual({
+    [quality.inputAssetIds[0]!]: 'video', [dance.input.motionAssetId]: 'reference_video',
+  });
   const ad = example('own_product');
   await createAndRun(r, ad);
   const adScript = local.submits.filter((req) => req.capability === 'SCRIPT').at(-1)?.prompt;
   expect(adScript).toContain(ad.input.claimIds[0]);
   expect(adScript).toContain('productAssetIds');
   expect(local.submits.filter((req) => req.capability === 'QUALITY_CHECK').at(-1)?.prompt).toContain('productAccuracy');
+});
+
+it('binds the background and occlusion mask to the scoped asset rights and composite hashes', async () => {
+  const r = rig();
+  for (const id of ['backdrop', 'mask']) {
+    const bytes = new TextEncoder().encode(id);
+    r.store.assets.set(id, {
+      id, workspaceId: DEMO.operator.workspaceId, kind: 'PRODUCT_IMAGE', bytes, mime: 'image/png',
+      sha256: sha256Hex(bytes), rightsId: 'rights_demo',
+    });
+  }
+  const p = await createAndRun(r, example('own_product', (req) => {
+    req.input.compositeBackgroundAssetId = 'backdrop';
+    req.input.compositeOcclusionAssetId = 'mask';
+  }));
+  expect(p.state).toBe('REVIEW_REQUIRED');
+  expect(p.scenes.s4?.composite).toMatchObject({
+    backgroundSha256: r.store.assets.get('backdrop')!.sha256, occlusionSha256: r.store.assets.get('mask')!.sha256,
+  });
+  const missing = await createAndRun(r, example('own_product', (req) => {
+    req.input.compositeBackgroundAssetId = 'missing';
+  }));
+  expect(missing.state).toBe('BLOCKED_RIGHTS');
+  expect(missing.stateReasons).toContain('ASSET_MISSING:missing');
 });

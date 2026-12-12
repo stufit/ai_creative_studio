@@ -145,6 +145,7 @@ Profile keys for the packs on this machine:
 | profileKey | Pack (`models/…`) | Capabilities | Input roles |
 |---|---|---|---|
 | `qwen35.9b.mlx` | `mlx-community/Qwen3.5-9B-4bit` | SCRIPT | — |
+| `qwen35.9b.mlx.quality` | Same pack through mlx-vlm | QUALITY_CHECK | `video`, optional `reference_video` and `product_reference` |
 | `flux2.klein4b.mlx` | `mlx-community/flux2-klein-4b-4bit` | IMAGE_GENERATE, IMAGE_EDIT | IMAGE_EDIT: `source_image` |
 | `qwen.tts.0.6b.customvoice` | `mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16` | TTS | — |
 | `qwen.tts.1.7b.customvoice` | `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16` | TTS | — |
@@ -155,8 +156,9 @@ Profile keys for the packs on this machine:
 | `wan22.animate.mlx.move` | `Wan-AI/Wan2.2-Animate-14B` | MOTION_TRANSFER, CHARACTER_ANIMATION | `driving_video`, `character_image` |
 | `wan22.animate.mlx.mix` | `Wan-AI/Wan2.2-Animate-14B` | CHARACTER_REPLACEMENT | `source_video`, `character_image`, `mask` |
 
-SCRIPT and STT results are a single `application/json` artifact (`role: "json"`). TTS is `audio/wav` (`role: "audio"`),
+SCRIPT, QUALITY_CHECK and STT results are a single `application/json` artifact (`role: "json"`). TTS is `audio/wav` (`role: "audio"`),
 images `image/png` (`role: "image"`), video `video/mp4` (`role: "video"`).
+QUALITY_CHECK samples four ordered frames from the candidate, up to four from a supplied motion reference, and accepts one registered product image as an optional visual reference. The JSON envelope contains the model text and `json: {hardFails, rubric}`. This frame-based scoring is applied together with the engine's rights, compliance and full-decode checks.
 
 ## 6. NestJS side (shared filesystem in development)
 

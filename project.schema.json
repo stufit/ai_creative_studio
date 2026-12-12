@@ -194,6 +194,16 @@
             "STATIC_MOTION"
           ]
         },
+        "compositeBackgroundAssetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "compositeOcclusionAssetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
         "audioAssetId": {
           "type": "string",
           "minLength": 1,
@@ -437,6 +447,16 @@
                 {
                   "required": [
                     "destinationId"
+                  ]
+                },
+                {
+                  "required": [
+                    "compositeBackgroundAssetId"
+                  ]
+                },
+                {
+                  "required": [
+                    "compositeOcclusionAssetId"
                   ]
                 },
                 {

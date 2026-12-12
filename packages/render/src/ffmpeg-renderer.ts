@@ -259,12 +259,21 @@ export class FfmpegRenderer implements Renderer {
     if (strategy !== 'LOCKED_COMPOSITE' && strategy !== 'STATIC_MOTION') {
       throw new RenderError('INVALID_SPEC', `A PNG composite cannot materialize ${strategy}`);
     }
-    if (input.backgroundSha256 !== null || ![x, y, scale, rotationDeg].every(Number.isFinite) || scale <= 0 || scale > 1) {
-      throw new RenderError('INVALID_SPEC', 'Unsupported composite background or transform');
+    if (![x, y, scale, rotationDeg].every(Number.isFinite) || scale <= 0 || scale > 1) {
+      throw new RenderError('INVALID_SPEC', 'Unsupported composite transform');
     }
     const product = sharp(input.sourceBytes);
     if ((await product.metadata()).format !== 'png') throw new RenderError('INVALID_SPEC', 'Locked composite requires a PNG product asset');
     const { width, height } = DELIVERY_SPEC;
+    if ((input.backgroundBytes ? sha256Hex(input.backgroundBytes) : null) !== input.backgroundSha256) {
+      throw new RenderError('SOURCE_HASH_MISMATCH', 'Composite background bytes differ from the registered hash');
+    }
+    let mask: Buffer | undefined;
+    if (input.occlusionBytes) {
+      const source = sharp(input.occlusionBytes);
+      if ((await source.metadata()).format !== 'png') throw new RenderError('INVALID_SPEC', 'Composite occlusion mask must be a PNG');
+      mask = await source.removeAlpha().greyscale().resize(width, height, { fit: 'fill', kernel: 'nearest' }).raw({ depth: 'uchar' }).toBuffer();
+    }
     const rotated = await product.resize({
       width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), fit: 'inside',
       withoutEnlargement: true, kernel: 'nearest',
@@ -279,9 +288,26 @@ export class FfmpegRenderer implements Renderer {
     const canvas = Buffer.alloc(width * height * 4);
     const rowBytes = info.width * 4;
     for (let row = 0; row < info.height; row += 1) {
-      data.copy(canvas, ((top + row) * width + left) * 4, row * rowBytes, (row + 1) * rowBytes);
+      const canvasStart = (top + row) * width + left;
+      data.copy(canvas, canvasStart * 4, row * rowBytes, (row + 1) * rowBytes);
+      if (!mask) continue;
+      for (let column = 0; column < info.width; column += 1) {
+        const offset = canvasStart + column;
+        const alpha = offset * 4 + 3;
+        canvas[alpha] = Math.round(canvas[alpha]! * (255 - mask[offset]!) / 255);
+      }
     }
-    const image = await sharp(canvas, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    const layer = { width, height, channels: 4 as const };
+    let composition = sharp(canvas, { raw: layer });
+    if (input.backgroundBytes) {
+      const background = sharp(input.backgroundBytes);
+      const { format } = await background.metadata();
+      if (format !== 'png' && format !== 'jpeg' && format !== 'webp') {
+        throw new RenderError('INVALID_SPEC', 'Composite background must be PNG, JPEG or WebP');
+      }
+      composition = background.rotate().resize(width, height, { fit: 'cover' }).composite([{ input: canvas, raw: layer }]);
+    }
+    const image = await composition.png().toBuffer();
     const sha256 = sha256Hex(image);
     const dir = join(this.outDir, 'composites'), name = `${sha256}.png`;
     await mkdir(dir, { recursive: true });

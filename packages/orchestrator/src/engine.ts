@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   AUDIO_STRATEGIES, RENDER_STRATEGIES, SCENE_PURPOSES, type BlockedState, type Capability, type CostEstimate, DomainError, type GenerationProvider, type MoneyMicros, type ProjectState,
   type ProviderArtifact, type ProviderTask, type Storyboard, SubmitUnknownError, type TaskState, TransientProviderError,
-  assertTransition, canTransition, hashJson, isCommercial, parseStoryboard,
+  assertTransition, canTransition, hashJson, isCommercial, parseStoryboard, sha256Hex,
 } from '@acs/contracts';
 import {
   adCompliance, claimIssues, destinationIssues, isRestrictedCategory, offerIssues, requiredDisclosures, rightsIssues,
@@ -66,7 +66,7 @@ type Outcome = { ok: true; result: ProviderResult } | { ok: false; error: string
 interface CallSpec {
   nodeKey: string; sceneId: string | null; capability: Capability; inputAssetIds: string[];
   prompt?: string; durationSec?: number; options: Record<string, unknown>; generationNo: number;
-  localPrompt?: string; inputRoles?: Record<string, string>;
+  localPrompt?: string; inputRoles?: Record<string, string>; localInputAssetIds?: string[];
 }
 
 export class Engine {
@@ -118,6 +118,8 @@ export class Engine {
     const variant = pv?.variants.find((v) => v.id === i.variantId);
     return {
       ...base,
+      ...(i.compositeBackgroundAssetId && { compositeBackground: asset(i.compositeBackgroundAssetId), compositeBackgroundRights: rights(s.scoped(s.assets, w, i.compositeBackgroundAssetId)?.rightsId) }),
+      ...(i.compositeOcclusionAssetId && { compositeOcclusion: asset(i.compositeOcclusionAssetId), compositeOcclusionRights: rights(s.scoped(s.assets, w, i.compositeOcclusionAssetId)?.rightsId) }),
       productVersion: pv ? { id: pv.id, productId: pv.productId, category: pv.category, attributes: pv.attributes, brandVersionId: pv.brandVersionId } : null,
       variant: variant ? { id: variant.id, sku: variant.sku, assets: variant.assetIds.map((a) => asset(a)) } : null,
       brandVersionId: s.scoped(s.brandVersions, w, i.brandVersionId)?.id ?? null,
@@ -208,6 +210,14 @@ export class Engine {
       const a = s.scoped(s.assets, w, id);
       if (!a) { issues.push(`ASSET_MISSING:${id}`); continue; }
       issues.push(...rightsIssues(s.scoped(s.rights, w, a.rightsId), need).map((x) => `${x}:${id}`));
+    }
+    for (const id of [i.compositeBackgroundAssetId, i.compositeOcclusionAssetId]) {
+      if (!id) continue;
+      const asset = s.scoped(s.assets, w, id);
+      if (!asset) { issues.push(`ASSET_MISSING:${id}`); continue; }
+      const supported = id === i.compositeOcclusionAssetId ? ['image/png'] : ['image/png', 'image/jpeg', 'image/webp'];
+      if (!supported.includes(asset.mime)) issues.push(`COMPOSITE_INPUT_UNSUPPORTED:${id}`);
+      issues.push(...rightsIssues(s.scoped(s.rights, w, asset.rightsId), { ...need, externalTransfer: false }).map((x) => `${x}:${id}`));
     }
     return issues;
   }
@@ -350,13 +360,19 @@ export class Engine {
 
   private async nComposite(p: ProjectRecord, onlyLegacy = false): Promise<void> {
     const store = this.d.store;
+    const { compositeBackgroundAssetId, compositeOcclusionAssetId } = p.request.input;
+    const background = store.scoped(store.assets, p.workspaceId, compositeBackgroundAssetId);
+    const occlusion = store.scoped(store.assets, p.workspaceId, compositeOcclusionAssetId);
     for (const s of p.storyboard!.scenes.filter((x) => x.renderStrategy !== 'GENERATIVE')) {
       const st = p.scenes[s.sceneId]!;
       if (onlyLegacy && !st.media?.uri.startsWith('composite://')) continue;
       const assetId = s.productAssetIds[0];
       const asset = store.scoped(store.assets, p.workspaceId, assetId);
       if (!asset) block('BLOCKED_RIGHTS', [`ASSET_MISSING:${assetId}`]);
-      const input = { scene: s, productAssetId: asset!.id, sourceBytes: asset!.bytes, backgroundSha256: null };
+      if (background && sha256Hex(background.bytes) !== background.sha256) throw new Halt('FAILED', [`COMPOSITE_HASH_MISMATCH:${background.id}`]);
+      if (occlusion && sha256Hex(occlusion.bytes) !== occlusion.sha256) throw new Halt('FAILED', [`COMPOSITE_HASH_MISMATCH:${occlusion.id}`]);
+      const input = { scene: s, productAssetId: asset!.id, sourceBytes: asset!.bytes,
+        backgroundSha256: background?.sha256 ?? null, backgroundBytes: background?.bytes, occlusionBytes: occlusion?.bytes };
       const out = this.d.renderer.composite ? await this.d.renderer.composite(input) : lockedComposite(input);
       st.composite = out.manifest;
       st.media = { uri: out.uri, sha256: out.sha256 };
@@ -383,7 +399,13 @@ export class Engine {
           visualDescription: s.visualDescription, onScreenText: s.onScreenText, productAssetIds: s.productAssetIds,
           approvedClaims, product: product && { category: product.category, attributes: product.attributes } }),
       ].join('\n');
-      const a = await this.call(p, { nodeKey: 'scene_qa', sceneId: s.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [st.media.sha256], localPrompt, options: { rubric: ad ? 'AD' : 'MOTION', sceneId: s.sceneId }, generationNo: st.generationNo });
+      const inputRoles = { [st.media.sha256]: 'video' };
+      const motionReference = p.request.input.motionAssetId;
+      const productReference = s.productAssetIds[0];
+      if (motionReference) inputRoles[motionReference] = 'reference_video';
+      if (productReference) inputRoles[productReference] = 'product_reference';
+      const a = await this.call(p, { nodeKey: 'scene_qa', sceneId: s.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [st.media.sha256],
+        localPrompt, inputRoles, localInputAssetIds: Object.keys(inputRoles), options: { rubric: ad ? 'AD' : 'MOTION', sceneId: s.sceneId }, generationNo: st.generationNo });
       const j = (a.json ?? {}) as { hardFails?: string[]; rubric?: Record<string, number> };
       const hardFails = j.hardFails ?? [];
       const r = scoreRubric(ad ? AD_RUBRIC : MOTION_RUBRIC, j.rubric ?? {}, hardFails);
@@ -511,7 +533,7 @@ export class Engine {
       // Existing logical jobs keep their identity across the adapter upgrade, including accepted tasks being resumed.
       const local = provider.key === LOCAL_WORKER_PROVIDER_KEY;
       const options = local ? { ...spec.options, executionMode: p.request.executionMode, ...(spec.inputRoles && { inputRoles: spec.inputRoles }) } : spec.options;
-      const req = { jobId: job.id, attemptId: attempt.id, workspaceId: p.workspaceId, capability: spec.capability, modelKey: model.key, inputAssetIds: spec.inputAssetIds, prompt: local ? spec.localPrompt ?? spec.prompt : spec.prompt, durationSec: spec.durationSec, width: DELIVERY_SPEC.width, height: DELIVERY_SPEC.height, options };
+      const req = { jobId: job.id, attemptId: attempt.id, workspaceId: p.workspaceId, capability: spec.capability, modelKey: model.key, inputAssetIds: local ? spec.localInputAssetIds ?? spec.inputAssetIds : spec.inputAssetIds, prompt: local ? spec.localPrompt ?? spec.prompt : spec.prompt, durationSec: spec.durationSec, width: DELIVERY_SPEC.width, height: DELIVERY_SPEC.height, options };
       const est = await provider.estimateCost(req);
       const estimateKrw = est.currency === 'USD' ? usdMicrosToKrw(est.upperBoundMicros, this.d.fx) : Math.ceil(est.upperBoundMicros / 1_000_000);
       // ADR-0006: mode, paid-call and fallback authorizations are checked before anything leaves the process.

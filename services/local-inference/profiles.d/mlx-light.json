@@ -1,6 +1,46 @@
 {
   "profiles": [
     {
+      "profileKey": "qwen35.9b.mlx.quality",
+      "profileRevision": "2026-12-12.1",
+      "executionBackend": "MLX_NATIVE",
+      "capabilities": [
+        "QUALITY_CHECK"
+      ],
+      "inputRoles": {
+        "QUALITY_CHECK": [
+          "video"
+        ]
+      },
+      "supportedOutputs": [],
+      "venv": "mlx-text",
+      "runner": "mlx_vlm_quality.py",
+      "modelDir": "mlx-community/Qwen3.5-9B-4bit",
+      "source": {
+        "repo": "https://pypi.org/project/mlx-vlm/",
+        "commit": null,
+        "packages": {
+          "mlx": "0.32.5",
+          "mlx-metal": "0.32.5",
+          "transformers": "5.27.1",
+          "tokenizers": "0.23.3",
+          "numpy": "2.5.5",
+          "mlx-vlm": "0.8.4"
+        },
+        "python": "3.12.15",
+        "model": {
+          "repo": "mlx-community/Qwen3.5-9B-4bit",
+          "revision": "8b2b98c00a6b4d291155e4890773ca8f769aee53"
+        }
+      },
+      "options": {
+        "defaultSeed": 0
+      },
+      "timeoutSec": 900,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
       "profileKey": "qwen35.9b.mlx",
       "profileRevision": "2026-12-12.1",
       "executionBackend": "MLX_NATIVE",
@@ -27,7 +67,7 @@
       },
       "timeoutSec": 900,
       "enabled": true,
-      "smokeStatus": "NOT_RUN"
+      "smokeStatus": "FAIL"
     },
     {
       "profileKey": "flux2.klein4b.mlx",
@@ -56,7 +96,7 @@
       },
       "timeoutSec": 900,
       "enabled": true,
-      "smokeStatus": "NOT_RUN"
+      "smokeStatus": "PASS"
     },
     {
       "profileKey": "qwen.tts.0.6b.customvoice",
@@ -84,7 +124,7 @@
       },
       "timeoutSec": 600,
       "enabled": true,
-      "smokeStatus": "NOT_RUN"
+      "smokeStatus": "PASS"
     },
     {
       "profileKey": "qwen.tts.1.7b.customvoice",
@@ -112,7 +152,7 @@
       },
       "timeoutSec": 600,
       "enabled": true,
-      "smokeStatus": "NOT_RUN"
+      "smokeStatus": "PASS"
     },
     {
       "profileKey": "whisper.local",
@@ -138,7 +178,7 @@
       },
       "timeoutSec": 600,
       "enabled": true,
-      "smokeStatus": "NOT_RUN"
+      "smokeStatus": "PASS"
     }
   ]
 }

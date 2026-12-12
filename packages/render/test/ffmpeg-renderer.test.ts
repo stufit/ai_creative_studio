@@ -127,6 +127,22 @@ describe.skipIf(!HAS_FFMPEG)('FfmpegRenderer [requires ffmpeg + ffprobe]', () =>
     spec.clips[0] = { ...spec.clips[0]!, sourceUri: c.uri, sourceSha256: c.sha256 };
     const output = await r.render(spec);
     expect(output.probe).toMatchObject({ width: 1080, height: 1920, fps: 30, videoCodec: 'h264', audioCodec: 'aac', decodedOk: true });
+
+    const background = await sharp({ create: { width: 32, height: 56, channels: 3, background: '#b42231' } }).png().toBuffer();
+    const opaqueProduct = await sharp({ create: { width: 20, height: 12, channels: 4, background: '#23579b' } }).png().toBuffer();
+    // The white right half hides the foreground. The black left half preserves the original product pixels.
+    const mask = await sharp(Buffer.from([0, 255]), { raw: { width: 2, height: 1, channels: 1 } }).png().toBuffer();
+    const layered = await r.composite({
+      scene, productAssetId: 'product', sourceBytes: opaqueProduct, backgroundSha256: sha256Hex(background),
+      backgroundBytes: background, occlusionBytes: mask,
+    });
+    expect(layered.manifest).toMatchObject({ backgroundSha256: sha256Hex(background), occlusionSha256: sha256Hex(mask) });
+    const layeredPng = join(outDir, 'composites', `${layered.sha256}.png`);
+    const pixels = await sharp(layeredPng).extract({ left: 539, top: 1050, width: 2, height: 1 }).removeAlpha().raw().toBuffer();
+    expect([...pixels]).toEqual([0x23, 0x57, 0x9b, 0xb4, 0x22, 0x31]);
+    await expect(r.composite({
+      scene, productAssetId: 'product', sourceBytes: png, backgroundSha256: '0'.repeat(64), backgroundBytes: background,
+    })).rejects.toMatchObject({ code: 'SOURCE_HASH_MISMATCH' });
   }, T);
 
   it('A26 (3 s): 3-scene spec renders to the delivery contract and passes the technical gate', async () => {

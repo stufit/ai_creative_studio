@@ -30,7 +30,7 @@
 | P1-AUTH | 세션/OAuth 인증, 역할 미들웨어, 고객 검수자 범위 | P1-DB-REPO | 헤더 인증 제거, A29 API 테스트 |
 | P1-PRODUCT-API | 제품·브랜드·claim·캠페인·목적지 등록 API와 불변 버전 | P1-DB-REPO | COMM §7 라우트, A07·A08 API 테스트 |
 | P1-RENDER-FFMPEG | FFmpeg 렌더러(argv 호출, 격리 디렉터리), ffprobe + 전체 decode. `ACS_RENDERER=ffmpeg`로 활성화 | — | 실제 1080×1920 30fps MP4, A26·T14 |
-| P1-COMPOSITE | 🟡 투명 PNG 제품의 픽셀 보존 합성 및 렌더. 외부 배경·가림 검증은 이후 작업 | P1-RENDER-FFMPEG | 원본 대비 제품 영역 차이 0, A11·A12 실제 이미지로 |
+| P1-COMPOSITE | 투명 PNG 제품 합성, 권리 확인된 배경 이미지와 PNG 가림 마스크, 레이어별 해시·픽셀 검증 | P1-RENDER-FFMPEG | 원본 대비 제품 영역 차이 0, A11·A12 실제 이미지로 |
 | P1-POLL | 노드 내 지수 backoff, lease 갱신, 수락된 작업 재개. [ADR-0012](adr/0012-provider-polling.md). Webhook 수신·서명·재생 방지는 P1-CLOUD-ADAPTER에서 처리 | P1-DB-REPO | T05, A28 |
 | P1-LOCAL-WORKER | 🟡 진행 중 (2026-12-12) — Python Local Inference Worker(`services/local-inference`). `/v1` HTTP 계약, SQLite 작업 저장, 멱등 수락, 단일 GPU 슬롯·호스트 잠금, subprocess 러너, 리소스 계측. 규약: `services/local-inference/PROTOCOL.md` | `local-worker.schema.json` | 계약 테스트 통과, Mock 러너로 수락→진행→결과 등록 |
 | P1-LOCAL-RUNNERS | 🟡 진행 중 (2026-12-12) — MLX 러너와 1~3초 smoke: Qwen3.5 9B(SCRIPT), FLUX.2 Klein 4B(이미지), Qwen3-TTS 0.6B·1.7B, Whisper Turbo, LTX 2.5 Q4/Q8, Wan2.2 TI2V 5B. Wan2.2 Animate는 실행 경로 조사. (v2.1에서 Ollama·ComfyUI 대신 MLX 네이티브가 1차 경로) | P1-LOCAL-WORKER, 모델 다운로드(완료) | 모델별 smoke 결과와 메모리 계측을 `services/local-inference/smoke/`에 기록, T07 |

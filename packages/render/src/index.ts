@@ -8,18 +8,20 @@ export interface Transform2D { x: number; y: number; scale: number; rotationDeg:
  * its pixels are never regenerated. The manifest records the exact source hash so compliance can verify fidelity.
  */
 export interface CompositeManifest {
-  sceneId: string; productAssetId: string; sourceSha256: string; backgroundSha256: string | null;
+  sceneId: string; productAssetId: string; sourceSha256: string; backgroundSha256: string | null; occlusionSha256?: string;
   transform: Transform2D; strategy: Scene['renderStrategy'];
 }
 export interface CompositeOutput { manifest: CompositeManifest; sha256: string; uri: string; durationMs: number }
 
 export interface CompositeInput {
-  scene: Scene; productAssetId: string; sourceBytes: Uint8Array; backgroundSha256: string | null; transform?: Transform2D;
+  scene: Scene; productAssetId: string; sourceBytes: Uint8Array; backgroundSha256: string | null;
+  backgroundBytes?: Uint8Array; occlusionBytes?: Uint8Array; transform?: Transform2D;
 }
 export function lockedComposite(i: CompositeInput): CompositeOutput {
   const manifest: CompositeManifest = {
     sceneId: i.scene.sceneId, productAssetId: i.productAssetId, sourceSha256: sha256Hex(i.sourceBytes),
-    backgroundSha256: i.backgroundSha256, transform: i.transform ?? { x: 0.5, y: 0.55, scale: 0.6, rotationDeg: 0 },
+    backgroundSha256: i.backgroundSha256,
+    ...(i.occlusionBytes && { occlusionSha256: sha256Hex(i.occlusionBytes) }), transform: i.transform ?? { x: 0.5, y: 0.55, scale: 0.6, rotationDeg: 0 },
     strategy: i.scene.renderStrategy,
   };
   const sha256 = hashJson(manifest);

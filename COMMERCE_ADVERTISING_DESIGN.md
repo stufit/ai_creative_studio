@@ -81,6 +81,8 @@ v2.1 실행 프로필에서 승인된 SCRIPT (GPT/Claude), IMAGE_GENERATE_EDIT (
 
 기본 LOCKED_COMPOSITE: 원본 RGBA → 실제 제품 영역 보존 → 배경만 생성 → 2D transform(위치·균일 scale·회전), 원본 RGB/alpha 유지 → shadow를 별도 레이어로 합성 → 승인된 로고/텍스트 overlay → render. 원근이 필요한 장면은 실제 촬영 각도별 파일/검증 3D를 사용한다. 평면 PNG를 비틀어 제품 치수를 가짜로 표현하지 않는다. AI 손이 제품을 잡는 장면은 원본 가림 마스크/실촬영 우선. 프로젝트가 LOCKED_COMPOSITE라면 제품을 묘사하는 샷에는 잠금 합성/실촬영/검증된 원본이 있어야 한다. 생성형 배경이 실제 상품을 허위로 보여주지 않도록 검사한다. 마지막 3~5초는 실제 제품 packshot + CTA; 모든 이전 제품 노출도 동일 기준 적용.
 
+FFmpeg 경로에서 프로젝트 `input.compositeBackgroundAssetId`와 `input.compositeOcclusionAssetId`로 등록 에셋을 지정한다. 배경(PNG/JPEG/WebP)은 프레임에 맞춰 가운데를 기준으로 자르고, 마스크(PNG)는 프레임 좌표에 맞춘다. 마스크의 흰색은 배경을 드러내고, 검은색은 제품을 그대로 표시하며, 회색은 가림 정도를 조절한다. 엔진은 두 레이어의 워크스페이스·권리·파일 해시를 확인하고 합성 매니페스트와 승인 스냅샷에 반영한다.
+
 Remotion edit spec: clip ID, start/duration, source asset hash, transform keyframes, mask, z-order, caption, audio, disclosure, CTA, safe-zone profile, templateVersion. 광고 고지 텍스트는 LLM 출력이 아닌 정책 템플릿으로 렌더한다. 로그/브랜드 글씨는 AI 그림 대신 실제 파일/텍스트 렌더. 초기 템플릿 1080×1920, 30fps, 최소 실기기 가독성 테스트. 음원은 상업·플랫폼·교차게시 권리 별개 확인.
 
 30초 자사 광고 예시: 가상의 미니어처 장인 공방. 0~4초 훅(가상 공방), 4~11초 문제, 11~19초 상상의 연출(실제 제조 공정으로 오인되지 않게 표시), 19~25초 실제 제품/검증 재질, 25~30초 실제 packshot + 구매 경로. 동봉 예시 스토리보드 참고. 고객 광고는 수정 범위와 deliverable/권리 계약에 맞춰 export, 고객이 승인한 버전만 납품한다.
