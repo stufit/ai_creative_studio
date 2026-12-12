@@ -34,6 +34,7 @@ Output grid:
 
 options (fixed per profile, never from the caller):
   steps 20 | shift 5.0 | scheduler unipc|dpm++ | clipLen 77 | refertNum 1 | maxFrames 161 | maxArea 921600
+  lowMemoryDecode false (single clip only; releases denoising models before VAE decode)
   t5Dtype bfloat16|float32 (bfloat16) | minPoseFrameRatio 0.5 (share of frames that must show a detectable body)
 """
 from __future__ import annotations
@@ -62,7 +63,7 @@ DET_ONNX = "original/process_checkpoint/det/yolov10m.onnx"
 POSE_ONNX = "original/process_checkpoint/pose2d/vitpose_h_wholebody.onnx"
 MLX_FILES = ("config.json", "animate_dit.safetensors", "t5_encoder.safetensors", "vae.safetensors", "clip_visual.safetensors")
 RELIGHT_FILE = "animate_dit_relight.safetensors"
-OPTIONS = {"steps", "shift", "scheduler", "clipLen", "refertNum", "maxFrames", "maxArea", "t5Dtype", "minPoseFrameRatio"}
+OPTIONS = {"steps", "shift", "scheduler", "clipLen", "refertNum", "maxFrames", "maxArea", "t5Dtype", "minPoseFrameRatio", "lowMemoryDecode"}
 BODY_CONF, BODY_MIN_KEYPOINTS = 0.3, 4
 # Share of the overall progress bar.
 P_PREPROCESSED, P_LOADED, P_DENOISED = 0.12, 0.22, 0.95
@@ -366,6 +367,9 @@ def parse_job(job: dict) -> dict:
     frames = round(duration_ms * fps / 1000)
     need(frames >= 5, code, f"durationMs {duration_ms} at {fps} fps is {frames} frames; at least 5 are needed")
     need(frames <= max_frames, code, f"durationMs {duration_ms} at {fps} fps is {frames} frames, above this profile's limit of {max_frames}")
+    low_memory_decode = o.get("lowMemoryDecode", False)
+    need(isinstance(low_memory_decode, bool), "RUNNER_FAILED", "options.lowMemoryDecode must be a boolean")
+    need(not low_memory_decode or frames <= clip_len, code, "lowMemoryDecode requires a single clip")
 
     params = job.get("parameters") or {}
     need(isinstance(params, dict), "INVALID_REQUEST", "parameters must be an object")
@@ -384,6 +388,7 @@ def parse_job(job: dict) -> dict:
         "width": width, "height": height, "fps": fps,
         "frames": frames, "clip_len": min(clip_len, 4 * -(-(frames - 1) // 4) + 1), "refert": refert, "steps": steps,
         "shift": float(shift), "scheduler": scheduler, "t5_dtype": t5_dtype, "min_pose": float(min_pose),
+        "low_memory_decode": low_memory_decode,
         "prompt": prompt.strip() if prompt and prompt.strip() else None, "seed": rc.parse_seed(params),
         "video": rc.staged_input(inputs, video_role), "video_role": video_role,
         "character": rc.staged_input(inputs, "character_image"),
@@ -522,6 +527,10 @@ def preprocess(job: dict) -> dict:
     return pre
 
 
+class _DecodeDeferred(Exception):
+    """Unwind the single-clip port's denoising call before decoding its completed latent."""
+
+
 def run(job: dict) -> list:
     t_import = time.monotonic()
     emit("LOADING", 0.0)
@@ -530,6 +539,8 @@ def run(job: dict) -> list:
     import mlx.core as mx
 
     need(mx.metal.is_available(), "DEVICE_UNSUPPORTED", "Metal is not available to MLX on this host")
+    if job["low_memory_decode"]:
+        mx.set_cache_limit(2 * 1024**3)
     import_port()
     import mlx_video.models.wan_2.scheduler as scheduler_mod
     import mlx_video.models.wan_2.utils as wan_utils
@@ -565,6 +576,7 @@ def run(job: dict) -> list:
         "mode": "mix" if job["mix"] else "move", "width": job["width"], "height": job["height"], "fps": job["fps"],
         "frames": job["frames"], "clipLen": job["clip_len"], "refertNum": job["refert"], "steps": job["steps"],
         "scheduler": job["scheduler"], "seed": job["seed"], "t5Dtype": job["t5_dtype"],
+        "lowMemoryDecode": job["low_memory_decode"],
         "quantization": {"bits": 4, "group_size": 64},
     })
     log(f"{job['capability']} {job['width']}x{job['height']} {job['frames']}f@{job['fps']} clipLen={job['clip_len']} "
@@ -626,8 +638,40 @@ def run(job: dict) -> list:
     params = port.GenParams(clip_len=clip_len, refert_num=refert, steps=steps, shift=job["shift"], guide_scale=1.0,
                             seed=job["seed"], solver=job["scheduler"], prompt=job["prompt"] or port.DEFAULT_PROMPT)
     t_run, load_before = time.monotonic(), S.load_sec
-    video = pipe.generate(pre["pose"], pre["face"], pre["ref"], bg_frames=pre["bg"], mask_frames=pre["mask"],
-                          params=params, progress=progress)
+    decode = latent = None
+    if job["low_memory_decode"]:
+        load_vae = pipe._load_vae
+
+        def defer_decode(z):
+            nonlocal latent
+            mx.eval(z)
+            latent = z
+            raise _DecodeDeferred
+
+        def load_deferred_vae():
+            nonlocal decode
+            encoder, decoder = load_vae()
+            decode = decoder.decode
+            return encoder, SimpleNamespace(decode=defer_decode)
+
+        pipe._load_vae = load_deferred_vae
+    try:
+        video = pipe.generate(pre["pose"], pre["face"], pre["ref"], bg_frames=pre["bg"], mask_frames=pre["mask"],
+                              params=params, progress=progress)
+    except _DecodeDeferred:
+        # Let Python release the exception traceback and its transformer references before decoding.
+        pass
+    if job["low_memory_decode"]:
+        import numpy as np
+
+        need(decode is not None and latent is not None, "RUNNER_FAILED", "Wan did not produce a latent for deferred decode")
+        del load_vae, pipe, pre
+        gc.collect()
+        mx.clear_cache()
+        log("decoding after releasing denoising models")
+        check_cancel()
+        rgb = np.array(decode(latent)[0, :, :total])
+        video = np.transpose(((np.clip(rgb, -1, 1) + 1) * 127.5).astype(np.uint8), (1, 2, 3, 0))
     check_cancel()
     need(tuple(video.shape) == (total, job["height"], job["width"], 3), "OUTPUT_INVALID",
          f"pipeline produced {tuple(video.shape)}, expected {(total, job['height'], job['width'], 3)}")
