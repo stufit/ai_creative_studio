@@ -453,8 +453,10 @@ export class Engine {
     const output = await this.d.renderer.render(spec, soundtrackBytes || undefined);
     const version = [...this.d.store.renders.values()].filter((r) => r.projectId === p.id).length + 1;
     const id = randomUUID();
-    this.d.store.renders.set(id, { id, projectId: p.id, version, output, editSpec: spec });
+    const cause = p.nextRenderCause ?? (p.renderId ? 'AUTO_REGEN' : 'INITIAL');
+    this.d.store.renders.set(id, { id, projectId: p.id, version, output, editSpec: spec, cause, parentRenderId: p.renderId, createdAt: this.d.now().toISOString() });
     p.renderId = id;
+    p.nextRenderCause = undefined;
   }
 
   private soundtrack(p: ProjectRecord): { assetId: string; sha256: string } | null {

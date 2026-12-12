@@ -1,14 +1,14 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   type AdminAuthorization, type AuthorizationKind, DomainError, type GenerationProvider, type Platform, type ProjectRequest,
-  activeAuthorization, hashJson, isBlocked, parseProjectRequest,
+  activeAuthorization, canTransition, hashJson, isBlocked, parseProjectRequest,
 } from '@acs/contracts';
 import { POLICY_VERSION, approvalBindingHash } from '@acs/compliance';
 import type { FxSnapshot, ModelRegistry } from '@acs/providers';
 import { MockRenderer, type Renderer } from '@acs/render';
 import { type WorkflowTemplate, compilePlan } from '@acs/workflows';
 import { Semaphore } from './budget';
-import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, InMemoryStore, type ProjectRecord, type PublishJob } from './domain';
+import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, InMemoryStore, type ProjectRecord, type PublishJob, type RenderRecord } from './domain';
 import { Engine } from './engine';
 import { InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
 import { type PollPolicyResolver, abandonsUnit } from './polling';
@@ -518,6 +518,96 @@ export class Studio {
     return new DomainError('NOT_FOUND', 'Not found');
   }
 
+  // ---------------------------------------------------------------- library / board (platform web)
+  /** GET /v1/projects/:id/renders and the library: every render of the workspace (newest version last per project). */
+  async listRenders(actor: Actor, projectId?: string): Promise<RenderRecord[]> {
+    if (projectId) {
+      return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+        const p = this.project(c, actor, projectId);
+        return [...c.store.renders.values()].filter((r) => r.projectId === p.id).sort((a, b) => a.version - b.version);
+      });
+    }
+    const visible = new Set((await this.listProjects(actor)).map((p) => p.id));
+    const rows = this.memory ? [...this.memory.store.renders.values()] : await (this.persistence.listRenders?.(actor.workspaceId) ?? Promise.resolve([]));
+    return rows.filter((r) => visible.has(r.projectId)).sort((a, b) => a.version - b.version);
+  }
+
+  /**
+   * POST /v1/projects/:id/cancel (architecture §9.3). Nothing in flight: CANCELED at once (approvals voided). A run in
+   * progress: CANCEL_REQUESTED, and the engine stops before its next node. Never shown as canceled before it is.
+   */
+  async requestCancel(actor: Actor, projectId: string): Promise<ProjectRecord> {
+    const out = await this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      if (canTransition(p.state, 'CANCELED')) {
+        this.revokeApprovals(c, p, 'CANCELED');
+        c.engine.setState(p, 'CANCELED', ['CANCELED_BY_USER']);
+      } else if (canTransition(p.state, 'CANCEL_REQUESTED')) {
+        c.engine.setState(p, 'CANCEL_REQUESTED', ['CANCEL_REQUESTED_BY_USER']);
+        this.emitAdvance(c, p);
+      } else {
+        throw new DomainError('CONFLICT', `Project in state ${p.state} cannot be canceled`);
+      }
+      this.audit(c, actor, 'project.cancel', p.id, { state: p.state });
+      return p;
+    });
+    await this.relayOutbox();
+    return out;
+  }
+
+  /** Library metadata only (title, archive, concept/rule link). Never touches bound fields, so approvals stay valid. */
+  updateProjectMeta(actor: Actor, projectId: string, patch: { title?: string; archived?: boolean; conceptDraftId?: string; automationRuleId?: string }): Promise<ProjectRecord> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      if (patch.title !== undefined) p.title = String(patch.title).trim().slice(0, 120) || undefined;
+      if (patch.archived !== undefined) p.archivedAt = patch.archived ? (p.archivedAt ?? this.now().toISOString()) : undefined;
+      if (patch.conceptDraftId !== undefined) p.conceptDraftId = patch.conceptDraftId;
+      if (patch.automationRuleId !== undefined) p.automationRuleId = patch.automationRuleId;
+      p.updatedAt = this.now().toISOString();
+      p.version += 1;
+      this.audit(c, actor, 'project.meta.update', p.id, { fields: Object.keys(patch) });
+      return p;
+    });
+  }
+
+  /**
+   * POST /v1/library/external-videos — a video made and posted outside this system (platform web S4). It is a record:
+   * state PUBLISHED from the start, no plan, no render, so run/approve/publish all refuse it (DB CHECK as well).
+   */
+  registerExternalVideo(actor: Actor, input: { title: string; purpose?: string; url?: string; thumbnailUrl?: string; publishedAt?: string; note?: string; productVersionId?: string }): Promise<ProjectRecord> {
+    return this.work({ workspaceId: actor.workspaceId }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const title = String(input.title ?? '').trim().slice(0, 120);
+      if (!title) throw new DomainError('VALIDATION', 'title is required', [{ path: 'title', message: 'required' }]);
+      const purpose = (['ENTERTAINMENT', 'OWN_PRODUCT', 'AFFILIATE'] as const).find((x) => x === input.purpose) ?? 'ENTERTAINMENT';
+      if (input.productVersionId && !c.store.scoped(c.store.productVersions, actor.workspaceId, input.productVersionId)) {
+        throw new DomainError('NOT_FOUND', 'Referenced resource not found', [{ path: 'productVersionId', message: 'not found' }]);
+      }
+      const at = this.now().toISOString();
+      // A minimal, schema-shaped request so every reader can treat it like any project; nothing ever executes it.
+      const request = {
+        schemaVersion: '2.1', purpose, format: purpose === 'ENTERTAINMENT' ? 'DANCE' : 'PRODUCT_SHOWCASE', style: 'REALISTIC', executionMode: 'LOCAL_ONLY',
+        optimizationGoal: 'REACH', durationSec: 15, aspectRatio: '9:16', language: 'ko-KR', maxCostKrw: 0, allowCloudFallback: false, autoPublish: false, variantCount: 1,
+        input: { topic: title, ...(input.productVersionId ? { productVersionId: input.productVersionId } : {}) },
+      } as unknown as ProjectRequest;
+      const p: ProjectRecord = {
+        id: randomUUID(), workspaceId: actor.workspaceId, createdBy: actor.userId, request, state: 'PUBLISHED', stateReasons: ['EXTERNAL_RECORD'], version: 1, scenes: {},
+        disclosures: [], caption: '', routeAudit: [], qaRetries: 0, createdAt: at, updatedAt: at, origin: 'EXTERNAL', title,
+        external: { url: input.url, thumbnailUrl: input.thumbnailUrl, publishedAt: input.publishedAt, note: input.note?.slice(0, 500) },
+      };
+      c.store.projects.set(p.id, p);
+      this.audit(c, actor, 'project.external.register', p.id);
+      return p;
+    });
+  }
+
+  /** Role of the actor in its workspace (undefined = not a member). Cheap in memory; one unit of work in PostgreSQL. */
+  memberRole(actor: Actor): Promise<string | undefined> {
+    return this.work({ workspaceId: actor.workspaceId }, (c) => c.store.role(actor));
+  }
+
   // ---------------------------------------------------------------- publish (separate, explicitly approved request)
   /**
    * POST /v1/publish-jobs. Requires: APPROVED state, an unrevoked approval whose binding still matches live data,
@@ -547,9 +637,12 @@ export class Studio {
       if (pre) { this.revokeApprovals(c, p, 'PREFLIGHT_FAILED'); c.engine.setState(p, pre[0], pre[1]); throw new DomainError('CONFLICT', `Preflight failed: ${pre[1].join(', ')}`, [], pre[0]); }
       c.engine.setState(p, 'SCHEDULED');
     }
+    // Manual platforms (TikTok, other) are bound by the approval but published by a person (posts, platform web §2.3).
+    const apiChannelIds = approval.channelIds.filter((id) => (c.store.channels.get(id)?.publishMode ?? 'API') === 'API');
+    if (!apiChannelIds.length) throw new DomainError('CONFLICT', 'The approval has no API channel to publish to', [], 'NO_API_CHANNEL');
     c.engine.setState(p, 'PUBLISHING');
     const render = c.store.renders.get(approval.renderId)!;
-    for (const channelId of approval.channelIds) {
+    for (const channelId of apiChannelIds) {
       const idempotencyKey = hashJson({ render: render.output.sha256, channelId });
       let job = c.store.publishJobs.find((j) => j.idempotencyKey === idempotencyKey);
       if (!job) {
@@ -560,7 +653,7 @@ export class Studio {
       if (job.state === 'PUBLISHED') continue; // A27: never re-post to a platform that already succeeded
       try {
         const ch = c.store.channels.get(channelId)!;
-        const r = await this.publisher.publish({ channelId, platform: ch.platform, renderUri: render.output.uri, renderSha256: render.output.sha256, caption: p.caption, idempotencyKey });
+        const r = await this.publisher.publish({ channelId, platform: ch.platform as Platform, renderUri: render.output.uri, renderSha256: render.output.sha256, caption: p.caption, idempotencyKey });
         job.state = 'PUBLISHED'; job.externalPostId = r.externalPostId; job.publishedAt = this.now().toISOString(); job.error = undefined;
       } catch (e) { job.state = 'FAILED'; job.error = e instanceof Error ? e.message : String(e); }
     }

@@ -4,7 +4,7 @@
 > 고치려면 원본 파일을 수정한 뒤 `pnpm --filter @acs/db docs:comments <이름>`(COMMENT ON 마이그레이션 생성) → `pnpm db:migrate` → `pnpm --filter @acs/db docs:md` 순으로 실행한다.
 > 같은 설명이 `COMMENT ON`으로 DB에 들어 있어 DataGrip 등에서도 그대로 보인다.
 
-대상: PostgreSQL 17 · 테이블 58개 · enum 42개 · 컬럼 689개
+대상: PostgreSQL 17 · 테이블 58개 · enum 42개 · 컬럼 691개
 
 ## 1. 읽는 법
 
@@ -1016,6 +1016,7 @@ AI에게 맡긴 "논리적 요청" 한 건(예: 씬 s2의 영상 생성). 같은
 | `status` | text |  | `'DISCONNECTED'` |  | 연결 상태(DISCONNECTED / CONNECTED / EXPIRING / EXPIRED / INSUFFICIENT_SCOPE / MANUAL). 화면 표시용. |
 | `test_upload_verified_at` | timestamptz | O |  |  | 비공개 테스트 업로드가 검증된 시각. 이 값이 없으면 API 예약 게시를 켜지 않는다. |
 | `token_expires_at` | timestamptz | O |  |  | 게시 토큰 만료 시각. 만료 임박 알림에 쓴다. |
+| `link_policy_json` | jsonb | O |  |  | 플랫폼 외부 링크 정책 확인 체크리스트(항목별 확인 여부·시각·메모). 사람이 확인한 기록이다. |
 
 - **유일 제약**: (`workspace_id`, `platform`, `external_channel_id`)
 
@@ -1421,7 +1422,7 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 
 **사용 중** · 플랫폼 웹
 
-추적 링크. 영상×플랫폼×상품마다 하나. 서브ID 지원이 확인되기 전에는 sub_id 없이 캠페인 단위로만 발급한다(D1).
+추적 링크. 영상×플랫폼×노출 위치×제휴 링크마다 하나이며 subId로 영상별 클릭·구매·수수료를 귀속한다(D1 확정).
 
 | 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
 |---|---|---|---|---|---|
@@ -1432,21 +1433,22 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 | `affiliate_link_id` | uuid | O |  | UQ | 공식 제휴 링크. |
 | `destination_id` | uuid | O |  |  | CTA 목적지. |
 | `campaign_id` | uuid | O |  |  | 캠페인. |
-| `sub_id` | text | O |  | UQ | 서브ID(`v{영상}-{yt\|ig\|tt\|ot}`). 미지원·미확인이면 NULL. |
+| `sub_id` | text | O |  | UQ | 파트너스 subId(`{yt\|ig\|tt\|ot}_{영상 8자}_{위치}`, 영문·숫자·밑줄만, 짧게). 딥링크 생성과 리포트가 subId 단위로 분리 집계된다(D1 확정). |
 | `official_url` | text |  |  |  | 이용자가 이동할 공식 링크. |
 | `status` | TrackingLinkStatus |  | `'ACTIVE'` |  | ACTIVE / EXPIRED / DISABLED / SOLD_OUT. |
 | `issued_at` | timestamptz |  |  |  | 발급 시각. |
 | `approval_id` | uuid | O |  |  | 발급 근거가 된 승인. |
 | `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
 | `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+| `placement` | text |  | `'profile'` | UQ | 노출 위치(profile / desc / landing / pinned 등). 영상×플랫폼×위치마다 subId가 하나다. |
 
-- **유일 제약**: (`workspace_id`, `project_id`, `platform`, `affiliate_link_id`) · (`workspace_id`, `sub_id`)
+- **유일 제약**: (`workspace_id`, `project_id`, `platform`, `placement`, `affiliate_link_id`) · (`workspace_id`, `sub_id`)
 
 ### landing_pages
 
 **사용 중** · 플랫폼 웹
 
-프로필 링크용 랜딩 페이지. 파트너스 정책 확인 전에는 공개되지 않는다(D2, 설정으로 켠다).
+프로필 링크용 랜딩 페이지. 랜딩 도메인을 파트너스 활동 페이지로 등록하고 확인 시각을 기록하기 전에는 공개되지 않는다(D2 조건부 허용).
 
 | 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
 |---|---|---|---|---|---|

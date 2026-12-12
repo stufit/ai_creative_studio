@@ -14,7 +14,15 @@ export interface ProductVersion {
 }
 export interface BrandVersion { id: string; workspaceId: string; brandId: string; versionNo: number; name: string }
 export interface Campaign { id: string; workspaceId: string; productVersionId: string; brandVersionId: string; purpose: string; clientId: string | null; budgetKrw: number; status: 'ACTIVE' | 'PAUSED' | 'ENDED' }
-export interface Channel { id: string; workspaceId: string; platform: Platform; enabled: boolean }
+/** TIKTOK/OTHER are manual platforms: a person uploads the approved file and registers the link (platform web §2.3). */
+export type ChannelPlatform = Platform | 'TIKTOK' | 'OTHER';
+export interface Channel { id: string; workspaceId: string; platform: ChannelPlatform; enabled: boolean; publishMode?: 'API' | 'MANUAL'; displayName?: string }
+export type RenderCause = 'INITIAL' | 'AUTO_REGEN' | 'HUMAN_FEEDBACK' | 'CAPTION';
+/** Library metadata of a project (platform web §8.1). EXTERNAL = a video made elsewhere, recorded only; it never runs. */
+export interface ProjectMeta {
+  origin?: 'SYSTEM' | 'EXTERNAL'; title?: string; conceptDraftId?: string; automationRuleId?: string; archivedAt?: string;
+  external?: { url?: string; thumbnailUrl?: string; publishedAt?: string; note?: string };
+}
 
 export interface MediaRef { uri: string; sha256: string; modelKey?: string; jobId?: string }
 export interface SceneState {
@@ -28,8 +36,11 @@ export interface ProjectRecord {
   finalQa?: { technical: string[]; score: number | null; passed: boolean }; routeAudit: RouteDecision[]; qaRetries: number;
   /** Raw SCRIPT output awaiting validation by the storyboard node. */
   draftScript?: unknown;
+  /** Why the next render is made (set by regenerate / feedback / caption; consumed by the render node). */
+  nextRenderCause?: RenderCause;
   createdAt: string; updatedAt: string;
 }
+export interface ProjectRecord extends ProjectMeta {}
 export type AttemptState = 'SUBMITTING' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'SUBMIT_UNKNOWN' | 'NOT_ACCEPTED';
 export interface GenerationAttempt {
   id: string; jobId: string; attemptNo: number; modelKey: string; provider: string; location: 'LOCAL' | 'CLOUD'; externalId?: string; state: AttemptState; reservedKrw: number; error?: string;
@@ -38,7 +49,7 @@ export interface GenerationAttempt {
 }
 export interface GenerationJob { id: string; workspaceId: string; projectId: string; sceneId: string | null; nodeKey: string; capability: string; logicalKey: string; inputHash: string; state: 'PENDING' | 'SUCCEEDED' | 'FAILED'; artifact?: { uri: string; sha256: string; json?: unknown; durationMs?: number; modelKey: string } }
 export interface LedgerEntry { eventKey: string; workspaceId: string; projectId: string; attemptId: string | null; type: 'RESERVE' | 'SETTLE' | 'RELEASE'; amountKrw: number; providerMicrosUsd: number | null; fxUsdKrw: number; at: string }
-export interface RenderRecord { id: string; projectId: string; version: number; output: RenderOutput; editSpec: EditSpec }
+export interface RenderRecord { id: string; projectId: string; version: number; output: RenderOutput; editSpec: EditSpec; cause?: RenderCause; parentRenderId?: string; createdAt?: string }
 export interface Approval { id: string; projectId: string; renderId: string; kind: 'ADMIN' | 'CLIENT'; reviewerId: string; bindingHash: string; channelIds: string[]; approvedAt: string; revokedAt?: string; revokeReason?: string }
 export interface PublishJob { id: string; projectId: string; renderId: string; channelId: string; approvalId: string; authorizationId: string; bindingHash: string; publishedAt?: string; idempotencyKey: string; state: 'PENDING' | 'PUBLISHED' | 'FAILED' | 'UNKNOWN'; externalPostId?: string; error?: string }
 /**

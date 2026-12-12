@@ -458,6 +458,7 @@ model Channel {
   profileLinkVerifiedAt DateTime?     @map("profile_link_verified_at") @db.Timestamptz(6)
   testUploadVerifiedAt  DateTime?     @map("test_upload_verified_at") @db.Timestamptz(6)
   lastPublishedAt       DateTime?     @map("last_published_at") @db.Timestamptz(6)
+  linkPolicyJson        Json?         @map("link_policy_json")
   createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   posts                 Post[]        @relation("Post_channel")
   publishJobs           PublishJob[]  @relation("PublishJob_channel")
@@ -1765,6 +1766,7 @@ model TrackingLink {
   destinationId   String?            @map("destination_id") @db.Uuid
   campaignId      String?            @map("campaign_id") @db.Uuid
   subId           String?            @map("sub_id")
+  placement       String             @default("profile")
   officialUrl     String             @map("official_url")
   status          TrackingLinkStatus @default(ACTIVE)
   issuedAt        DateTime           @map("issued_at") @db.Timestamptz(6)
@@ -1776,7 +1778,7 @@ model TrackingLink {
   landingItems    LandingItem[]      @relation("LandingItem_trackingLink")
 
   @@unique([workspaceId, id])
-  @@unique([workspaceId, projectId, platform, affiliateLinkId])
+  @@unique([workspaceId, projectId, platform, placement, affiliateLinkId])
   @@unique([workspaceId, subId])
   @@index([projectId])
   @@map("tracking_links")

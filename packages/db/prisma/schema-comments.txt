@@ -440,6 +440,7 @@ profile_url = 채널 프로필 주소(수동 플랫폼 표시용).
 profile_link_verified_at = 사람이 실기기에서 프로필 링크 칸을 확인한 시각.
 test_upload_verified_at = 비공개 테스트 업로드가 검증된 시각. 이 값이 없으면 API 예약 게시를 켜지 않는다.
 last_published_at = 마지막으로 게시에 성공한 시각.
+link_policy_json = 플랫폼 외부 링크 정책 확인 체크리스트(항목별 확인 여부·시각·메모). 사람이 확인한 기록이다.
 
 # publish_jobs | WRITE | 승인된 영상을 한 채널에 올리는 작업 한 건. 유효한 승인과 관리자 PUBLIC_PUBLISH 허가가 모두 있어야 행이 생긴다. 현재는 실제 SNS 연동이 없어 테스트용 Mock 게시에서만 만들어진다.
 schedule_utc = 예약 게시 시각(UTC). 즉시 게시면 NULL.
@@ -638,19 +639,20 @@ actual_cost_krw = 실제 비용(원).
 invalidated_approval_id = 이 피드백으로 폐기된 승인.
 state = REJECTED_BY_POLICY / QUEUED / DONE / FAILED.
 
-# tracking_links | WRITE | 추적 링크. 영상×플랫폼×상품마다 하나. 서브ID 지원이 확인되기 전에는 sub_id 없이 캠페인 단위로만 발급한다(D1).
+# tracking_links | WRITE | 추적 링크. 영상×플랫폼×노출 위치×제휴 링크마다 하나이며 subId로 영상별 클릭·구매·수수료를 귀속한다(D1 확정).
 project_id = 영상.
 platform = 플랫폼.
 affiliate_link_id = 공식 제휴 링크.
 destination_id = CTA 목적지.
 campaign_id = 캠페인.
-sub_id = 서브ID(`v{영상}-{yt|ig|tt|ot}`). 미지원·미확인이면 NULL.
+sub_id = 파트너스 subId(`{yt|ig|tt|ot}_{영상 8자}_{위치}`, 영문·숫자·밑줄만, 짧게). 딥링크 생성과 리포트가 subId 단위로 분리 집계된다(D1 확정).
+placement = 노출 위치(profile / desc / landing / pinned 등). 영상×플랫폼×위치마다 subId가 하나다.
 official_url = 이용자가 이동할 공식 링크.
 status = ACTIVE / EXPIRED / DISABLED / SOLD_OUT.
 issued_at = 발급 시각.
 approval_id = 발급 근거가 된 승인.
 
-# landing_pages | WRITE | 프로필 링크용 랜딩 페이지. 파트너스 정책 확인 전에는 공개되지 않는다(D2, 설정으로 켠다).
+# landing_pages | WRITE | 프로필 링크용 랜딩 페이지. 랜딩 도메인을 파트너스 활동 페이지로 등록하고 확인 시각을 기록하기 전에는 공개되지 않는다(D2 조건부 허용).
 handle = 공개 주소의 핸들(`/l/{handle}`).
 title = 페이지 제목.
 destination_id = 이 랜딩을 가리키는 목적지(kind=LANDING).

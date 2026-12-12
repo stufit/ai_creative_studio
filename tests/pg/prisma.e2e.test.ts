@@ -31,7 +31,7 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
     const [v] = await t.db.$queryRaw<{ v: string }[]>`SELECT current_setting('server_version') AS v`;
     expect(v!.v.startsWith('17.')).toBe(true);
     const [m] = await t.db.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM _prisma_migrations WHERE finished_at IS NOT NULL`;
-    expect(m!.n).toBe(8);
+    expect(m!.n).toBe(10);
   });
 
   it('every table, column and enum carries a COMMENT (what DataGrip shows)', async () => {

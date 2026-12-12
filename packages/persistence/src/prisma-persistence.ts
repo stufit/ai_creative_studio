@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { type AdminAuthorization, DomainError, type Platform, type ProjectRequest, canonicalJson } from '@acs/contracts';
 import { Prisma, type PrismaClient } from '@acs/db';
 import {
-  type Approval, type Asset, type ClientReviewDecision, type ClientReviewLink, type GenerationAttempt, type GenerationJob, InMemoryStore, type LedgerBackend, type LedgerEntry,
-  type OutboxEvent, type Persistence, type ProjectRecord, type PublishJob, type RenderRecord, type UnitOfWork, type UnitScope,
+  type Approval, type Asset, type ChannelPlatform, type ClientReviewDecision, type ClientReviewLink, type GenerationAttempt, type GenerationJob, InMemoryStore, type LedgerBackend, type LedgerEntry,
+  type OutboxEvent, type Persistence, type ProjectMeta, type ProjectRecord, type PublishJob, type RenderRecord, type UnitOfWork, type UnitScope,
 } from '@acs/orchestrator';
 import type { AssetBlobStore } from './asset-store';
 
@@ -19,6 +19,7 @@ const opt = <T>(v: T | null): T | undefined => (v === null ? undefined : v);
 
 // Runtime names ↔ database enums (the schema predates the runtime naming).
 const PLATFORM_FROM_DB: Record<string, Platform> = { YOUTUBE: 'YOUTUBE_SHORTS', INSTAGRAM: 'INSTAGRAM_REELS' };
+const CHANNEL_PLATFORM_FROM_DB: Record<string, ChannelPlatform> = { ...PLATFORM_FROM_DB, TIKTOK: 'TIKTOK', OTHER: 'OTHER' };
 const JOB_TO_DB = { PENDING: 'QUEUED', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED' } as const;
 const JOB_FROM_DB: Record<string, GenerationJob['state']> = { QUEUED: 'PENDING', RUNNING: 'PENDING', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED', CANCELED: 'FAILED', BLOCKED: 'FAILED', SKIPPED: 'FAILED' };
 const ATTEMPT_FROM_DB: Record<string, GenerationAttempt['state']> = { QUEUED: 'SUBMITTING', SUBMITTING: 'SUBMITTING', RUNNING: 'RUNNING', SUCCEEDED: 'SUCCEEDED', FAILED: 'FAILED', CANCELED: 'FAILED', UNKNOWN: 'SUBMIT_UNKNOWN', SUBMIT_UNKNOWN: 'SUBMIT_UNKNOWN', NOT_ACCEPTED: 'NOT_ACCEPTED' };
@@ -31,10 +32,20 @@ const conflict = (message: string) => new DomainError('CONFLICT', message, [], '
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 /** Everything on ProjectRecord that has no dedicated column. */
-type Runtime = Pick<ProjectRecord, 'stateReasons' | 'plan' | 'storyboard' | 'scenes' | 'disclosures' | 'caption' | 'renderId' | 'compliance' | 'finalQa' | 'routeAudit' | 'qaRetries' | 'draftScript'>;
+type Runtime = Pick<ProjectRecord, 'stateReasons' | 'plan' | 'storyboard' | 'scenes' | 'disclosures' | 'caption' | 'renderId' | 'compliance' | 'finalQa' | 'routeAudit' | 'qaRetries' | 'draftScript' | 'nextRenderCause'>;
 const runtimeOf = (p: ProjectRecord): Runtime => ({
   stateReasons: p.stateReasons, plan: p.plan, storyboard: p.storyboard, scenes: p.scenes, disclosures: p.disclosures, caption: p.caption,
   renderId: p.renderId, compliance: p.compliance, finalQa: p.finalQa, routeAudit: p.routeAudit, qaRetries: p.qaRetries, draftScript: p.draftScript,
+  nextRenderCause: p.nextRenderCause,
+});
+/** Library columns of projects (platform web §8.1). */
+const metaOf = (row: { origin: string; title: string | null; conceptDraftId: string | null; automationRuleId: string | null; archivedAt: Date | null; externalJson: unknown }): ProjectMeta => ({
+  origin: row.origin as ProjectMeta['origin'], title: opt(row.title), conceptDraftId: opt(row.conceptDraftId), automationRuleId: opt(row.automationRuleId),
+  archivedAt: opt(iso(row.archivedAt)), external: (row.externalJson ?? undefined) as ProjectMeta['external'],
+});
+const metaColumns = (p: ProjectRecord) => ({
+  title: p.title ?? null, archivedAt: date(p.archivedAt), conceptDraftId: isUuid(p.conceptDraftId) ? p.conceptDraftId : null,
+  automationRuleId: isUuid(p.automationRuleId) ? p.automationRuleId : null, externalJson: jsonOrNull(p.external),
 });
 
 export interface PrismaPersistenceOptions {
@@ -76,8 +87,17 @@ export class PrismaPersistence implements Persistence {
         id: row.id, workspaceId, createdBy: row.createdById ?? '', request: row.configJson as unknown as ProjectRequest, state: row.state as ProjectRecord['state'],
         stateReasons: rt.stateReasons ?? [], version: row.version, plan: rt.plan, storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [],
         caption: rt.caption ?? '', renderId: rt.renderId, approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa,
-        routeAudit: [], qaRetries: rt.qaRetries ?? 0, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+        routeAudit: [], qaRetries: rt.qaRetries ?? 0, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...metaOf(row),
       };
+    });
+  }
+
+  async listRenders(workspaceId: string): Promise<RenderRecord[]> {
+    if (!isUuid(workspaceId)) return [];
+    const rows = await this.db.render.findMany({ where: { workspaceId }, orderBy: [{ projectId: 'asc' }, { version: 'asc' }], take: 2000 });
+    return rows.map((r) => {
+      const m = r.manifestJson as unknown as Pick<RenderRecord, 'output' | 'editSpec'>;
+      return { id: r.id, projectId: r.projectId, version: r.version, output: m.output, editSpec: m.editSpec, cause: r.cause, parentRenderId: opt(r.parentRenderId), createdAt: r.createdAt.toISOString() };
     });
   }
 
@@ -140,7 +160,7 @@ export class PrismaPersistence implements Persistence {
                 data: {
                   state: p.state, stateReason: p.stateReasons.join('; ').slice(0, 2000) || null, version: p.version,
                   snapshotJson: jsonOrNull(p.snapshot), snapshotHash: p.snapshotHash ?? null, runtimeJson: json(runtimeOf(p)),
-                  approvedRenderId: p.approvedRenderId ?? null,
+                  approvedRenderId: p.approvedRenderId ?? null, ...metaColumns(p),
                 },
               });
               if (n.count !== 1) throw conflict('The project was changed by another request; reload and retry');
@@ -248,7 +268,7 @@ export class PrismaPersistence implements Persistence {
         language: r.language, maxCostKrw: r.maxCostKrw, allowCloudFallback: r.allowCloudFallback, autoPublish: r.autoPublish,
         variantCount: r.variantCount, configJson: json(r), state: p.state, stateReason: null, version: p.version, runtimeJson: json(runtimeOf(p)),
         campaignId: isUuid(r.input.campaignId) ? r.input.campaignId : null, createdById: isUuid(p.createdBy) ? p.createdBy : null,
-        createdAt: new Date(p.createdAt),
+        createdAt: new Date(p.createdAt), origin: p.origin ?? 'SYSTEM', ...metaColumns(p),
       },
     });
   }
@@ -257,6 +277,7 @@ export class PrismaPersistence implements Persistence {
       data: {
         id: r.id, workspaceId: w, projectId: r.projectId, version: r.version, editSpecHash: r.output.editSpecHash,
         manifestJson: json({ output: r.output, editSpec: r.editSpec }), manifestHash: r.output.editSpecHash, outputSha256: r.output.sha256,
+        cause: r.cause ?? 'INITIAL', parentRenderId: isUuid(r.parentRenderId) ? r.parentRenderId : null, ...(r.createdAt ? { createdAt: new Date(r.createdAt) } : {}),
       },
     });
   }
@@ -356,7 +377,7 @@ export class PrismaPersistence implements Persistence {
     for (const c of campaigns) s.campaigns.set(c.id, { id: c.id, workspaceId: w, productVersionId: c.productVersionId, brandVersionId: c.brandVersionId, purpose: c.purpose, clientId: c.clientId, budgetKrw: c.budgetKrw, status: c.status as 'ACTIVE' | 'PAUSED' | 'ENDED' });
     for (const d of destinations) s.destinations.set(d.id, { id: d.id, workspaceId: w, kind: d.kind, platform: d.channel ? PLATFORM_FROM_DB[d.channel.platform] ?? null : null, ref: d.externalRef ?? d.url ?? '', verifiedAt: iso(d.verifiedAt) });
     for (const o of offers) s.offers.set(o.id, { id: o.id, workspaceId: w, productVersionId: o.productVersionId, variantId: o.variantId ?? '', stockStatus: o.stockStatus, validUntil: iso(o.validUntil), priceKrw: o.currency === 'KRW' && o.priceMinor !== null ? Number(o.priceMinor) : null });
-    for (const c of channels) s.channels.set(c.id, { id: c.id, workspaceId: w, platform: PLATFORM_FROM_DB[c.platform]!, enabled: c.enabled });
+    for (const c of channels) s.channels.set(c.id, { id: c.id, workspaceId: w, platform: CHANNEL_PLATFORM_FROM_DB[c.platform]!, enabled: c.enabled, publishMode: c.publishMode, displayName: opt(c.displayName) });
   }
 
   /** Returns the version the project had when loaded, or undefined when it does not exist in this workspace. */
@@ -370,7 +391,7 @@ export class PrismaPersistence implements Persistence {
       stateReasons: rt.stateReasons ?? [], version: row.version, plan: rt.plan, snapshot: opt(row.snapshotJson), snapshotHash: opt(row.snapshotHash),
       storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [], caption: rt.caption ?? '', renderId: rt.renderId,
       approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa, routeAudit: rt.routeAudit ?? [], qaRetries: rt.qaRetries ?? 0,
-      draftScript: rt.draftScript, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+      draftScript: rt.draftScript, nextRenderCause: rt.nextRenderCause, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...metaOf(row),
     };
     s.projects.set(p.id, p); track('project', p.id, p);
 
@@ -398,7 +419,7 @@ export class PrismaPersistence implements Persistence {
     }
     for (const r of renders) {
       const m = r.manifestJson as unknown as Pick<RenderRecord, 'output' | 'editSpec'>;
-      const render: RenderRecord = { id: r.id, projectId: pid, version: r.version, output: m.output, editSpec: m.editSpec };
+      const render: RenderRecord = { id: r.id, projectId: pid, version: r.version, output: m.output, editSpec: m.editSpec, cause: r.cause, parentRenderId: opt(r.parentRenderId), createdAt: r.createdAt.toISOString() };
       s.renders.set(render.id, render); track('render', render.id, render);
     }
     for (const a of approvals) {

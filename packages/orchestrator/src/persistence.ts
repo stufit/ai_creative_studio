@@ -41,6 +41,8 @@ export interface Persistence {
   listProjects?(workspaceId: string): Promise<import('./domain').ProjectRecord[]>;
   /** Customer review link by token hash, across workspaces (durable mode). In-memory mode searches its shared store. */
   findClientReviewLink?(tokenHash: string): Promise<import('./domain').ClientReviewLink | undefined>;
+  /** Every render of one workspace (library listing, durable mode). */
+  listRenders?(workspaceId: string): Promise<import('./domain').RenderRecord[]>;
 }
 
 export class InMemoryPersistence implements Persistence {
