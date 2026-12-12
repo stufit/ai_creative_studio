@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../components/ComingSoon';
+import { LibraryView } from '../../../components/publish/LibraryView';
 
+/** W02 content library (docs/PLATFORM_WEB_DESIGN.md §5.2, P1-WEB-08). */
 export default function Page() {
-  return <ComingSoon title="콘텐츠 라이브러리" task="P1-WEB-08" />;
+  return <LibraryView />;
 }

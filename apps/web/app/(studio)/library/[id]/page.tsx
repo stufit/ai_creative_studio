@@ -1,5 +1,7 @@
-import { ComingSoon } from '../../../../components/ComingSoon';
+import { VideoDetailView } from '../../../../components/publish/VideoDetailView';
 
-export default function Page() {
-  return <ComingSoon title="영상 상세" task="P1-WEB-08" />;
+/** W03 video detail (docs/PLATFORM_WEB_DESIGN.md §5.3, P1-WEB-08). */
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return <VideoDetailView id={id} />;
 }

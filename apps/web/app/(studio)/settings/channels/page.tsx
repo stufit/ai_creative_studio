@@ -1,5 +1,6 @@
-import { ComingSoon } from '../../../../components/ComingSoon';
+import { ChannelsView } from '../../../../components/publish/ChannelsView';
 
+/** W10 channel connections (docs/PLATFORM_WEB_DESIGN.md §5.10, P1-WEB-13). */
 export default function Page() {
-  return <ComingSoon title="채널 연결" task="P1-WEB-13" />;
+  return <ChannelsView />;
 }
