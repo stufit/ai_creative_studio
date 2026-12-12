@@ -4,14 +4,14 @@
 > 고치려면 원본 파일을 수정한 뒤 `pnpm --filter @acs/db docs:comments <이름>`(COMMENT ON 마이그레이션 생성) → `pnpm db:migrate` → `pnpm --filter @acs/db docs:md` 순으로 실행한다.
 > 같은 설명이 `COMMENT ON`으로 DB에 들어 있어 DataGrip 등에서도 그대로 보인다.
 
-대상: PostgreSQL 17 · 테이블 44개 · enum 27개 · 컬럼 484개
+대상: PostgreSQL 17 · 테이블 58개 · enum 42개 · 컬럼 689개
 
 ## 1. 읽는 법
 
 | 표시 | 뜻 |
 |---|---|
-| **사용 중** (11개) | 지금 런타임이 읽고 쓴다 |
-| **읽기 전용** (16개) | 지금 런타임이 읽기만 한다. 데이터는 데모 시드로 넣으며 등록 API는 다음 단계(P1-PRODUCT-API)에서 만든다 |
+| **사용 중** (26개) | 지금 런타임이 읽고 쓴다 |
+| **읽기 전용** (15개) | 지금 런타임이 읽기만 한다. 데이터는 데모 시드로 넣으며 등록 API는 다음 단계(P1-PRODUCT-API)에서 만든다 |
 | **미사용(예약)** (17개) | 스키마만 있고 아직 어떤 코드도 쓰지 않는다 |
 | PK / FK → 테이블 / UQ | 기본 키 / 외래 키와 그 대상 / 유일 제약에 포함 |
 
@@ -66,7 +66,7 @@ erDiagram
 
 | 테이블 | 상태 | 설명 |
 |---|---|---|
-| [`users`](#users) | 읽기 전용 | 로그인 사용자 |
+| [`users`](#users) | 사용 중 | 로그인 사용자 |
 | [`workspaces`](#workspaces) | 읽기 전용 | 테넌트(작업 공간) |
 | [`memberships`](#memberships) | 읽기 전용 | 사용자가 워크스페이스에서 갖는 역할 |
 | [`clients`](#clients) | 미사용(예약) | 광고주(고객사) |
@@ -153,13 +153,34 @@ erDiagram
 | [`outbox_events`](#outbox_events) | 사용 중 | 트랜잭션 아웃박스 |
 | [`audit_events`](#audit_events) | 사용 중 | 감사 로그 |
 
+### 플랫폼 웹
+
+운영 웹(docs/PLATFORM_WEB_DESIGN.md §8)을 위한 세션, 게시물, 시안, 알림, 장면 피드백, 추적 링크와 랜딩.
+
+| 테이블 | 상태 | 설명 |
+|---|---|---|
+| [`user_sessions`](#user_sessions) | 사용 중 | 로그인 세션 |
+| [`client_review_links`](#client_review_links) | 사용 중 | 고객 검수 링크 |
+| [`client_review_decisions`](#client_review_decisions) | 사용 중 | 고객 검수 링크로 들어온 고객 결정 |
+| [`posts`](#posts) | 사용 중 | 게시물 |
+| [`concept_drafts`](#concept_drafts) | 사용 중 | 영상화 전 시안 |
+| [`claim_candidates`](#claim_candidates) | 사용 중 | 주장 후보 |
+| [`automation_rules`](#automation_rules) | 사용 중 | 시리즈·자동화 규칙 |
+| [`notifications`](#notifications) | 사용 중 | 알림 센터 항목 |
+| [`notification_settings`](#notification_settings) | 사용 중 | 알림 종류별 켜기/끄기 |
+| [`scene_feedback`](#scene_feedback) | 사용 중 | 사람 장면 피드백(HF-01~11) |
+| [`tracking_links`](#tracking_links) | 사용 중 | 추적 링크 |
+| [`landing_pages`](#landing_pages) | 사용 중 | 프로필 링크용 랜딩 페이지 |
+| [`landing_items`](#landing_items) | 사용 중 | 랜딩 페이지의 상품 카드 |
+| [`platform_settings`](#platform_settings) | 사용 중 | 워크스페이스별 기능 설정(파트너스 API·영상별 귀속·랜딩 공개·게시 어댑터 등) |
+
 ## 4. 테이블 상세
 
 ### users
 
-**읽기 전용** · 계정·테넌시
+**사용 중** · 계정·테넌시
 
-로그인 사용자. 워크스페이스와 무관한 전역 계정이며, 어떤 워크스페이스에서 무엇을 할 수 있는지는 memberships가 정한다. 아직 실제 인증(P1-AUTH)이 없어 데모 시드로만 채워진다.
+로그인 사용자. 워크스페이스와 무관한 전역 계정이며, 어떤 워크스페이스에서 무엇을 할 수 있는지는 memberships가 정한다. 비밀번호 로그인(P1-AUTH)에 쓰이며 세션은 user_sessions에 있다.
 
 | 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
 |---|---|---|---|---|---|
@@ -167,6 +188,7 @@ erDiagram
 | `email` | text |  |  | UQ | 로그인 이메일. 전체에서 유일하다. |
 | `display_name` | text |  |  |  | 화면에 표시하는 이름. |
 | `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `password_hash` | text | O |  |  | scrypt 비밀번호 해시(`scrypt$salt$hash`). 비밀번호 원문은 저장하지 않는다. 비어 있으면 비밀번호 로그인 불가. |
 
 - **유일 제약**: (`email`)
 
@@ -346,6 +368,7 @@ erDiagram
 | `product_id` | uuid |  |  | FK → products, UQ | 소속 제품(products.id). |
 | `brand_version_id` | uuid |  |  | FK → brand_versions | 이 제품 버전이 따르는 브랜드 가이드 버전(brand_versions.id). |
 | `rights_id` | uuid |  |  | FK → rights_records | 제품을 광고에 사용할 권리 기록(rights_records.id). |
+| `info_source` | InfoSource |  | `'MANUAL'` |  | 상품 정보 출처. PARTNERS_API(공식 파트너스 API) / MANUAL(사람이 직접 입력). 스크래핑 값은 존재하지 않는다. |
 
 - **유일 제약**: (`product_id`, `version_no`)
 - **트리거**: `product_versions_immutable` — UPDATE/DELETE를 거부한다
@@ -387,6 +410,10 @@ erDiagram
 | `variant_id` | uuid |  |  | FK → product_variants, UQ | 제품 변형(product_variants.id). |
 | `asset_id` | uuid |  |  | FK → assets, UQ | 사진 파일(assets.id). |
 | `rights_id` | uuid | O |  | FK → rights_records | 사진 자체의 사용 권리 기록(rights_records.id). 제품 권리와 다를 때만 적는다. |
+| `approved_at` | timestamptz | O |  |  | 사람이 파생 결과(마스크)를 확인하고 승인한 시각. 승인된 파생 에셋만 잠금 합성 입력이 된다. |
+| `derivation` | text | O |  |  | 파생 방식(MASK_CUTOUT 등). 원본이면 NULL. |
+| `origin` | AssetOrigin |  | `'LICENSED'` |  | 이미지 출처. OWN_PHOTO(직접 촬영) / LICENSED(권리 확인된 제공 이미지) / PROVIDER_REFERENCE(공급자 이미지, 화면 참고용이며 생성·합성 입력 금지). |
+| `parent_asset_id` | uuid | O |  |  | 파생 에셋의 원본(배경 분리 전 사진). 원본 자신이면 NULL. |
 
 - **유일 제약**: (`variant_id`, `asset_id`)
 
@@ -581,6 +608,9 @@ erDiagram
 | `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
 | `destination_id` | uuid |  |  | FK → destinations | 클릭된 목적지(destinations.id). |
 | `creative_id` | uuid | O |  | FK → ad_creatives | 클릭을 유도한 소재(ad_creatives.id). |
+| `landing_page_id` | uuid | O |  |  | 클릭이 일어난 랜딩 페이지. |
+| `src_platform` | text | O |  |  | 랜딩 URL의 src 파라미터로 추정한 유입 플랫폼(yt / ig / tt / ot). IP·쿠키는 저장하지 않는다. |
+| `tracking_link_id` | uuid | O |  | FK → tracking_links | 클릭이 일어난 추적 링크(영상×플랫폼×상품). 랜딩 이외 경로면 NULL. |
 
 - **유일 제약**: (`workspace_id`, `event_id`)
 
@@ -630,6 +660,8 @@ erDiagram
 | `campaign_id` | uuid | O |  | FK → campaigns | 귀속된 캠페인(campaigns.id). |
 | `creative_id` | uuid | O |  | FK → ad_creatives | 귀속된 소재(ad_creatives.id). |
 | `report_import_id` | uuid | O |  | FK → commerce_report_imports | 이 행을 만든 보고서 가져오기(commerce_report_imports.id). |
+| `attribution_level` | AttributionLevel |  | `'CAMPAIGN'` |  | 귀속 수준. TRACKING_LINK(영상×플랫폼) / CAMPAIGN / ACCOUNT. 영상별 귀속이 불가능하면 CAMPAIGN 이하로만 집계한다. |
+| `tracking_link_id` | uuid | O |  | FK → tracking_links | 서브ID로 귀속된 추적 링크. 서브ID가 없으면 NULL. |
 
 - **유일 제약**: (`account_id`, `external_event_id`, `revision`)
 - **트리거**: `revenue_events_append_only` — UPDATE/DELETE를 거부한다
@@ -708,8 +740,14 @@ erDiagram
 | `runtime_json` | jsonb | O |  |  | 전용 컬럼이 없는 실행 상태 전체: 실행 계획(DAG 노드별 상태), 스토리보드, 씬별 산출물과 QA 결과, 자막 문구, 표시 문구, 광고 심사 결과, 모델 선택 감사 기록, 현재 렌더 ID. |
 | `lease_owner` | text | O |  |  | 지금 이 프로젝트를 처리 중인 워커의 임시 토큰. NULL이면 아무도 처리하고 있지 않다. 같은 프로젝트를 두 워커가 동시에 진행하지 못하게 한다. |
 | `lease_expires_at` | timestamptz | O |  |  | 실행 점유(lease)가 만료되는 시각. 워커가 죽어도 이 시각이 지나면 다른 워커가 이어받는다. lease_owner와 항상 함께 NULL이거나 함께 값이 있다. |
+| `archived_at` | timestamptz | O |  |  | 보관 처리 시각. 보관된 영상은 기본 목록에서 숨긴다. |
+| `automation_rule_id` | uuid | O |  |  | 이 영상을 만든 자동화 규칙. 수동 시작이면 NULL. |
+| `concept_draft_id` | uuid | O |  |  | 이 영상이 된 시안(concept_drafts). 시안 없이 만든 영상은 NULL. |
+| `external_json` | jsonb | O |  |  | 외부 영상 메타(썸네일 URL, 원래 게시 시각, 메모). EXTERNAL에서만 쓴다. |
+| `origin` | ProjectOrigin |  | `'SYSTEM'` |  | SYSTEM(이 플랫폼에서 만든 영상) / EXTERNAL(외부에서 만든 영상의 기록). EXTERNAL은 상태가 PUBLISHED로 고정되고 렌더·승인·발행 경로가 없다(CHECK). |
+| `title` | text | O |  |  | 라이브러리에 보이는 영상 제목. 비어 있으면 스토리보드 제목이나 주제를 쓴다. |
 
-- **CHECK**: `projects_aspect_ratio` — `((aspect_ratio = '9:16'))` · `projects_duration_range` — `(((duration_sec >= 5) AND (duration_sec <= 60)))` · `projects_entertainment_goal` — `(((purpose <> 'ENTERTAINMENT') OR (optimization_goal = ANY (ARRAY['RETENTION', 'REACH']))))` · `projects_fallback_only_hybrid` — `(((execution_mode = 'HYBRID') OR (allow_cloud_fallback = false)))` · `projects_lease_pair` — `(((lease_owner IS NULL) = (lease_expires_at IS NULL)))` · `projects_max_cost_nonneg` — `((max_cost_krw >= 0))` · `projects_no_auto_publish` — `((auto_publish = false))` · `projects_variant_count_range` — `(((variant_count >= 1) AND (variant_count <= 10)))` · `projects_version_positive` — `((version >= 1))`
+- **CHECK**: `projects_aspect_ratio` — `((aspect_ratio = '9:16'))` · `projects_duration_range` — `(((duration_sec >= 5) AND (duration_sec <= 60)))` · `projects_entertainment_goal` — `(((purpose <> 'ENTERTAINMENT') OR (optimization_goal = ANY (ARRAY['RETENTION', 'REACH']))))` · `projects_external_published_chk` — `(((origin <> 'EXTERNAL') OR (state = 'PUBLISHED')))` · `projects_fallback_only_hybrid` — `(((execution_mode = 'HYBRID') OR (allow_cloud_fallback = false)))` · `projects_lease_pair` — `(((lease_owner IS NULL) = (lease_expires_at IS NULL)))` · `projects_max_cost_nonneg` — `((max_cost_krw >= 0))` · `projects_no_auto_publish` — `((auto_publish = false))` · `projects_variant_count_range` — `(((variant_count >= 1) AND (variant_count <= 10)))` · `projects_version_positive` — `((version >= 1))`
 
 ### scenes
 
@@ -858,6 +896,8 @@ AI에게 맡긴 "논리적 요청" 한 건(예: 씬 s2의 영상 생성). 같은
 | `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
 | `project_id` | uuid |  |  | FK → projects, UQ | 소속 프로젝트(projects.id). |
 | `output_asset_id` | uuid | O |  | FK → assets | 완성 영상을 에셋으로 등록했을 때 그 에셋(assets.id). 아직 런타임이 채우지 않는다. |
+| `cause` | RenderCause |  | `'INITIAL'` |  | 이 버전이 생긴 원인. INITIAL(최초) / AUTO_REGEN(자동 QA 재생성) / HUMAN_FEEDBACK(사람 장면 피드백) / CAPTION(캡션 변경). |
+| `parent_render_id` | uuid | O |  |  | 바로 이전 버전 렌더. 최초 렌더는 NULL. |
 
 - **유일 제약**: (`project_id`, `version`)
 - **CHECK**: `renders_version_positive` — `((version >= 1))`
@@ -962,12 +1002,20 @@ AI에게 맡긴 "논리적 요청" 한 건(예: 씬 s2의 영상 생성). 같은
 |---|---|---|---|---|---|
 | `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
 | `workspace_id` | uuid |  |  | FK → workspaces, UQ | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
-| `platform` | Platform |  |  | UQ | 플랫폼. YOUTUBE(런타임 이름 YOUTUBE_SHORTS) / INSTAGRAM(런타임 이름 INSTAGRAM_REELS). |
+| `platform` | Platform |  |  | UQ | 플랫폼. YOUTUBE(런타임 이름 YOUTUBE_SHORTS) / INSTAGRAM(런타임 이름 INSTAGRAM_REELS) / TIKTOK / OTHER(수동 게시 플랫폼). |
 | `external_channel_id` | text |  |  | UQ | 플랫폼에서의 채널 ID. (워크스페이스, 플랫폼) 안에서 유일하다. |
 | `display_name` | text | O |  |  | 화면에 표시하는 채널 이름. |
 | `credential_ref` | text | O |  |  | 게시 권한 토큰이 저장된 비밀 저장소의 참조 이름. 비밀 값 자체는 DB에 넣지 않는다. |
 | `enabled` | boolean |  | `false` |  | 게시 대상으로 쓸 수 있는지 여부. 기본값 false. |
 | `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `last_published_at` | timestamptz | O |  |  | 마지막으로 게시에 성공한 시각. |
+| `profile_link_verified_at` | timestamptz | O |  |  | 사람이 실기기에서 프로필 링크 칸을 확인한 시각. |
+| `profile_url` | text | O |  |  | 채널 프로필 주소(수동 플랫폼 표시용). |
+| `publish_mode` | PublishMode |  | `'API'` |  | API(YouTube·Instagram 공식 API 게시) / MANUAL(TikTok 등 사용자가 직접 올리고 링크만 등록). MANUAL 채널은 API 게시 대상이 될 수 없다. |
+| `scopes` | text[] | O | `ARRAY[]` |  | OAuth로 부여된 권한 범위 목록. |
+| `status` | text |  | `'DISCONNECTED'` |  | 연결 상태(DISCONNECTED / CONNECTED / EXPIRING / EXPIRED / INSUFFICIENT_SCOPE / MANUAL). 화면 표시용. |
+| `test_upload_verified_at` | timestamptz | O |  |  | 비공개 테스트 업로드가 검증된 시각. 이 값이 없으면 API 예약 게시를 켜지 않는다. |
+| `token_expires_at` | timestamptz | O |  |  | 게시 토큰 만료 시각. 만료 임박 알림에 쓴다. |
 
 - **유일 제약**: (`workspace_id`, `platform`, `external_channel_id`)
 
@@ -1013,9 +1061,11 @@ AI에게 맡긴 "논리적 요청" 한 건(예: 씬 s2의 영상 생성). 같은
 | `sampled_at` | timestamptz |  |  | UQ | 지표를 수집한 시각. |
 | `metrics_json` | jsonb |  |  |  | 조회수, 시청 지속 시간, 클릭 수 등 지표. |
 | `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
-| `publish_job_id` | uuid |  |  | FK → publish_jobs, UQ | 대상 게시 작업(publish_jobs.id). |
+| `publish_job_id` | uuid | O |  | FK → publish_jobs, UQ | 대상 게시 작업(publish_jobs.id). 수동·외부 게시물의 성과는 NULL이고 post_id를 쓴다. |
+| `post_id` | uuid | O |  | FK → posts, UQ | 성과가 속한 게시물(posts). 수동·외부 게시물은 publish_job 없이 이 값만 있다. |
+| `source` | MetricSource |  | `'API'` |  | 수집 방법. API(플랫폼 API) / MANUAL(사람이 입력). |
 
-- **유일 제약**: (`publish_job_id`, `sampled_at`)
+- **유일 제약**: (`post_id`, `sampled_at`) · (`publish_job_id`, `sampled_at`)
 
 ### model_registry
 
@@ -1050,7 +1100,7 @@ AI 모델 등록부를 DB에 적재하기 위한 테이블. 현재 런타임은 
 
 **미사용(예약)** · 시스템·감사
 
-공급자가 보낸 웹훅을 한 번만 처리하기 위해 예약한 전역 테이블이다. 수신·서명 검증은 P1-CLOUD-ADAPTER에서 구현한다. 현재 작업 조회와 lease 갱신은 [ADR-0012](adr/0012-provider-polling.md)를 따른다.
+공급자가 보낸 웹훅 수신 기록. 같은 웹훅이 두 번 와도 한 번만 처리하기 위한 테이블이다(P1-POLL). 전역 테이블이다.
 
 | 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
 |---|---|---|---|---|---|
@@ -1119,39 +1169,379 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 
 - **트리거**: `audit_events_append_only` — UPDATE/DELETE를 거부한다
 
+### user_sessions
+
+**사용 중** · 플랫폼 웹
+
+로그인 세션. 토큰 원문은 저장하지 않고 SHA-256 해시만 둔다. 만료 시각은 요청마다 연장된다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `token_hash` | text |  |  | UQ | 세션 토큰의 SHA-256. 쿠키·Bearer 토큰을 해시해 찾는다. |
+| `user_id` | uuid |  |  | FK → users | 세션 사용자. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `expires_at` | timestamptz |  |  |  | 세션 만료 시각(UTC). 지나면 로그인 화면으로 돌아간다. |
+
+- **유일 제약**: (`token_hash`)
+
+### client_review_links
+
+**사용 중** · 플랫폼 웹
+
+고객 검수 링크. 토큰은 발급 응답에 한 번만 보이고 여기에는 해시만 남는다. 한 렌더에 묶이며 재렌더되면 새 링크가 필요하다(후속 범위: 고객사 광고).
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `project_id` | uuid |  |  | FK → projects | 검수 대상 영상. |
+| `render_id` | uuid |  |  | FK → renders | 링크가 묶인 렌더 버전. |
+| `token_hash` | text |  |  | UQ | 링크 토큰의 SHA-256. |
+| `client_label` | text |  |  |  | 링크를 받은 고객 표시 이름. |
+| `created_by` | text |  |  |  | 링크를 발급한 내부 사용자 ID. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `expires_at` | timestamptz |  |  |  | 링크 만료 시각. |
+| `revoked_at` | timestamptz | O |  |  | 링크 폐기 시각. |
+
+- **유일 제약**: (`token_hash`)
+
+### client_review_decisions
+
+**사용 중** · 플랫폼 웹
+
+고객 검수 링크로 들어온 고객 결정. 내부 관리자 승인과 독립이다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `project_id` | uuid |  |  |  | 영상. |
+| `render_id` | uuid |  |  |  | 결정 대상 렌더. |
+| `link_id` | uuid |  |  | FK → client_review_links | 결정이 들어온 검수 링크. |
+| `revision_no` | integer |  |  |  | 같은 렌더에 대한 몇 번째 결정인지. |
+| `decision` | ReviewDecision |  |  |  | APPROVED / CHANGES_REQUESTED. |
+| `reviewer_name` | text |  |  |  | 고객이 입력한 이름. |
+| `feedback` | text |  |  |  | 수정 요청 내용. |
+| `binding_hash` | text |  |  |  | 결정 시점의 승인 바인딩 해시. |
+| `approval_id` | uuid | O |  |  | APPROVED일 때 함께 기록된 CLIENT 승인. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+
+### posts
+
+**사용 중** · 플랫폼 웹
+
+게시물. 한 버전(렌더)이 한 플랫폼 계정에 올라간 결과. API 게시, 승인된 버전의 수동 게시(MANUAL_SYSTEM), 외부 게시물 기록(EXTERNAL)을 함께 다룬다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces, UQ | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `project_id` | uuid |  |  | FK → projects | 영상. |
+| `render_id` | uuid | O |  | FK → renders | 올린 버전. EXTERNAL이면 NULL, 그 외에는 필수(CHECK). |
+| `channel_id` | uuid | O |  | FK → channels | 게시 채널. 수동 플랫폼은 MANUAL 채널. |
+| `platform` | Platform |  |  | UQ | YOUTUBE / INSTAGRAM / TIKTOK / OTHER. |
+| `kind` | PostKind |  |  |  | API / MANUAL_SYSTEM / EXTERNAL. |
+| `publish_job_id` | uuid | O |  | UQ | API 게시의 게시 작업(1:1). |
+| `approval_id` | uuid | O |  |  | 이 게시를 허용한 승인. API·MANUAL_SYSTEM은 필수(CHECK). |
+| `url` | text | O |  | UQ | 게시물 주소. 시스템은 이 주소를 크롤링하지 않는다. |
+| `external_post_id` | text | O |  | UQ | 플랫폼의 게시물 ID. |
+| `state` | PostState |  |  |  | 게시물 상태(예약·게시 중·게시됨·실패·불명·확인 중·취소·차단·수동 대기·내림). |
+| `state_reason` | text | O |  |  | 상태 사유(예: 승인 무효화로 취소). |
+| `scheduled_at_utc` | timestamptz | O |  |  | 예약 시각(UTC). 승인 바인딩에 들어가지 않으므로 바꿔도 재승인이 필요 없다. |
+| `schedule_local` | text | O |  |  | 사용자가 고른 현지 시각 표기(KST). |
+| `published_at` | timestamptz | O |  |  | 게시 완료 시각. |
+| `removed_at` | timestamptz | O |  |  | 사용자가 게시물을 내린 기록 시각. |
+| `registered_by` | text |  |  |  | 예약·등록한 사용자 ID. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **유일 제약**: (`publish_job_id`) · (`workspace_id`, `platform`, `external_post_id`) · (`workspace_id`, `url`)
+- **CHECK**: `posts_approval_chk` — `(((kind = 'EXTERNAL') OR (approval_id IS NOT NULL)))` · `posts_external_render_chk` — `(((kind <> 'EXTERNAL') OR (render_id IS NULL)))` · `posts_published_link_chk` — `(((state <> 'PUBLISHED') OR (url IS NOT NULL) OR (external_post_id IS NOT NULL)))` · `posts_system_render_chk` — `(((kind = 'EXTERNAL') OR (render_id IS NOT NULL)))`
+
+### concept_drafts
+
+**사용 중** · 플랫폼 웹
+
+영상화 전 시안. 3종이 한 묶음(group_id)이며 그중 1개만 영상(프로젝트)이 된다. 시안은 variant가 아니다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `group_id` | uuid |  |  | UQ | 3종 묶음 ID. |
+| `position` | integer |  |  | UQ | 묶음 안의 순서(1~3). |
+| `purpose` | Purpose |  |  |  | 목적. |
+| `format` | Format |  |  |  | 형식. |
+| `style` | Style |  |  |  | 스타일. |
+| `campaign_id` | uuid | O |  |  | 광고면 캠페인. |
+| `product_version_id` | uuid | O |  |  | 광고면 상품 버전. |
+| `automation_rule_id` | uuid | O |  |  | 자동화 규칙이 만든 시안이면 그 규칙. |
+| `request_json` | jsonb |  |  |  | 선택 시 만들 프로젝트 요청 초안(예산·길이·실행 위치 포함). |
+| `script_json` | jsonb |  |  |  | 시안 대본(훅, 장면 목록, 장면별 길이, 제품 노출 장면, 사용 claim). |
+| `keyframe_asset_id` | uuid | O |  |  | 시안 키프레임 이미지(선택, 기본 생성 안 함). |
+| `estimate_json` | jsonb |  |  |  | 예상 비용·시간. |
+| `model_ref` | text |  |  |  | 시안을 만든 모델(로컬 LLM 또는 mock). |
+| `state` | ConceptState |  | `'DRAFT'` |  | DRAFT / SELECTED / ARCHIVED. 묶음당 SELECTED 최대 1(부분 unique). |
+| `selected_project_id` | uuid | O |  |  | 선택되어 만들어진 프로젝트. |
+| `created_by` | text |  |  |  | 시안 생성 요청자(사용자 ID 또는 automation:<rule>). |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **유일 제약**: (`group_id`, `position`) · (`group_id`)
+
+### claim_candidates
+
+**사용 중** · 플랫폼 웹
+
+주장 후보. 상세페이지 등에서 복사한 문구를 문장 단위로 저장한 untrusted 데이터이며, 증빙과 함께 사람이 승인해야 product_claims가 된다. 후보는 생성 입력에 쓰이지 않는다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `product_version_id` | uuid |  |  |  | 상품 버전. |
+| `variant_id` | uuid | O |  |  | 적용 SKU(선택). |
+| `text` | text |  |  |  | 후보 문장 원문. |
+| `source` | ClaimCandidateSource |  |  |  | PROVIDER_PAGE_COPY(상세페이지 복사) / USER(사용자 입력) / PROVIDER_API. |
+| `untrusted` | boolean |  | `true` |  | 외부 출처 여부. 기본 true. |
+| `risk_tags` | text[] | O | `ARRAY[]` |  | 고위험 분류(호환성·방수·효과·내구성·최저가·할인 등). |
+| `state` | ClaimCandidateState |  | `'CANDIDATE'` |  | CANDIDATE / PROMOTED / DISMISSED. |
+| `promoted_claim_id` | uuid | O |  |  | 승인되어 만들어진 claim. |
+| `created_by` | text |  |  |  | 등록한 사용자 ID. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **CHECK**: `claim_candidates_promoted_chk` — `(((state <> 'PROMOTED') OR (promoted_claim_id IS NOT NULL)))`
+
+### automation_rules
+
+**사용 중** · 플랫폼 웹
+
+시리즈·자동화 규칙. 시안 생성과 승인된 영상의 예약 슬롯 배정만 자동이며, 시안 선택·최종 승인·유료 호출 허가는 사람만 한다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `name` | text |  |  |  | 규칙 이름. |
+| `series_id` | uuid | O |  |  | 시리즈. |
+| `purpose` | Purpose |  |  |  | 목적(지원 조합만). |
+| `format` | Format |  |  |  | 형식(지원 조합만). |
+| `style` | Style |  |  |  | 스타일. |
+| `execution_mode` | ExecutionMode |  |  |  | 실행 위치. 기본 LOCAL_ONLY. |
+| `request_json` | jsonb |  |  |  | 시안·프로젝트 요청 기본값. |
+| `schedule_json` | jsonb |  |  |  | 기획 주기(요일·시각, KST). |
+| `daily_cap` | integer |  | `1` |  | 일일 생성 상한(1~10). |
+| `monthly_cap` | integer |  | `30` |  | 월 생성 상한. |
+| `per_video_budget_krw` | integer |  | `0` |  | 편당 예산 상한(원). |
+| `publish_slots_json` | jsonb |  |  |  | 플랫폼별 예약 슬롯 시각. |
+| `channel_ids` | text[] | O | `ARRAY[]` |  | 예약 대상 채널. |
+| `state` | RuleState |  | `'ACTIVE'` |  | ACTIVE / PAUSED. |
+| `version` | integer |  | `1` |  | 규칙 수정 버전. |
+| `last_run_at` | timestamptz | O |  |  | 마지막 실행 시각. |
+| `created_by` | text |  |  |  | 만든 사용자 ID. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **CHECK**: `automation_rules_caps_chk` — `((((daily_cap >= 1) AND (daily_cap <= 10)) AND (monthly_cap >= daily_cap) AND (per_video_budget_krw >= 0)))`
+
+### notifications
+
+**사용 중** · 플랫폼 웹
+
+알림 센터 항목. dedupe_key로 같은 사건의 중복 알림을 막는다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces, UQ | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `kind` | text |  |  |  | 알림 종류(REVIEW_REQUIRED, CONCEPTS_READY, FAILED, BLOCKED, PRICE_CHANGED, RIGHTS_EXPIRING, CLAIM_EXPIRING, TOKEN_EXPIRING, BUDGET, AUTHORIZATION_REQUIRED, POST_CANCELED 등). |
+| `severity` | text |  |  |  | info / warning / danger. |
+| `entity_type` | text |  |  |  | 대상 종류(project, post, product, channel 등). |
+| `entity_id` | text |  |  |  | 대상 ID. |
+| `title` | text |  |  |  | 제목. |
+| `body` | text |  |  |  | 본문. |
+| `href` | text | O |  |  | 이동할 화면 경로. |
+| `dedupe_key` | text |  |  | UQ | 중복 제거 키. 워크스페이스 안에서 유일하다. |
+| `read_at` | timestamptz | O |  |  | 읽은 시각. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+
+- **유일 제약**: (`workspace_id`, `dedupe_key`)
+
+### notification_settings
+
+**사용 중** · 플랫폼 웹
+
+알림 종류별 켜기/끄기. 실패·권리 만료·토큰 만료는 끌 수 없다(앱 검증).
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces, UQ | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `kind` | text |  |  | UQ | 알림 종류. |
+| `enabled` | boolean |  | `true` |  | 켜짐 여부. |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+
+- **유일 제약**: (`workspace_id`, `kind`)
+
+### scene_feedback
+
+**사용 중** · 플랫폼 웹
+
+사람 장면 피드백(HF-01~11). 원문·작성자·대상 장면·정책 결과는 불변이고 결과 필드만 갱신된다(트리거).
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `project_id` | uuid |  |  | FK → projects | 영상. |
+| `scene_id` | text |  |  |  | 대상 장면 ID. |
+| `base_render_id` | uuid |  |  |  | 피드백 시점의 렌더. |
+| `author_id` | text |  |  |  | 입력한 사람(OWNER/OPERATOR). |
+| `text` | text |  |  |  | 피드백 원문(1~300자). |
+| `policy_result_json` | jsonb |  |  |  | 정책 검사 결과(통과 또는 HF 거부 코드). |
+| `estimate_krw` | integer | O |  |  | 미리보기 예상 비용(원). |
+| `estimate_sec` | integer | O |  |  | 미리보기 예상 시간(초). |
+| `preview_token_hash` | text | O |  |  | 미리보기 토큰의 해시. 토큰은 프로젝트 버전·렌더에 묶이고 10분 뒤 만료된다. |
+| `attempt_id` | uuid | O |  |  | 재생성 attempt. |
+| `result_render_id` | uuid | O |  |  | 재생성 결과 렌더. |
+| `actual_cost_krw` | integer | O |  |  | 실제 비용(원). |
+| `invalidated_approval_id` | uuid | O |  |  | 이 피드백으로 폐기된 승인. |
+| `state` | SceneFeedbackState |  |  |  | REJECTED_BY_POLICY / QUEUED / DONE / FAILED. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **CHECK**: `scene_feedback_text_len_chk` — `(((char_length(text) >= 1) AND (char_length(text) <= 300)))`
+- **트리거**: `scene_feedback_immutable`, `scene_feedback_no_delete` — UPDATE/DELETE를 거부한다
+
+### tracking_links
+
+**사용 중** · 플랫폼 웹
+
+추적 링크. 영상×플랫폼×상품마다 하나. 서브ID 지원이 확인되기 전에는 sub_id 없이 캠페인 단위로만 발급한다(D1).
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces, UQ | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `project_id` | uuid |  |  | FK → projects, UQ | 영상. |
+| `platform` | Platform |  |  | UQ | 플랫폼. |
+| `affiliate_link_id` | uuid | O |  | UQ | 공식 제휴 링크. |
+| `destination_id` | uuid | O |  |  | CTA 목적지. |
+| `campaign_id` | uuid | O |  |  | 캠페인. |
+| `sub_id` | text | O |  | UQ | 서브ID(`v{영상}-{yt\|ig\|tt\|ot}`). 미지원·미확인이면 NULL. |
+| `official_url` | text |  |  |  | 이용자가 이동할 공식 링크. |
+| `status` | TrackingLinkStatus |  | `'ACTIVE'` |  | ACTIVE / EXPIRED / DISABLED / SOLD_OUT. |
+| `issued_at` | timestamptz |  |  |  | 발급 시각. |
+| `approval_id` | uuid | O |  |  | 발급 근거가 된 승인. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **유일 제약**: (`workspace_id`, `project_id`, `platform`, `affiliate_link_id`) · (`workspace_id`, `sub_id`)
+
+### landing_pages
+
+**사용 중** · 플랫폼 웹
+
+프로필 링크용 랜딩 페이지. 파트너스 정책 확인 전에는 공개되지 않는다(D2, 설정으로 켠다).
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `handle` | text |  |  | UQ | 공개 주소의 핸들(`/l/{handle}`). |
+| `title` | text |  |  |  | 페이지 제목. |
+| `destination_id` | uuid | O |  |  | 이 랜딩을 가리키는 목적지(kind=LANDING). |
+| `disclosure_template_version` | text |  |  |  | 제휴 고지 문구 템플릿 버전. |
+| `published_version` | integer |  | `0` |  | 카드 집합 변경마다 올라가는 공개 버전. |
+| `verified_at` | timestamptz | O |  |  | 사람이 실기기에서 확인한 시각. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **유일 제약**: (`handle`)
+
+### landing_items
+
+**사용 중** · 플랫폼 웹
+
+랜딩 페이지의 상품 카드.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `landing_page_id` | uuid |  |  | FK → landing_pages, UQ | 랜딩 페이지. |
+| `tracking_link_id` | uuid |  |  | FK → tracking_links, UQ | 카드가 가리키는 추적 링크. |
+| `position` | integer |  |  |  | 표시 순서. |
+| `visible` | boolean |  | `true` |  | 표시 여부. |
+| `hidden_reason` | text | O |  |  | 숨긴 사유(품절·만료·운영자 숨김). |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **유일 제약**: (`landing_page_id`, `tracking_link_id`)
+
+### platform_settings
+
+**사용 중** · 플랫폼 웹
+
+워크스페이스별 기능 설정(파트너스 API·영상별 귀속·랜딩 공개·게시 어댑터 등). 계정 확인 전에는 꺼져 있다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK | 기본 키(UUID). 애플리케이션이 생성한다. |
+| `workspace_id` | uuid |  |  | FK → workspaces, UQ | 이 행이 속한 워크스페이스(테넌트). 모든 조회는 이 값으로 범위를 제한하며, 다른 테이블을 가리키는 FK도 (workspace_id, id) 복합 키라서 다른 워크스페이스의 행을 참조할 수 없다. |
+| `flags_json` | jsonb |  |  |  | 기능 플래그 묶음. |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
+| `updated_at` | timestamptz |  |  |  | 행이 마지막으로 수정된 시각(UTC). ORM이 자동으로 갱신한다. |
+
+- **유일 제약**: (`workspace_id`)
+
 ## 5. Enum
 
 | Enum | 값 | 설명 |
 |---|---|---|
 | `ApprovalKind` | `ADMIN` `CLIENT` | 검수 승인의 주체. ADMIN(내부) / CLIENT(고객사). |
+| `AssetOrigin` | `OWN_PHOTO` `LICENSED` `PROVIDER_REFERENCE` | 상품 이미지 출처. PROVIDER_REFERENCE는 생성·합성 입력으로 쓸 수 없다. |
 | `AttemptState` | `QUEUED` `RUNNING` `SUCCEEDED` `FAILED` `UNKNOWN` `CANCELED` `SUBMIT_UNKNOWN` `SUBMITTING` `NOT_ACCEPTED` | 모델 호출 한 번의 상태. SUBMIT_UNKNOWN은 자동으로 재제출하지 않는다. |
+| `AttributionLevel` | `TRACKING_LINK` `CAMPAIGN` `ACCOUNT` | 수익 귀속 수준. |
 | `AuthorizationKind` | `PAID_API_CALL` `EXTERNAL_FALLBACK` `PUBLIC_PUBLISH` | 관리자 허가의 종류. PAID_API_CALL / EXTERNAL_FALLBACK / PUBLIC_PUBLISH. |
 | `CampaignStatus` | `DRAFT` `ACTIVE` `PAUSED` `ENDED` | 캠페인 진행 상태. |
 | `Capability` | `MOTION_TRANSFER` `CHARACTER_REPLACE` `IMAGE_TO_VIDEO` `IMAGE_GENERATE` `IMAGE_EDIT` `SCRIPT` `TTS` `STT` `QUALITY_CHECK` `PERFORMANCE_TRANSFER` `AUDIO_DRIVEN_LIPSYNC` `VIDEO_EDIT` | AI 기능의 종류. Provider Adapter와 Model Registry가 이 값으로 모델을 연결한다. |
+| `ClaimCandidateSource` | `PROVIDER_PAGE_COPY` `USER` `PROVIDER_API` | 주장 후보의 출처. |
+| `ClaimCandidateState` | `CANDIDATE` `PROMOTED` `DISMISSED` | 주장 후보의 상태. |
 | `ClaimStatus` | `PENDING` `APPROVED` `REJECTED` `EXPIRED` | 광고 문구(claim)의 검토 상태. |
+| `ConceptState` | `DRAFT` `SELECTED` `ARCHIVED` | 시안 상태. |
 | `DestinationKind` | `PROFILE` `LANDING` `SHOP_TAG` `CLIENT_HANDOFF` `DESCRIPTION_URL` | CTA 목적지의 종류. DESCRIPTION_URL은 클릭할 수 없어 사용이 거부된다. |
 | `ExecutionLocation` | `LOCAL` `CLOUD` | 모델 실행 위치. LOCAL(로컬 GPU) / CLOUD(외부 API). |
 | `ExecutionMode` | `LOCAL_ONLY` `CLOUD_ONLY` `HYBRID` | AI 실행 위치 정책. LOCAL_ONLY / CLOUD_ONLY / HYBRID. |
 | `Format` | `DRAMA` `COMEDY` `DANCE` `UGC` `MINIATURE` `PRODUCT_SHOWCASE` `SITCOM` `WHAT_IF` | 제작 형식. 목적·스타일과 독립적으로 고른다. 현재 실행 가능한 조합은 OWN_PRODUCT×PRODUCT_SHOWCASE, OWN_PRODUCT×MINIATURE, ENTERTAINMENT×DANCE다. |
 | `ImportStatus` | `DRY_RUN` `COMMITTED` `REJECTED` | 수익 보고서 가져오기의 상태. |
+| `InfoSource` | `PARTNERS_API` `MANUAL` | 상품 정보 출처. PARTNERS_API / MANUAL. 스크래핑은 없다. |
 | `JobState` | `QUEUED` `RUNNING` `SUCCEEDED` `FAILED` `CANCELED` `BLOCKED` `SKIPPED` | 논리적 생성 요청의 상태. 런타임은 QUEUED / SUCCEEDED / FAILED만 쓴다. |
 | `LedgerType` | `RESERVE` `SETTLE` `RELEASE` | 비용 원장 기록 종류. RESERVE(예약) / SETTLE(확정) / RELEASE(해제). |
+| `MetricSource` | `API` `MANUAL` | 성과 수집 방법. |
 | `OptimizationGoal` | `RETENTION` `REACH` `CLICKS` `CONVERSIONS` `CLIENT_APPROVAL` | 콘텐츠 최적화 목표. |
-| `Platform` | `YOUTUBE` `INSTAGRAM` | 게시 플랫폼. 런타임에서는 YOUTUBE_SHORTS / INSTAGRAM_REELS라는 이름을 쓴다. |
+| `Platform` | `YOUTUBE` `INSTAGRAM` `TIKTOK` `OTHER` | 게시 플랫폼. 런타임에서는 YOUTUBE_SHORTS / INSTAGRAM_REELS라는 이름을 쓴다. TIKTOK·OTHER는 수동 게시(링크 등록) 전용이다. |
+| `PostKind` | `API` `MANUAL_SYSTEM` `EXTERNAL` | 게시물 종류. API / MANUAL_SYSTEM / EXTERNAL. |
+| `PostState` | `SCHEDULED` `PUBLISHING` `PUBLISHED` `FAILED` `PUBLISH_UNKNOWN` `RECONCILING` `CANCELED` `BLOCKED` `MANUAL_PENDING` `REMOVED` | 게시물 상태. |
 | `ProductCategory` | `GENERAL` `COSMETIC` `FOOD` `HEALTH` `OTHER_RESTRICTED` | 제품 분류. GENERAL 외에는 자동 제작에서 제외된다. |
 | `ProductRenderMode` | `LOCKED_COMPOSITE` `REAL_FOOTAGE` `APPROVED_GENERATIVE` `THREE_D` `STATIC_MOTION` | 제품을 화면에 넣는 방식(LOCKED_COMPOSITE, STATIC_MOTION 등). 현재 어떤 컬럼도 이 타입을 쓰지 않으며 값은 projects.config_json 안에 문자열로 들어 있다. |
 | `ProductSource` | `OWN` `CLIENT` `AFFILIATE` | 제품의 출처. OWN / CLIENT / AFFILIATE. |
+| `ProjectOrigin` | `SYSTEM` `EXTERNAL` | 영상의 출처. SYSTEM(이 플랫폼에서 제작) / EXTERNAL(외부 제작 영상의 기록). |
 | `ProjectState` | `DRAFT` `VALIDATING` `READY` `GENERATING` `QUALITY_CHECK` `RENDERING` `FINAL_QA` `AD_COMPLIANCE` `REVIEW_REQUIRED` `APPROVED` `SCHEDULED` `PUBLISHING` `PUBLISHED` `PARTIALLY_PUBLISHED` `BLOCKED_RIGHTS` `BLOCKED_POLICY` `BLOCKED_BUDGET` `BLOCKED_CLAIM` `BLOCKED_OFFER` `BLOCKED_DESTINATION` `BLOCKED_UNSUPPORTED` `FAILED` `CANCEL_REQUESTED` `CANCELED` `SUBMIT_UNKNOWN` `PUBLISH_UNKNOWN` `RECONCILING` | 프로젝트 상태 기계의 상태. BLOCKED_*는 원인을 고치면 다시 실행할 수 있고, SUBMIT_UNKNOWN·PUBLISH_UNKNOWN은 사람이 외부 결과를 확인해야 풀린다. |
+| `PublishMode` | `API` `MANUAL` | 채널 게시 방식. API / MANUAL. |
 | `PublishState` | `PENDING` `SCHEDULED` `PUBLISHING` `PUBLISHED` `FAILED` `PUBLISH_UNKNOWN` `RECONCILING` `CANCELED` | 게시 작업의 상태. |
 | `Purpose` | `ENTERTAINMENT` `OWN_PRODUCT` `AFFILIATE` `CLIENT_AD` | 콘텐츠 목적. ENTERTAINMENT(엔터테인먼트) / OWN_PRODUCT(자사 제품 광고) / AFFILIATE(제휴 판매) / CLIENT_AD(고객사 광고). |
+| `RenderCause` | `INITIAL` `AUTO_REGEN` `HUMAN_FEEDBACK` `CAPTION` | 렌더 버전이 생긴 원인. |
 | `RevenueStatus` | `PENDING` `CONFIRMED` `REVERSED` | 수익 이벤트의 확정 상태. |
 | `ReviewDecision` | `APPROVED` `CHANGES_REQUESTED` `REJECTED` | 고객 검수의 결정. |
 | `RightsStatus` | `APPROVED` `PENDING` `REJECTED` `EXPIRED` | 권리 기록의 검토 상태. |
 | `Role` | `OWNER` `OPERATOR` `CLIENT_REVIEWER` `VIEWER` | 워크스페이스 안에서의 역할. OWNER만 관리자 허가를 낼 수 있다. |
+| `RuleState` | `ACTIVE` `PAUSED` | 자동화 규칙 상태. |
+| `SceneFeedbackState` | `REJECTED_BY_POLICY` `QUEUED` `DONE` `FAILED` | 장면 피드백 처리 상태. |
 | `StockStatus` | `IN_STOCK` `OUT_OF_STOCK` `UNKNOWN` | 판매 조건의 재고 상태. |
 | `Style` | `REALISTIC` `ANIMATION_3D` `ANIMATION_2D` `CINEMATIC` `MIXED` | 시각적 스타일. |
-
-
-## v2.1 추론 설계 연계
-
-이 문서의 물리 스키마는 현재 Prisma/SQL 기준이다. 모델 revision, Worker job ID, resource usage, 라우팅 결정 및 라이선스 evidence는 [v2.1 제안](../LOCAL_INFERENCE_DESIGN.md#저장소-변경-판단)에서 기존 작업·시도·원장·승인 기록에 연결한다. 이 변경에 따른 Prisma 또는 migration은 포함되지 않았다.
+| `TrackingLinkStatus` | `ACTIVE` `EXPIRED` `DISABLED` `SOLD_OUT` | 추적 링크 상태. |

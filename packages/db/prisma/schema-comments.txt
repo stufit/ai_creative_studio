@@ -23,9 +23,10 @@
 # ============================================================================
 @group 계정·테넌시 | 사용자, 워크스페이스(테넌트), 역할, 고객사. 다른 모든 데이터는 워크스페이스에 속한다.
 
-# users | READ | 로그인 사용자. 워크스페이스와 무관한 전역 계정이며, 어떤 워크스페이스에서 무엇을 할 수 있는지는 memberships가 정한다. 아직 실제 인증(P1-AUTH)이 없어 데모 시드로만 채워진다.
+# users | WRITE | 로그인 사용자. 워크스페이스와 무관한 전역 계정이며, 어떤 워크스페이스에서 무엇을 할 수 있는지는 memberships가 정한다. 비밀번호 로그인(P1-AUTH)에 쓰이며 세션은 user_sessions에 있다.
 email = 로그인 이메일. 전체에서 유일하다.
 display_name = 화면에 표시하는 이름.
+password_hash = scrypt 비밀번호 해시(`scrypt$salt$hash`). 비밀번호 원문은 저장하지 않는다. 비어 있으면 비밀번호 로그인 불가.
 
 # workspaces | READ | 테넌트(작업 공간). 제품·프로젝트·비용 등 모든 업무 데이터의 소유 단위이자 격리 경계다.
 id = 기본 키(UUID). 다른 모든 테이블의 workspace_id가 이 값을 가리킨다.
@@ -106,6 +107,7 @@ attributes_json = 소재·색상·크기 등 광고에서 말해도 되는 사�
 product_id = 소속 제품(products.id).
 brand_version_id = 이 제품 버전이 따르는 브랜드 가이드 버전(brand_versions.id).
 rights_id = 제품을 광고에 사용할 권리 기록(rights_records.id).
+info_source = 상품 정보 출처. PARTNERS_API(공식 파트너스 API) / MANUAL(사람이 직접 입력). 스크래핑 값은 존재하지 않는다.
 
 # product_variants | READ | 제품 버전의 옵션 하나(색상·사이즈 등 SKU 단위). 저장 후 수정·삭제가 DB 트리거로 막혀 있다. 광고 프로젝트는 변형 하나를 지정한다.
 sku = 재고 관리 코드. 제품 버전 안에서 유일하다.
@@ -121,6 +123,10 @@ transformation_scope = 이 사진에 허용된 가공 범위(예: LOCKED_COMPOSI
 variant_id = 제품 변형(product_variants.id).
 asset_id = 사진 파일(assets.id).
 rights_id = 사진 자체의 사용 권리 기록(rights_records.id). 제품 권리와 다를 때만 적는다.
+origin = 이미지 출처. OWN_PHOTO(직접 촬영) / LICENSED(권리 확인된 제공 이미지) / PROVIDER_REFERENCE(공급자 이미지, 화면 참고용이며 생성·합성 입력 금지).
+parent_asset_id = 파생 에셋의 원본(배경 분리 전 사진). 원본 자신이면 NULL.
+derivation = 파생 방식(MASK_CUTOUT 등). 원본이면 NULL.
+approved_at = 사람이 파생 결과(마스크)를 확인하고 승인한 시각. 승인된 파생 에셋만 잠금 합성 입력이 된다.
 
 # product_claims | READ | 광고에서 말해도 된다고 검토·승인된 문구(claim)와 그 근거. 프로젝트가 요청한 claim이 APPROVED가 아니거나 대상 변형을 포함하지 않으면 BLOCKED_CLAIM으로 멈춘다.
 approved_text = 승인된 문구 원문. 광고 대사·자막은 이 문구의 범위를 넘을 수 없다.
@@ -215,6 +221,9 @@ attribution_method = 클릭을 소재에 귀속시킨 방법.
 consent_scope = 이 데이터를 수집·사용할 수 있는 동의 범위.
 destination_id = 클릭된 목적지(destinations.id).
 creative_id = 클릭을 유도한 소재(ad_creatives.id).
+tracking_link_id = 클릭이 일어난 추적 링크(영상×플랫폼×상품). 랜딩 이외 경로면 NULL.
+src_platform = 랜딩 URL의 src 파라미터로 추정한 유입 플랫폼(yt / ig / tt / ot). IP·쿠키는 저장하지 않는다.
+landing_page_id = 클릭이 일어난 랜딩 페이지.
 
 # commerce_report_imports | RESERVED | 커머스 플랫폼의 수익 보고서 파일을 가져온 이력. 같은 파일을 두 번 반영하지 않도록 파일 해시를 남긴다.
 period_start = 보고서 대상 기간의 시작.
@@ -239,6 +248,8 @@ account_id = 출처 커머스 계정(commerce_accounts.id).
 campaign_id = 귀속된 캠페인(campaigns.id).
 creative_id = 귀속된 소재(ad_creatives.id).
 report_import_id = 이 행을 만든 보고서 가져오기(commerce_report_imports.id).
+tracking_link_id = 서브ID로 귀속된 추적 링크. 서브ID가 없으면 NULL.
+attribution_level = 귀속 수준. TRACKING_LINK(영상×플랫폼) / CAMPAIGN / ACCOUNT. 영상별 귀속이 불가능하면 CAMPAIGN 이하로만 집계한다.
 
 # ============================================================================
 @group 프로젝트·생성 | 영상 한 편을 만드는 작업의 요청, 진행 상태, AI 호출 기록, 결과물.
@@ -284,6 +295,12 @@ created_by_id = 프로젝트를 만든 사용자(users.id).
 runtime_json = 전용 컬럼이 없는 실행 상태 전체: 실행 계획(DAG 노드별 상태), 스토리보드, 씬별 산출물과 QA 결과, 자막 문구, 표시 문구, 광고 심사 결과, 모델 선택 감사 기록, 현재 렌더 ID.
 lease_owner = 지금 이 프로젝트를 처리 중인 워커의 임시 토큰. NULL이면 아무도 처리하고 있지 않다. 같은 프로젝트를 두 워커가 동시에 진행하지 못하게 한다.
 lease_expires_at = 실행 점유(lease)가 만료되는 시각. 워커가 죽어도 이 시각이 지나면 다른 워커가 이어받는다. lease_owner와 항상 함께 NULL이거나 함께 값이 있다.
+origin = SYSTEM(이 플랫폼에서 만든 영상) / EXTERNAL(외부에서 만든 영상의 기록). EXTERNAL은 상태가 PUBLISHED로 고정되고 렌더·승인·발행 경로가 없다(CHECK).
+title = 라이브러리에 보이는 영상 제목. 비어 있으면 스토리보드 제목이나 주제를 쓴다.
+concept_draft_id = 이 영상이 된 시안(concept_drafts). 시안 없이 만든 영상은 NULL.
+automation_rule_id = 이 영상을 만든 자동화 규칙. 수동 시작이면 NULL.
+external_json = 외부 영상 메타(썸네일 URL, 원래 게시 시각, 메모). EXTERNAL에서만 쓴다.
+archived_at = 보관 처리 시각. 보관된 영상은 기본 목록에서 숨긴다.
 
 # scenes | RESERVED | 스토리보드의 씬 한 개를 행으로 정규화한 테이블. 현재는 씬 정보가 projects.runtime_json 안에 들어 있어 이 테이블은 비어 있다.
 script_version = 스토리보드(대본)의 버전.
@@ -359,6 +376,8 @@ manifest_hash = 매니페스트의 해시. 현재는 edit_spec_hash와 같은 �
 output_sha256 = 완성 영상 파일의 SHA-256. 승인은 이 해시에 묶이므로 파일이 바뀌면 승인이 무효가 된다.
 project_id = 소속 프로젝트(projects.id).
 output_asset_id = 완성 영상을 에셋으로 등록했을 때 그 에셋(assets.id). 아직 런타임이 채우지 않는다.
+cause = 이 버전이 생긴 원인. INITIAL(최초) / AUTO_REGEN(자동 QA 재생성) / HUMAN_FEEDBACK(사람 장면 피드백) / CAPTION(캡션 변경).
+parent_render_id = 바로 이전 버전 렌더. 최초 렌더는 NULL.
 
 # ============================================================================
 @group 검수·승인·발행 | 사람의 결정을 기록하는 테이블. 승인 없이는 유료 호출도, 외부 전환도, 공개 발행도 일어나지 않는다.
@@ -408,11 +427,19 @@ project_id = 허가 대상 프로젝트(projects.id). 허가는 프로젝트 단
 approved_by_id = 허가한 관리자(users.id). OWNER 역할만 가능하다.
 
 # channels | READ | 영상을 올릴 SNS 채널(계정).
-platform = 플랫폼. YOUTUBE(런타임 이름 YOUTUBE_SHORTS) / INSTAGRAM(런타임 이름 INSTAGRAM_REELS).
+platform = 플랫폼. YOUTUBE(런타임 이름 YOUTUBE_SHORTS) / INSTAGRAM(런타임 이름 INSTAGRAM_REELS) / TIKTOK / OTHER(수동 게시 플랫폼).
 external_channel_id = 플랫폼에서의 채널 ID. (워크스페이스, 플랫폼) 안에서 유일하다.
 display_name = 화면에 표시하는 채널 이름.
 credential_ref = 게시 권한 토큰이 저장된 비밀 저장소의 참조 이름. 비밀 값 자체는 DB에 넣지 않는다.
 enabled = 게시 대상으로 쓸 수 있는지 여부. 기본값 false.
+publish_mode = API(YouTube·Instagram 공식 API 게시) / MANUAL(TikTok 등 사용자가 직접 올리고 링크만 등록). MANUAL 채널은 API 게시 대상이 될 수 없다.
+status = 연결 상태(DISCONNECTED / CONNECTED / EXPIRING / EXPIRED / INSUFFICIENT_SCOPE / MANUAL). 화면 표시용.
+scopes = OAuth로 부여된 권한 범위 목록.
+token_expires_at = 게시 토큰 만료 시각. 만료 임박 알림에 쓴다.
+profile_url = 채널 프로필 주소(수동 플랫폼 표시용).
+profile_link_verified_at = 사람이 실기기에서 프로필 링크 칸을 확인한 시각.
+test_upload_verified_at = 비공개 테스트 업로드가 검증된 시각. 이 값이 없으면 API 예약 게시를 켜지 않는다.
+last_published_at = 마지막으로 게시에 성공한 시각.
 
 # publish_jobs | WRITE | 승인된 영상을 한 채널에 올리는 작업 한 건. 유효한 승인과 관리자 PUBLIC_PUBLISH 허가가 모두 있어야 행이 생긴다. 현재는 실제 SNS 연동이 없어 테스트용 Mock 게시에서만 만들어진다.
 schedule_utc = 예약 게시 시각(UTC). 즉시 게시면 NULL.
@@ -432,7 +459,9 @@ destination_id = 게시물에 연결한 CTA 목적지(destinations.id).
 # analytics_snapshots | RESERVED | 게시물의 성과 지표를 특정 시점에 수집한 기록.
 sampled_at = 지표를 수집한 시각.
 metrics_json = 조회수, 시청 지속 시간, 클릭 수 등 지표.
-publish_job_id = 대상 게시 작업(publish_jobs.id).
+publish_job_id = 대상 게시 작업(publish_jobs.id). 수동·외부 게시물의 성과는 NULL이고 post_id를 쓴다.
+post_id = 성과가 속한 게시물(posts). 수동·외부 게시물은 publish_job 없이 이 값만 있다.
+source = 수집 방법. API(플랫폼 API) / MANUAL(사람이 입력).
 
 # ============================================================================
 @group 시스템·감사 | 신뢰성(멱등성, 메시지 전달)과 추적(감사 로그), 모델 등록 정보.
@@ -485,6 +514,160 @@ correlation_id = 한 요청에서 나온 로그를 묶는 추적 ID. 아직 런�
 sanitized_data = 부가 정보(이전 상태, 사유, 승인 ID 등). 비밀 값과 개인정보는 넣지 않는다.
 
 # ============================================================================
+@group 플랫폼 웹 | 운영 웹(docs/PLATFORM_WEB_DESIGN.md §8)을 위한 세션, 게시물, 시안, 알림, 장면 피드백, 추적 링크와 랜딩.
+
+# user_sessions | WRITE | 로그인 세션. 토큰 원문은 저장하지 않고 SHA-256 해시만 둔다. 만료 시각은 요청마다 연장된다.
+token_hash = 세션 토큰의 SHA-256. 쿠키·Bearer 토큰을 해시해 찾는다.
+user_id = 세션 사용자.
+expires_at = 세션 만료 시각(UTC). 지나면 로그인 화면으로 돌아간다.
+
+# client_review_links | WRITE | 고객 검수 링크. 토큰은 발급 응답에 한 번만 보이고 여기에는 해시만 남는다. 한 렌더에 묶이며 재렌더되면 새 링크가 필요하다(후속 범위: 고객사 광고).
+project_id = 검수 대상 영상.
+render_id = 링크가 묶인 렌더 버전.
+token_hash = 링크 토큰의 SHA-256.
+client_label = 링크를 받은 고객 표시 이름.
+created_by = 링크를 발급한 내부 사용자 ID.
+expires_at = 링크 만료 시각.
+revoked_at = 링크 폐기 시각.
+
+# client_review_decisions | WRITE | 고객 검수 링크로 들어온 고객 결정. 내부 관리자 승인과 독립이다.
+project_id = 영상.
+render_id = 결정 대상 렌더.
+link_id = 결정이 들어온 검수 링크.
+revision_no = 같은 렌더에 대한 몇 번째 결정인지.
+decision = APPROVED / CHANGES_REQUESTED.
+reviewer_name = 고객이 입력한 이름.
+feedback = 수정 요청 내용.
+binding_hash = 결정 시점의 승인 바인딩 해시.
+approval_id = APPROVED일 때 함께 기록된 CLIENT 승인.
+
+# posts | WRITE | 게시물. 한 버전(렌더)이 한 플랫폼 계정에 올라간 결과. API 게시, 승인된 버전의 수동 게시(MANUAL_SYSTEM), 외부 게시물 기록(EXTERNAL)을 함께 다룬다.
+project_id = 영상.
+render_id = 올린 버전. EXTERNAL이면 NULL, 그 외에는 필수(CHECK).
+channel_id = 게시 채널. 수동 플랫폼은 MANUAL 채널.
+platform = YOUTUBE / INSTAGRAM / TIKTOK / OTHER.
+kind = API / MANUAL_SYSTEM / EXTERNAL.
+publish_job_id = API 게시의 게시 작업(1:1).
+approval_id = 이 게시를 허용한 승인. API·MANUAL_SYSTEM은 필수(CHECK).
+url = 게시물 주소. 시스템은 이 주소를 크롤링하지 않는다.
+external_post_id = 플랫폼의 게시물 ID.
+state = 게시물 상태(예약·게시 중·게시됨·실패·불명·확인 중·취소·차단·수동 대기·내림).
+state_reason = 상태 사유(예: 승인 무효화로 취소).
+scheduled_at_utc = 예약 시각(UTC). 승인 바인딩에 들어가지 않으므로 바꿔도 재승인이 필요 없다.
+schedule_local = 사용자가 고른 현지 시각 표기(KST).
+published_at = 게시 완료 시각.
+removed_at = 사용자가 게시물을 내린 기록 시각.
+registered_by = 예약·등록한 사용자 ID.
+
+# concept_drafts | WRITE | 영상화 전 시안. 3종이 한 묶음(group_id)이며 그중 1개만 영상(프로젝트)이 된다. 시안은 variant가 아니다.
+group_id = 3종 묶음 ID.
+position = 묶음 안의 순서(1~3).
+purpose = 목적.
+format = 형식.
+style = 스타일.
+campaign_id = 광고면 캠페인.
+product_version_id = 광고면 상품 버전.
+automation_rule_id = 자동화 규칙이 만든 시안이면 그 규칙.
+request_json = 선택 시 만들 프로젝트 요청 초안(예산·길이·실행 위치 포함).
+script_json = 시안 대본(훅, 장면 목록, 장면별 길이, 제품 노출 장면, 사용 claim).
+keyframe_asset_id = 시안 키프레임 이미지(선택, 기본 생성 안 함).
+estimate_json = 예상 비용·시간.
+model_ref = 시안을 만든 모델(로컬 LLM 또는 mock).
+state = DRAFT / SELECTED / ARCHIVED. 묶음당 SELECTED 최대 1(부분 unique).
+selected_project_id = 선택되어 만들어진 프로젝트.
+created_by = 시안 생성 요청자(사용자 ID 또는 automation:<rule>).
+
+# claim_candidates | WRITE | 주장 후보. 상세페이지 등에서 복사한 문구를 문장 단위로 저장한 untrusted 데이터이며, 증빙과 함께 사람이 승인해야 product_claims가 된다. 후보는 생성 입력에 쓰이지 않는다.
+product_version_id = 상품 버전.
+variant_id = 적용 SKU(선택).
+text = 후보 문장 원문.
+source = PROVIDER_PAGE_COPY(상세페이지 복사) / USER(사용자 입력) / PROVIDER_API.
+untrusted = 외부 출처 여부. 기본 true.
+risk_tags = 고위험 분류(호환성·방수·효과·내구성·최저가·할인 등).
+state = CANDIDATE / PROMOTED / DISMISSED.
+promoted_claim_id = 승인되어 만들어진 claim.
+created_by = 등록한 사용자 ID.
+
+# automation_rules | WRITE | 시리즈·자동화 규칙. 시안 생성과 승인된 영상의 예약 슬롯 배정만 자동이며, 시안 선택·최종 승인·유료 호출 허가는 사람만 한다.
+name = 규칙 이름.
+series_id = 시리즈.
+purpose = 목적(지원 조합만).
+format = 형식(지원 조합만).
+style = 스타일.
+execution_mode = 실행 위치. 기본 LOCAL_ONLY.
+request_json = 시안·프로젝트 요청 기본값.
+schedule_json = 기획 주기(요일·시각, KST).
+daily_cap = 일일 생성 상한(1~10).
+monthly_cap = 월 생성 상한.
+per_video_budget_krw = 편당 예산 상한(원).
+publish_slots_json = 플랫폼별 예약 슬롯 시각.
+channel_ids = 예약 대상 채널.
+state = ACTIVE / PAUSED.
+version = 규칙 수정 버전.
+last_run_at = 마지막 실행 시각.
+created_by = 만든 사용자 ID.
+
+# notifications | WRITE | 알림 센터 항목. dedupe_key로 같은 사건의 중복 알림을 막는다.
+kind = 알림 종류(REVIEW_REQUIRED, CONCEPTS_READY, FAILED, BLOCKED, PRICE_CHANGED, RIGHTS_EXPIRING, CLAIM_EXPIRING, TOKEN_EXPIRING, BUDGET, AUTHORIZATION_REQUIRED, POST_CANCELED 등).
+severity = info / warning / danger.
+entity_type = 대상 종류(project, post, product, channel 등).
+entity_id = 대상 ID.
+title = 제목.
+body = 본문.
+href = 이동할 화면 경로.
+dedupe_key = 중복 제거 키. 워크스페이스 안에서 유일하다.
+read_at = 읽은 시각.
+
+# notification_settings | WRITE | 알림 종류별 켜기/끄기. 실패·권리 만료·토큰 만료는 끌 수 없다(앱 검증).
+kind = 알림 종류.
+enabled = 켜짐 여부.
+
+# scene_feedback | WRITE | 사람 장면 피드백(HF-01~11). 원문·작성자·대상 장면·정책 결과는 불변이고 결과 필드만 갱신된다(트리거).
+project_id = 영상.
+scene_id = 대상 장면 ID.
+base_render_id = 피드백 시점의 렌더.
+author_id = 입력한 사람(OWNER/OPERATOR).
+text = 피드백 원문(1~300자).
+policy_result_json = 정책 검사 결과(통과 또는 HF 거부 코드).
+estimate_krw = 미리보기 예상 비용(원).
+estimate_sec = 미리보기 예상 시간(초).
+preview_token_hash = 미리보기 토큰의 해시. 토큰은 프로젝트 버전·렌더에 묶이고 10분 뒤 만료된다.
+attempt_id = 재생성 attempt.
+result_render_id = 재생성 결과 렌더.
+actual_cost_krw = 실제 비용(원).
+invalidated_approval_id = 이 피드백으로 폐기된 승인.
+state = REJECTED_BY_POLICY / QUEUED / DONE / FAILED.
+
+# tracking_links | WRITE | 추적 링크. 영상×플랫폼×상품마다 하나. 서브ID 지원이 확인되기 전에는 sub_id 없이 캠페인 단위로만 발급한다(D1).
+project_id = 영상.
+platform = 플랫폼.
+affiliate_link_id = 공식 제휴 링크.
+destination_id = CTA 목적지.
+campaign_id = 캠페인.
+sub_id = 서브ID(`v{영상}-{yt|ig|tt|ot}`). 미지원·미확인이면 NULL.
+official_url = 이용자가 이동할 공식 링크.
+status = ACTIVE / EXPIRED / DISABLED / SOLD_OUT.
+issued_at = 발급 시각.
+approval_id = 발급 근거가 된 승인.
+
+# landing_pages | WRITE | 프로필 링크용 랜딩 페이지. 파트너스 정책 확인 전에는 공개되지 않는다(D2, 설정으로 켠다).
+handle = 공개 주소의 핸들(`/l/{handle}`).
+title = 페이지 제목.
+destination_id = 이 랜딩을 가리키는 목적지(kind=LANDING).
+disclosure_template_version = 제휴 고지 문구 템플릿 버전.
+published_version = 카드 집합 변경마다 올라가는 공개 버전.
+verified_at = 사람이 실기기에서 확인한 시각.
+
+# landing_items | WRITE | 랜딩 페이지의 상품 카드.
+landing_page_id = 랜딩 페이지.
+tracking_link_id = 카드가 가리키는 추적 링크.
+position = 표시 순서.
+visible = 표시 여부.
+hidden_reason = 숨긴 사유(품절·만료·운영자 숨김).
+
+# platform_settings | WRITE | 워크스페이스별 기능 설정(파트너스 API·영상별 귀속·랜딩 공개·게시 어댑터 등). 계정 확인 전에는 꺼져 있다.
+flags_json = 기능 플래그 묶음.
+
 !enum Purpose = 콘텐츠 목적. ENTERTAINMENT(엔터테인먼트) / OWN_PRODUCT(자사 제품 광고) / AFFILIATE(제휴 판매) / CLIENT_AD(고객사 광고).
 !enum Format = 제작 형식. 목적·스타일과 독립적으로 고른다. 현재 실행 가능한 조합은 OWN_PRODUCT×PRODUCT_SHOWCASE, OWN_PRODUCT×MINIATURE, ENTERTAINMENT×DANCE다.
 !enum Style = 시각적 스타일.
@@ -492,7 +675,7 @@ sanitized_data = 부가 정보(이전 상태, 사유, 승인 ID 등). 비밀 값
 !enum OptimizationGoal = 콘텐츠 최적화 목표.
 !enum ProjectState = 프로젝트 상태 기계의 상태. BLOCKED_*는 원인을 고치면 다시 실행할 수 있고, SUBMIT_UNKNOWN·PUBLISH_UNKNOWN은 사람이 외부 결과를 확인해야 풀린다.
 !enum Role = 워크스페이스 안에서의 역할. OWNER만 관리자 허가를 낼 수 있다.
-!enum Platform = 게시 플랫폼. 런타임에서는 YOUTUBE_SHORTS / INSTAGRAM_REELS라는 이름을 쓴다.
+!enum Platform = 게시 플랫폼. 런타임에서는 YOUTUBE_SHORTS / INSTAGRAM_REELS라는 이름을 쓴다. TIKTOK·OTHER는 수동 게시(링크 등록) 전용이다.
 !enum RightsStatus = 권리 기록의 검토 상태.
 !enum Capability = AI 기능의 종류. Provider Adapter와 Model Registry가 이 값으로 모델을 연결한다.
 !enum ExecutionLocation = 모델 실행 위치. LOCAL(로컬 GPU) / CLOUD(외부 API).
@@ -512,3 +695,18 @@ sanitized_data = 부가 정보(이전 상태, 사유, 승인 ID 등). 비밀 값
 !enum CampaignStatus = 캠페인 진행 상태.
 !enum ReviewDecision = 고객 검수의 결정.
 !enum ImportStatus = 수익 보고서 가져오기의 상태.
+!enum ProjectOrigin = 영상의 출처. SYSTEM(이 플랫폼에서 제작) / EXTERNAL(외부 제작 영상의 기록).
+!enum RenderCause = 렌더 버전이 생긴 원인.
+!enum PublishMode = 채널 게시 방식. API / MANUAL.
+!enum InfoSource = 상품 정보 출처. PARTNERS_API / MANUAL. 스크래핑은 없다.
+!enum AssetOrigin = 상품 이미지 출처. PROVIDER_REFERENCE는 생성·합성 입력으로 쓸 수 없다.
+!enum PostKind = 게시물 종류. API / MANUAL_SYSTEM / EXTERNAL.
+!enum PostState = 게시물 상태.
+!enum ConceptState = 시안 상태.
+!enum ClaimCandidateSource = 주장 후보의 출처.
+!enum ClaimCandidateState = 주장 후보의 상태.
+!enum RuleState = 자동화 규칙 상태.
+!enum TrackingLinkStatus = 추적 링크 상태.
+!enum AttributionLevel = 수익 귀속 수준.
+!enum SceneFeedbackState = 장면 피드백 처리 상태.
+!enum MetricSource = 성과 수집 방법.
