@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, resolve as resolvePath, sep } from 'node:path';
 import { hashJson, sha256Hex } from '@acs/contracts';
@@ -211,6 +211,13 @@ export function renderUri(editSpecHash: string): string {
 }
 
 /** `acs-render://<editSpecHash>.mp4` → absolute path under `outDir`. Anything else (other scheme, separators, `..`) is refused. */
+/** Blurred dark ellipse centred under the product's bottom edge (SVG, rendered by sharp). */
+function contactShadow(width: number, height: number, left: number, bottom: number, productWidth: number): Buffer {
+  const cx = left + productWidth / 2, cy = Math.min(height - 1, bottom - 6), rx = Math.max(8, productWidth * 0.42), ry = Math.max(4, productWidth * 0.06);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs><filter id="b"><feGaussianBlur stdDeviation="${(ry * 0.8).toFixed(1)}"/></filter></defs>`
+    + `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#000" fill-opacity="0.38" filter="url(#b)"/></svg>`);
+}
+
 export function resolveRenderUri(uri: string, outDir: string): string {
   const name = typeof uri === 'string' && uri.startsWith(RENDER_URI_SCHEME) ? uri.slice(RENDER_URI_SCHEME.length) : '';
   if (!name.endsWith('.mp4') || !HASH_RE.test(name.slice(0, -4))) throw new RenderError('INVALID_URI', `Not a render URI: ${JSON.stringify(uri)}`);
@@ -265,7 +272,12 @@ export class FfmpegRenderer implements Renderer {
     const product = sharp(input.sourceBytes);
     if ((await product.metadata()).format !== 'png') throw new RenderError('INVALID_SPEC', 'Locked composite requires a PNG product asset');
     const { width, height } = DELIVERY_SPEC;
-    if ((input.backgroundBytes ? sha256Hex(input.backgroundBytes) : null) !== input.backgroundSha256) {
+    let backgroundBytes: Uint8Array | undefined = input.backgroundBytes;
+    if (!backgroundBytes && input.backgroundUri) {
+      const path = await this.locate(() => this.o.resolve(input.backgroundUri!), 'composite background', input.backgroundUri);
+      backgroundBytes = await readFile(path);
+    }
+    if ((backgroundBytes ? sha256Hex(backgroundBytes) : null) !== input.backgroundSha256) {
       throw new RenderError('SOURCE_HASH_MISMATCH', 'Composite background bytes differ from the registered hash');
     }
     let mask: Buffer | undefined;
@@ -299,13 +311,15 @@ export class FfmpegRenderer implements Renderer {
     }
     const layer = { width, height, channels: 4 as const };
     let composition = sharp(canvas, { raw: layer });
-    if (input.backgroundBytes) {
-      const background = sharp(input.backgroundBytes);
+    if (backgroundBytes) {
+      const background = sharp(backgroundBytes);
       const { format } = await background.metadata();
       if (format !== 'png' && format !== 'jpeg' && format !== 'webp') {
         throw new RenderError('INVALID_SPEC', 'Composite background must be PNG, JPEG or WebP');
       }
-      composition = background.rotate().resize(width, height, { fit: 'cover' }).composite([{ input: canvas, raw: layer }]);
+      // A generated backdrop gets a separate soft contact shadow under the product; the product pixels are copied unchanged.
+      const shadow = input.backgroundUri && !input.backgroundBytes ? [{ input: contactShadow(width, height, left, top + info.height, info.width) }] : [];
+      composition = background.rotate().resize(width, height, { fit: 'cover' }).composite([...shadow, { input: canvas, raw: layer }]);
     }
     const image = await composition.png().toBuffer();
     const sha256 = sha256Hex(image);

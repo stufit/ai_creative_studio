@@ -21,6 +21,8 @@ export const PLATFORM_PROVIDERS: Provider[] = [
     useFactory: (r: Runtime, auth: AuthService) => {
       const ctx = new PlatformContext(r.studio, r.db ? prismaPlatformStore(r.db) : memoryPlatformStore(), auth, r.db, r.blobs);
       ctx.renderDir = r.renderDir;
+      ctx.inference = r.inference;
+      ctx.localWorker = r.localClient;
       for (const f of FEATURES) f.register(ctx);
       return ctx;
     },

@@ -3,17 +3,27 @@ import { DomainError } from '@acs/contracts';
 import type { Actor, Studio } from '@acs/orchestrator';
 import { InMemoryQueue } from '@acs/orchestrator';
 import { CurrentActor, Public } from './auth/auth.guard';
-import { STUDIO } from './studio.factory';
+import { RUNTIME, type Runtime, STUDIO } from './studio.factory';
 import { projectSummary, projectView } from './views';
 
 /** Identity comes from the session (SessionGuard). Roles and workspace scope are checked by the Studio on every call. */
 @Controller('v1')
 export class ProjectsController {
-  constructor(@Inject(STUDIO) private readonly studio: Studio) {}
+  constructor(@Inject(STUDIO) private readonly studio: Studio, @Inject(RUNTIME) private readonly runtime: Runtime) {}
 
+  /** Public: no URL or token of the worker, only the mode, the renderer and which local profiles are routable. */
   @Public()
   @Get('health')
-  health() { return { status: 'ok', phase: 2, store: this.studio.durable ? 'postgresql' : 'in-memory', paidProviders: false, publishing: false }; }
+  health() {
+    const i = this.runtime.inference;
+    return {
+      status: 'ok', phase: 2, store: this.studio.durable ? 'postgresql' : 'in-memory', paidProviders: false, publishing: false,
+      inference: i ? {
+        mode: i.mode, renderer: i.renderer, mockProviders: i.mockProviders, localWorker: i.worker?.status ?? 'not_configured',
+        localProfiles: i.localProfiles.map((p) => ({ profileKey: p.profileKey, capabilities: p.capabilities, runnable: p.runnable })),
+      } : null,
+    };
+  }
 
   @Get('projects')
   async list(@CurrentActor() a: Actor) { return { projects: (await this.studio.listProjects(a)).map(projectSummary) }; }

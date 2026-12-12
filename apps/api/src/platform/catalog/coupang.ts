@@ -48,7 +48,8 @@ const RISK_RULES: [RiskTag, RegExp][] = [
   ['DURABILITY', /내구|튼튼|오래\s*가|파손|충격|평생/],
   ['LOWEST_PRICE', /최저가|가장\s*싼|최저\s*가격/],
   ['DISCOUNT', /할인|\d+\s*%|세일|특가/],
-  ['PERFORMANCE', /고속|\d+\s*(?:W|와트|mAh)\b|초고속|성능/i],
+  // Device specs: wattage/capacity, resolution, frame rate, battery or charge time, stabiliser axes, sensor size, zoom.
+  ['PERFORMANCE', /고속|\d+\s*(?:W|와트|mAh)\b|초고속|성능|\d+\s*[KkPp]\b|해상도|화소|\d+\s*(?:fps|프레임)|배터리|충전|사용\s*시간|\d+\s*축|인치\s*센서|\d+\s*배\s*줌/i],
   ['MATERIAL', /소재|재질|가죽|실리콘|면\s*100|스테인리스|원목/],
   ['HEALTH', /건강|의학|효능|면역|다이어트/],
   ['CERTIFICATION', /인증|KC|특허|1위|최초/],

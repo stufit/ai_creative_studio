@@ -1,7 +1,7 @@
 import { checkRightsExpiry } from './catalog';
 import type { PlatformContext } from './context';
 import { runDueRules } from './create';
-import { recordWorkerHeartbeat } from './ops/ops.core';
+import { type WorkerHeartbeat, recordWorkerHeartbeat } from './ops/ops.core';
 import { runDuePosts } from './publish/publish.service';
 
 /**
@@ -21,7 +21,7 @@ export interface SchedulerTask {
   /** Per-workspace work; the return value is only reported. */
   run(ctx: PlatformContext, workspaceId: string): Promise<unknown>;
 }
-export interface WorkerProbe { (): Promise<{ device?: string | null; models?: string[]; memoryPressure?: string | null } | undefined> }
+export interface WorkerProbe { (): Promise<Omit<WorkerHeartbeat, 'at'> | undefined> }
 export interface TickResult { task: string; workspaces: number; results: { workspaceId: string; ok: boolean; result?: unknown; error?: string }[] }
 
 export function defaultTasks(o: { probe?: WorkerProbe } = {}): SchedulerTask[] {
@@ -125,13 +125,23 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export async function schedulerFromEnv(ctx: PlatformContext, env: NodeJS.ProcessEnv = process.env): Promise<PlatformScheduler | undefined> {
   if (env.ACS_SCHEDULER === 'false') return undefined;
   let probe: WorkerProbe | undefined;
-  if (env.ACS_LOCAL_INFERENCE_URL) {
+  // The client wired at startup (ACS_INFERENCE=mock drops the URL, so no probe); legacy: the URL alone.
+  let client = ctx.localWorker;
+  if (!client && env.ACS_LOCAL_INFERENCE_URL && ctx.inference?.mode !== 'mock') {
     const { LocalWorkerClient } = await import('@acs/providers');
-    const client = new LocalWorkerClient({ baseUrl: env.ACS_LOCAL_INFERENCE_URL, token: env.ACS_LOCAL_INFERENCE_TOKEN });
+    client = new LocalWorkerClient({ baseUrl: env.ACS_LOCAL_INFERENCE_URL, token: env.ACS_LOCAL_INFERENCE_TOKEN });
+  }
+  if (client) {
+    const c = client;
     probe = async () => {
-      const ready = await client.healthReady();
-      const info = await client.worker();
-      return { device: info.device, models: [], memoryPressure: ready.checks.memory ? null : 'high' };
+      const ready = await c.healthReady();
+      const info = await c.worker();
+      const r = info.resources;
+      return {
+        device: info.device, models: info.installedProfileKeys ?? [], memoryPressure: r?.memoryPressure ?? (ready.checks.memory ? null : 'high'),
+        status: ready.status, slots: ready.slots, swapBytes: r?.swapBytes ?? null, unifiedMemoryBytes: r?.unifiedMemoryBytes ?? null,
+        mlxPeakBytes: r?.mlxPeakBytes ?? null, availableDiskBytes: r?.availableDiskBytes ?? null,
+      };
     };
   }
   return new PlatformScheduler(ctx, defaultTasks({ probe }));

@@ -129,12 +129,75 @@ export function adProductGenerationIssues(storyboard: Storyboard, productRenderM
       fails.push(`PRODUCT_REGENERATED:${scene.sceneId}`);
     }
     if (productRenderMode === 'STATIC_MOTION') fails.push(`GENERATED_SCENE_IN_STATIC_PROJECT:${scene.sceneId}`);
+    if (productRenderMode === 'LOCKED_COMPOSITE' && depictsDevice(scene)) fails.push(`PRODUCT_DEPICTED_GENERATIVE:${scene.sceneId}`);
   }
   return fails;
 }
 
+/** Things a generated picture of a product ad must not show: a model would draw a look-alike of the real product. */
+const DEVICE_WORDS = /\b(?:camera|camcorder|gimbal|stabili[sz]er|phone|smartphone|device|gadget|product|logo|brand)s?\b|카메라|짐벌|스마트폰|휴대폰|핸드폰|기기|제품|로고/i;
+const NEGATED_CLAUSE = /^\s*(?:no|without|not|never|avoid|free of)\b|없(?:이|는|음|다)|금지/i;
+/** Shot language ("slow camera pan", "camera push-in") is about the virtual camera, not a device in the picture. */
+const CAMERA_MOVE = /\bcamera\s+(?:move(?:ment|s)?|motion|pans?|panning|push(?:es|-in| in)?|pull(?:s|-out| out)?|dolly|tilts?|zooms?|angle|tracks?|tracking|orbits?|work|shake|follows?)\b|\b(?:handheld|static|moving|virtual|slow|steady)\s+camera\b|\b(?:from|toward|towards|at|to|into|facing|past|behind|on|off)\s+(?:the\s+)?camera\b|\bcamera(?:'s)?\s+(?:view|viewpoint|position|height|level)\b|카메라\s*(?:워크|무빙|이동|움직임|앵글)/gi;
+/** True when a positive (non-negated) clause of the prompts sent to image/video models names a device or product. */
+export function depictsDevice(scene: { imagePrompt: string; videoPrompt: string }): boolean {
+  const named = (text: string, words: RegExp) => text.replace(CAMERA_MOVE, ' ').split(/[,.;:\n·]|\band\b|\bwith\b/i)
+    .some((clause) => words.test(clause) && !NEGATED_CLAUSE.test(clause));
+  // The keyframe decides what is in the picture; in the motion prompt "camera" is the virtual camera ("camera glides forward").
+  return named(scene.imagePrompt, DEVICE_WORDS) || named(scene.videoPrompt, DEVICE_WORDS_IN_MOTION);
+}
+const DEVICE_WORDS_IN_MOTION = /\b(?:camcorder|gimbal|stabili[sz]er|phone|smartphone|device|gadget|product|logo|brand)s?\b|짐벌|스마트폰|휴대폰|핸드폰|기기|제품|로고/i;
+
+/**
+ * Performance, specification and superlative wording (commerce design §5): allowed only inside an approved claim's own text.
+ * Korean and English; numbers with units, stabilisation, image quality, battery, waterproofing, touch/real-time features.
+ */
+const PERFORMANCE_TEXT = /흔들림|손\s*떨림|떨림\s*없|안정(?:적|화)|화질|선명|또렷|해상도|화소|\d+\s*(?:[Kk]\b|fps|프레임|축|배\s*줌|mAh|W\b|와트)|배터리|충전|방수|터치|실시간|자동\s*(?:추적|초점)|트래킹|완벽|최고|최상|최초|1위|유일|stabili[sz]|shake|perfect|\bbest\b|\d+\s*k\b/i;
+
+/**
+ * Text rules a storyboard can break before anything is generated (deterministic, checked again in adCompliance):
+ * on-screen text of a product reveal without an approved claim, fake testimonial / expert endorsement wording, and
+ * performance or superlative wording outside approved claim text.
+ */
+export function adScriptIssues(storyboard: Storyboard, approvedClaimTexts: string[]): string[] {
+  const fails: string[] = [];
+  for (const s of storyboard.scenes) {
+    if (s.claimIds.length === 0 && s.purpose === 'PRODUCT_REVEAL' && s.onScreenText && !approvedClaimTexts.some((t) => s.onScreenText.includes(t))) fails.push(`UNVERIFIED_CLAIM_TEXT:${s.sceneId}`);
+    if ([s.dialogue, s.onScreenText].some((text) => FAKE_ENDORSEMENT.some((re) => re.test(text)))) fails.push(`FAKE_ENDORSEMENT:${s.sceneId}`);
+    const unapproved = (text: string) => { let rest = text; for (const t of approvedClaimTexts) rest = rest.split(t).join(' '); return PERFORMANCE_TEXT.test(rest); };
+    if ([s.dialogue, s.onScreenText].some(unapproved)) fails.push(`UNVERIFIED_PERFORMANCE:${s.sceneId}`);
+  }
+  return fails;
+}
+
+/**
+ * Spoken and on-screen text must be in the project language: a small script model sometimes switches script mid-sentence
+ * (e.g. Chinese inside a Korean line), which TTS and subtitles would carry into the video. Korean only for now.
+ */
+export function scriptLanguageIssues(storyboard: Storyboard, language: string): string[] {
+  if (!/^ko\b/i.test(language)) return [];
+  const foreign = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+  return storyboard.scenes.filter((s) => foreign.test(s.dialogue) || foreign.test(s.onScreenText)).map((s) => `SCRIPT_LANGUAGE_MIXED:${s.sceneId}`);
+}
+
+/** Packshot window of commerce design §4 for videos of at least this length; shorter videos only need the CTA packshot last. */
+export const PACKSHOT_RULE = { minVideoSec: 20, minMs: 3000, maxMs: 5000 } as const;
+/**
+ * Commerce design §4: the video ends on the real product (packshot) with the CTA. The last scene must be the CTA, show a
+ * registered product asset and not be generated; from 20 s on it lasts 3–5 s.
+ */
+export function adPackshotIssues(storyboard: Storyboard, durationSec: number): string[] {
+  const last = storyboard.scenes[storyboard.scenes.length - 1];
+  if (!last) return ['PACKSHOT_CTA_MISSING'];
+  const fails: string[] = [];
+  if (last.purpose !== 'CTA' || last.renderStrategy === 'GENERATIVE' || last.productAssetIds.length === 0) fails.push(`PACKSHOT_CTA_MISSING:${last.sceneId}`);
+  if (durationSec >= PACKSHOT_RULE.minVideoSec && (last.durationMs < PACKSHOT_RULE.minMs || last.durationMs > PACKSHOT_RULE.maxMs)) fails.push(`PACKSHOT_DURATION:${last.sceneId}`);
+  return fails;
+}
+
 export function adCompliance(i: AdComplianceInput): AdComplianceReport {
-  const fails = new Set(adProductGenerationIssues(i.storyboard, i.productRenderMode));
+  const fails = new Set([...adProductGenerationIssues(i.storyboard, i.productRenderMode), ...adScriptIssues(i.storyboard, i.approvedClaimTexts),
+    ...adPackshotIssues(i.storyboard, i.storyboard.durationMs / 1000)]);
   for (const s of i.storyboard.scenes) {
     const showsProduct = s.productAssetIds.length > 0;
     if (showsProduct && s.renderStrategy !== 'GENERATIVE') {
@@ -145,8 +208,6 @@ export function adCompliance(i: AdComplianceInput): AdComplianceReport {
         else if (ev.sourceSha256 !== i.registeredProductAssets[a]) fails.add(`PRODUCT_HASH_MISMATCH:${s.sceneId}`);
       }
     }
-    if (s.claimIds.length === 0 && s.purpose === 'PRODUCT_REVEAL' && s.onScreenText && !i.approvedClaimTexts.some((t) => s.onScreenText.includes(t))) fails.add(`UNVERIFIED_CLAIM_TEXT:${s.sceneId}`);
-    for (const text of [s.dialogue, s.onScreenText]) if (FAKE_ENDORSEMENT.some((re) => re.test(text))) fails.add(`FAKE_ENDORSEMENT:${s.sceneId}`);
   }
   for (const code of i.requiredDisclosureCodes) if (!i.renderedDisclosureCodes.includes(code)) fails.add(`DISCLOSURE_MISSING:${code}`);
   if (!i.ctaDestinationId || i.ctaDestinationId !== i.snapshotDestinationId) fails.add('CTA_DESTINATION_MISMATCH');

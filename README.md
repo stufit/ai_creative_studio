@@ -126,6 +126,18 @@ pnpm exec tsx tests/pg/print-demo-requests.ts
 
 `GET /v1/health`의 `store` 값으로 지금 어떤 저장소로 떠 있는지 확인할 수 있다(`postgresql` 또는 `in-memory`).
 
+### 3.4 웹 + 로컬 모델로 한 번에 띄우기 (개발용)
+
+```bash
+scripts/dev-local.sh local   # 로컬 추론 워커(MLX) + API + 워커 + 웹(127.0.0.1:3100)
+scripts/dev-local.sh mock    # 모델 없이 모의 공급자로
+```
+
+- PostgreSQL·Redis는 띄우거나 끄지 않는다. 포트가 닫혀 있으면 안내만 하고 멈춘다(`pnpm db:up`은 직접 실행).
+- `local`은 `ACS_INFERENCE=local`을 설정한다. 루프백 URL만 허용하고, 토큰은 `$ACS_LOCAL_HOME/run/dev-inference-token`(0600)에 만든다. 다른 러너·추론 워커 프로세스가 이미 있으면 시작하지 않는다.
+- 로그는 `.data/dev-logs/*.log`에 남는다. Ctrl-C를 누르면 이 스크립트가 띄운 PID만 종료한다.
+- 웹 상단 배지(`실행: 로컬 모델(MLX)`)와 `GET /v1/health`의 `inference`로 모드, 렌더러, 워커 연결, 프로필을 확인한다. 제작 보드의 로컬 GPU 큐는 실행 중 노드, 워커 진행률, 메모리 압력, 스왑을 보여 준다.
+
 ## 4. 동작 방식
 
 ### 4.1 영상 한 편의 흐름

@@ -13,10 +13,27 @@ export interface BoardCard {
 export interface Board { columns: { key: Exclude<BoardColumnKey, 'BLOCKED' | 'DONE'>; total: number; cards: BoardCard[] }[]; blocked: BoardCard[]; generatedAt: string }
 
 export interface LocalQueue {
-  worker: { status: 'connected' | 'disconnected'; lastHeartbeatAt: string | null; device: string | null; models: string[]; memoryPressure: string | null; concurrency: number };
-  running: { projectId: string; title: string | null; sceneId: string | null; modelKey: string; startedAt: string | null; elapsedSec: number | null }[];
+  worker: {
+    status: 'connected' | 'disconnected'; lastHeartbeatAt: string | null; device: string | null; models: string[]; memoryPressure: string | null; concurrency: number;
+    readiness?: string | null; slots?: { max: number; busy: number; queued: number } | null;
+    swapBytes?: number | null; unifiedMemoryBytes?: number | null; mlxPeakBytes?: number | null;
+  };
+  running: {
+    projectId: string; title: string | null; sceneId: string | null; modelKey: string; startedAt: string | null; elapsedSec: number | null;
+    nodeKey?: string | null; capability?: string | null; worker?: { state: string; progress: number } | null;
+  }[];
   queued: { projectId: string; title: string | null; node: string | null; position: number }[];
-  source: 'derived'; generatedAt: string;
+  mode?: 'local' | 'mock' | 'legacy' | null;
+  source: 'derived' | 'worker'; generatedAt: string;
+}
+
+/** GET /v1/health: which execution backend the API wired (public, no worker URL or token). */
+export interface Health {
+  status: string; store: string;
+  inference: {
+    mode: 'local' | 'mock' | 'legacy'; renderer: 'ffmpeg' | 'mock'; mockProviders: boolean; localWorker: 'connected' | 'unavailable' | 'not_configured';
+    localProfiles: { profileKey: string; capabilities: string[]; runnable: boolean }[];
+  } | null;
 }
 
 export interface ProjectBrief { id: string; title: string | null; purpose: string; state: string; stateReasons: string[]; updatedAt: string }
@@ -70,6 +87,7 @@ export const opsApi = {
   dashboard: (signal?: AbortSignal) => apiFetch<DashboardSummary>('/v1/dashboard/summary', { signal }),
   board: (purpose?: string, signal?: AbortSignal) => apiFetch<Board>(`/v1/board${q({ purpose })}`, { signal }),
   queue: (signal?: AbortSignal) => apiFetch<LocalQueue>('/v1/workers/local/queue', { signal }),
+  health: (signal?: AbortSignal) => apiFetch<Health>('/v1/health', { signal }),
   cancel: (projectId: string) => apiFetch<BoardCard>(`/v1/projects/${id(projectId)}/cancel`, { method: 'POST' }),
   notifications: (f: { unread?: boolean; kind?: string; cursor?: string; limit?: number }, signal?: AbortSignal) =>
     apiFetch<NotificationPage>(`/v1/notifications${q({ unread: f.unread ? 'true' : undefined, kind: f.kind, cursor: f.cursor, limit: f.limit ? String(f.limit) : undefined })}`, { signal }),

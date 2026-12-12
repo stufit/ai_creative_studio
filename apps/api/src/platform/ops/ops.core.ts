@@ -110,7 +110,12 @@ export async function board(ctx: PlatformContext, actor: Actor, filter: { purpos
  * worker: the queue is derived from projects in production, and the worker is "disconnected" unless a heartbeat was
  * recorded (by a future worker relay) within HEARTBEAT_TTL_MS.
  */
-export interface WorkerHeartbeat { at: Date; device?: string | null; models?: string[]; memoryPressure?: string | null }
+export interface WorkerHeartbeat {
+  at: Date; device?: string | null; models?: string[]; memoryPressure?: string | null;
+  /** Worker readiness and slots (GET /v1/health/ready); resources (GET /v1/worker). */
+  status?: string | null; slots?: { max: number; busy: number; queued: number } | null;
+  swapBytes?: number | null; unifiedMemoryBytes?: number | null; mlxPeakBytes?: number | null; availableDiskBytes?: number | null;
+}
 const HEARTBEAT_TTL_MS = 30_000;
 const heartbeats = new WeakMap<PlatformContext, Map<string, WorkerHeartbeat>>();
 export function recordWorkerHeartbeat(ctx: PlatformContext, workspaceId: string, hb: WorkerHeartbeat): void {
@@ -119,22 +124,39 @@ export function recordWorkerHeartbeat(ctx: PlatformContext, workspaceId: string,
   heartbeats.set(ctx, m);
 }
 
+/** Read-only job status relay (GET /v1/jobs/{id}); 2 s cap so a slow worker never stalls the board. */
+async function workerJob(ctx: PlatformContext, externalId: string | undefined): Promise<{ state: string; progress: number } | null> {
+  if (!ctx.localWorker || !externalId) return null;
+  try {
+    const j = await ctx.localWorker.getJob(externalId, { timeoutMs: 2_000 });
+    return { state: j.status, progress: Math.max(0, Math.min(1, Number(j.progress) || 0)) };
+  } catch { return null; }
+}
+
 export async function localQueue(ctx: PlatformContext, actor: Actor, projects?: ProjectRecord[]) {
   const now = ctx.now();
   const list = projects ?? await ctx.studio.listProjects(actor);
   const local = list.filter((p) => boardColumn(p.state) === 'GENERATING' && LOCAL_MODES.includes(p.request.executionMode))
     .sort((a, b) => ms(a.updatedAt) - ms(b.updatedAt));
-  const running: { projectId: string; title: string | null; sceneId: string | null; modelKey: string; startedAt: string | null; elapsedSec: number | null }[] = [];
+  const running: {
+    projectId: string; title: string | null; sceneId: string | null; modelKey: string; startedAt: string | null; elapsedSec: number | null;
+    /** Relayed from the local worker's job status (read-only); null when the worker is not reachable. */
+    worker: { state: string; progress: number } | null; nodeKey: string | null; capability: string | null;
+  }[] = [];
   const queued: { projectId: string; title: string | null; node: string | null; position: number }[] = [];
   for (const p of local) {
-    let active: { sceneId: string | null; modelKey: string; startedAt: string | null } | undefined;
+    let active: { sceneId: string | null; modelKey: string; startedAt: string | null; nodeKey: string | null; capability: string | null; externalId?: string } | undefined;
     try {
       const i = await ctx.studio.inspect(actor, p.id);
       const jobs = new Map(i.jobs.map((j) => [j.id, j]));
       const a = i.attempts.find((x) => x.location === 'LOCAL' && (x.state === 'RUNNING' || x.state === 'SUBMITTING'));
-      if (a) active = { sceneId: jobs.get(a.jobId)?.sceneId ?? null, modelKey: a.modelKey, startedAt: a.submittedAt ?? null };
+      const job = a && jobs.get(a.jobId);
+      if (a) active = { sceneId: job?.sceneId ?? null, modelKey: a.modelKey, startedAt: a.submittedAt ?? null, nodeKey: job?.nodeKey ?? null, capability: job?.capability ?? null, externalId: a.externalId };
     } catch { /* project vanished or no access: skip */ }
-    if (active) running.push({ projectId: p.id, title: title(p), ...active, elapsedSec: active.startedAt ? Math.max(0, Math.round((now.getTime() - ms(active.startedAt)) / 1000)) : null });
+    if (active) {
+      const { externalId, ...shown } = active;
+      running.push({ projectId: p.id, title: title(p), ...shown, worker: await workerJob(ctx, externalId), elapsedSec: active.startedAt ? Math.max(0, Math.round((now.getTime() - ms(active.startedAt)) / 1000)) : null });
+    }
     else queued.push({ projectId: p.id, title: title(p), node: currentNode(p), position: queued.length + 1 });
   }
   const hb = heartbeats.get(ctx)?.get(actor.workspaceId);
@@ -146,11 +168,18 @@ export async function localQueue(ctx: PlatformContext, actor: Actor, projects?: 
       device: connected ? hb!.device ?? null : null,
       models: connected ? hb!.models ?? [] : [],
       memoryPressure: connected ? hb!.memoryPressure ?? null : null,
+      readiness: connected ? hb!.status ?? null : null,
+      slots: connected ? hb!.slots ?? null : null,
+      swapBytes: connected ? hb!.swapBytes ?? null : null,
+      unifiedMemoryBytes: connected ? hb!.unifiedMemoryBytes ?? null : null,
+      mlxPeakBytes: connected ? hb!.mlxPeakBytes ?? null : null,
       /** Global concurrency 1 (server queue policy); the order cannot be changed from the UI. */
       concurrency: 1,
     },
     running, queued,
-    source: 'derived' as const,
+    /** Execution backend of the API process: 'local' relays the worker, 'mock' never touches a GPU. */
+    mode: ctx.inference?.mode ?? null,
+    source: ctx.localWorker ? 'worker' as const : 'derived' as const,
     generatedAt: now.toISOString(),
   };
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { BACKDROP_TRANSFORM, backdropPrompt } from '@acs/orchestrator';
+import { type CompositeInput, MockRenderer, lockedComposite } from '@acs/render';
 import { DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
 
 /** A30 (Phase-1 scope): one product ad and one dance clip, each end-to-end on mock providers. */
@@ -92,5 +94,31 @@ describe('E2E dance — ENTERTAINMENT × DANCE × LOCAL_ONLY', () => {
 
     await r.studio.approveRender(DEMO.operator, p.id, { renderId: p.renderId!, channelIds: ['ch_youtube', 'ch_instagram'] });
     expect(p.state).toBe('APPROVED');
+  });
+});
+
+describe('E2E product ad — generated backdrops for LOCKED_COMPOSITE scenes', () => {
+  it('generates one product-free backdrop per composite scene from a fixed prompt and keeps the original product', async () => {
+    const inputs: CompositeInput[] = [];
+    const mock = new MockRenderer();
+    const renderer = {
+      render: (spec: Parameters<MockRenderer['render']>[0]) => mock.render(spec),
+      composite: async (i: CompositeInput) => { inputs.push(i); const o = lockedComposite(i); return { ...o, uri: `acs-composite://${o.sha256}.png` }; },
+    };
+    const r = rig({ renderer, compositeBackgrounds: 'GENERATED' });
+    const p = await createAndRun(r, example('own_product'));
+    expect(p.state).toBe('REVIEW_REQUIRED');
+    // 3 generative keyframes + 2 backdrops; motion clips only for the generative scenes.
+    const local = r.providers['mock-local']!;
+    expect({ IMAGE: local.submitCount('IMAGE_GENERATE'), I2V: local.submitCount('IMAGE_TO_VIDEO') }).toEqual({ IMAGE: 5, I2V: 3 });
+    expect(inputs.map((i) => i.scene.sceneId)).toEqual(['s4', 's5']);
+    for (const i of inputs) {
+      const bg = p.scenes[i.scene.sceneId]!.background!;
+      expect(i).toMatchObject({ backgroundUri: bg.uri, backgroundSha256: bg.sha256, transform: BACKDROP_TRANSFORM });
+      expect(i.sourceBytes).toBe(r.store.assets.get('asset_product_demo')!.bytes);
+    }
+    expect(backdropPrompt(0, false)).not.toMatch(/\{|storyboard/i);
+    expect(backdropPrompt(1, true)).toContain('studio sweep');
+    expect(p.compliance).toMatchObject({ passed: true, hardFailCodes: [] });
   });
 });

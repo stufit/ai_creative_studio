@@ -40,6 +40,8 @@ export interface StudioOptions {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Jitter source in [0, 1). */
   random?: () => number;
+  /** LOCKED_COMPOSITE scenes without a registered background: GENERATED = product-free backdrop from IMAGE_GENERATE. Default NONE. */
+  compositeBackgrounds?: 'GENERATED' | 'NONE';
 }
 
 /** Working context of one operation. */
@@ -85,7 +87,7 @@ export class Studio {
       store: u.store, registry: this.o.registry, providers: this.o.providers, template: this.o.template, renderer: this.o.renderer ?? new MockRenderer(),
       fx: this.fx, now: this.now, paidProvidersEnabled: this.o.paidProvidersEnabled ?? false,
       ledger: u.ledger, recordAttempt: u.recordAttempt, localGpu: this.localGpu,
-      pollPolicy: this.o.pollPolicy, sleep: this.o.sleep, random: this.o.random,
+      pollPolicy: this.o.pollPolicy, sleep: this.o.sleep, random: this.o.random, compositeBackgrounds: this.o.compositeBackgrounds,
       renewLease: u.renewLease, leaseMs: u.leaseMs, signal: this.stopping.signal,
     });
   }

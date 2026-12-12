@@ -16,6 +16,8 @@ export interface CompositeOutput { manifest: CompositeManifest; sha256: string; 
 export interface CompositeInput {
   scene: Scene; productAssetId: string; sourceBytes: Uint8Array; backgroundSha256: string | null;
   backgroundBytes?: Uint8Array; occlusionBytes?: Uint8Array; transform?: Transform2D;
+  /** A generated backdrop by URI (renderer resolves it and checks `backgroundSha256`); used when `backgroundBytes` is absent. */
+  backgroundUri?: string;
 }
 export function lockedComposite(i: CompositeInput): CompositeOutput {
   const manifest: CompositeManifest = {

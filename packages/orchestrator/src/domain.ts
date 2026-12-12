@@ -28,6 +28,8 @@ export interface ProjectMeta {
 export interface MediaRef { uri: string; sha256: string; modelKey?: string; jobId?: string }
 export interface SceneState {
   sceneId: string; generationNo: number; keyframe?: MediaRef; media?: MediaRef; audio?: MediaRef; composite?: CompositeManifest;
+  /** Generated product-free backdrop of a LOCKED_COMPOSITE scene (the product itself is always the registered original). */
+  background?: MediaRef;
   qa?: { passed: boolean; score: number | null; hardFails: string[] };
   /**
    * Human scene feedback (docs/HUMAN_SCENE_FEEDBACK.md HF-03): the reviewer's own words for the NEXT generation of this

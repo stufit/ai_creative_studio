@@ -275,6 +275,8 @@ describe('catalog: products, assets, rights, claims (W06/W07, P1-WEB-09/10/11)',
     expect(splitSentences('A 문장입니다. B 문장!\n• C 항목')).toEqual(['A 문장입니다', 'B 문장!', 'C 항목']);
     expect(riskTags('갤럭시·아이폰 모두 호환')).toContain('COMPATIBILITY');
     expect(riskTags('생활 방수 IPX4')).toContain('WATERPROOF');
+    for (const spec of ['4K 영상을 촬영', '3축 기계식 짐벌', '한 번 충전으로 오래', '120fps 슬로모션', '1인치 센서']) expect(riskTags(spec), spec).toContain('PERFORMANCE');
+    expect(riskTags('한 손에 쥐는 크기')).toEqual([]);
     expect(pngHasAlpha(png(6))).toBe(true);
     expect(pngHasAlpha(png(2))).toBe(false);
   });
