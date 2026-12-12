@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { errorMessage } from '../../lib/api';
 import { type ReviewDetail, reviewApi } from '../../lib/api-review';
 import { fromKstInput, kst, shortHash } from '../../lib/format';
-import { PLATFORM_LABEL, POST_STATE_LABEL } from '../../lib/labels';
+import { PLATFORM_LABEL, POST_STATE_LABEL, STATE_LABEL } from '../../lib/labels';
 import { Alert, Badge, Button, Checkbox, TextArea } from '../ui';
 import s from './review.module.css';
 
@@ -44,7 +44,9 @@ export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: Revi
     );
   }
   if (!detail.approvable.ok) {
-    return <p className="muted">지금은 승인할 수 없습니다: {detail.approvable.blockers.map((b) => BLOCKER[b] ?? b).join(', ')}</p>;
+    const rejected = detail.project.state === 'FAILED' && detail.project.stateReasons?.[0] === 'REVIEW_REJECTED';
+    const label = (b: string) => BLOCKER[b] ?? (b.startsWith('STATE:') ? `상태 ${STATE_LABEL[b.slice(6)] ?? b.slice(6)}` : b);
+    return <p className="muted">{rejected ? '반려된 영상이라 승인할 수 없습니다.' : `지금은 승인할 수 없습니다: ${detail.approvable.blockers.map(label).join(', ')}`}</p>;
   }
   const blocked = detail.channels.filter((c) => !c.rightsAllowed);
   const ready = watched && (mobile || confirmWatched) && channels.length > 0;

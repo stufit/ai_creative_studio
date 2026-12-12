@@ -467,7 +467,14 @@ await step('4 제작 보드 (카드 표시)', ['projectId'], async () => {
 
 // ---- review
 async function watchToEnd() {
-  await click('▶ 재생', { selector: 'button' });
+  // A playable render (mock video file / real render) uses the native <video> player: play it muted from the start
+  // and let it run to the end (seeking does not count). Otherwise the simulated player's own button.
+  const hasVideo = await inPage(() => !!document.querySelector('video[src]'));
+  if (hasVideo) {
+    await waitFor('video playing', () => inPage(() => { const v = document.querySelector('video[src]'); if (!v) return false; v.muted = true; if (v.paused && !v.ended) v.play().catch(() => {}); return !v.paused || v.ended; }), { timeout: 20000 });
+  } else {
+    await click('▶ 재생', { selector: 'button' });
+  }
   await waitText('✓ 끝까지 재생함', 90000);
 }
 await step('5.1 검수: 끝까지 재생', ['title'], async () => {
