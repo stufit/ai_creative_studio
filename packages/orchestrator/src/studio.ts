@@ -399,14 +399,10 @@ export class Studio {
   }
 
   // ---------------------------------------------------------------- customer review link (A07, A22, A29)
-  /**
-   * Owner/operator issues a link for the CURRENT render. The token is returned once; only its hash is kept.
-   * In-memory mode only for now: the durable schema has no table for links yet.
-   */
+  /** Owner/operator issues a link for the CURRENT render. The token is returned once; only its hash is kept (client_review_links). */
   createClientReviewLink(actor: Actor, projectId: string, input: { clientLabel?: string; expiresInHours?: number }): Promise<{ link: ClientReviewLink; token: string }> {
     return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
       this.requireRole(c, actor, OPERATORS);
-      this.requireMemoryMode('Customer review links');
       const p = this.project(c, actor, projectId);
       if (!p.renderId || (p.state !== 'REVIEW_REQUIRED' && p.state !== 'APPROVED')) throw new DomainError('CONFLICT', `Project in state ${p.state} has no render to review`);
       const hours = Math.min(Math.max(Math.trunc(input.expiresInHours ?? 72), 1), 24 * 14);
@@ -438,9 +434,8 @@ export class Studio {
    * Resolve a customer token. Unknown, revoked or expired tokens are indistinguishable (404) and audited.
    * A link whose render was superseded still resolves (read-only) so the customer is told a newer version exists.
    */
-  clientReview(token: string, access?: { assetId?: string }): Promise<ClientReviewView> {
-    this.requireMemoryMode('Customer review links');
-    const link = this.linkFor(token);
+  async clientReview(token: string, access?: { assetId?: string }): Promise<ClientReviewView> {
+    const link = await this.linkFor(token);
     return this.work({ workspaceId: link.workspaceId, projectId: link.projectId }, (c) => {
       const p = c.store.scoped(c.store.projects, link.workspaceId, link.projectId);
       if (!p) throw this.linkDenied(c, link, 'project_missing');
@@ -455,18 +450,23 @@ export class Studio {
 
   /** Asset bytes reachable through a customer link (only files of that link's project). */
   async clientReviewAsset(token: string, assetId: string): Promise<{ mime: string; bytes: Uint8Array; sha256: string }> {
-    const { link } = await this.clientReview(token, { assetId });
-    const a = this.store.scoped(this.store.assets, link.workspaceId, assetId)!;
-    return { mime: a.mime, bytes: a.bytes, sha256: a.sha256 };
+    const link = await this.linkFor(token);
+    return this.work({ workspaceId: link.workspaceId, projectId: link.projectId }, (c) => {
+      const p = c.store.scoped(c.store.projects, link.workspaceId, link.projectId);
+      if (!p) throw this.linkDenied(c, link, 'project_missing');
+      // A29: a valid link never opens files outside its own project.
+      if (!this.inspection(c, p, 'CLIENT_LINK').assets.some((a) => a.id === assetId)) throw this.linkDenied(c, link, 'asset_out_of_scope', { assetId });
+      const a = c.store.scoped(c.store.assets, link.workspaceId, assetId)!;
+      return { mime: a.mime, bytes: a.bytes, sha256: a.sha256 };
+    });
   }
 
   /**
    * Customer decision on the render the link was issued for. Independent of the internal ADMIN approval (commerce §5):
    * APPROVED records a CLIENT approval bound to the same binding hash; a re-render supersedes the link (409, A22).
    */
-  decideClientReview(token: string, input: { decision: 'APPROVED' | 'CHANGES_REQUESTED'; reviewerName: string; feedback?: string }): Promise<ClientReviewDecision> {
-    this.requireMemoryMode('Customer review links');
-    const link = this.linkFor(token);
+  async decideClientReview(token: string, input: { decision: 'APPROVED' | 'CHANGES_REQUESTED'; reviewerName: string; feedback?: string }): Promise<ClientReviewDecision> {
+    const link = await this.linkFor(token);
     return this.work({ workspaceId: link.workspaceId, projectId: link.projectId }, (c) => {
       const p = c.store.scoped(c.store.projects, link.workspaceId, link.projectId);
       if (!p) throw this.linkDenied(c, link, 'project_missing');
@@ -500,15 +500,15 @@ export class Studio {
     });
   }
 
-  private requireMemoryMode(what: string): void {
-    if (!this.memory) throw new DomainError('UNSUPPORTED', `${what} are not available in PostgreSQL mode yet`);
-  }
-  private linkFor(token: string): ClientReviewLink {
-    const s = this.store, hash = tokenHash(String(token ?? ''));
-    const link = s.clientReviewLinks.find((l) => l.tokenHash === hash);
+  private async linkFor(token: string): Promise<ClientReviewLink> {
+    const hash = tokenHash(String(token ?? ''));
+    const link = this.memory ? this.memory.store.clientReviewLinks.find((l) => l.tokenHash === hash) : await this.persistence.findClientReviewLink?.(hash);
     const now = this.now();
     if (!link || link.revokedAt || new Date(link.expiresAt) <= now) {
-      s.audit.push({ workspaceId: link?.workspaceId ?? 'unknown', actorId: 'client-link', action: 'client_review.denied', entityId: link?.projectId ?? 'n/a', at: now.toISOString(), data: { reason: !link ? 'unknown_token' : link.revokedAt ? 'revoked' : 'expired' } });
+      const event = { workspaceId: link?.workspaceId ?? 'unknown', actorId: 'client-link', action: 'client_review.denied', entityId: link?.projectId ?? 'n/a', at: now.toISOString(), data: { reason: !link ? 'unknown_token' : link.revokedAt ? 'revoked' : 'expired' } };
+      // An unknown token has no workspace to audit into in PostgreSQL mode; a known but dead link is audited in its own workspace.
+      if (this.memory) this.memory.store.audit.push(event);
+      else if (link) await this.work({ workspaceId: link.workspaceId }, (c) => { c.store.audit.push(event); });
       throw new DomainError('NOT_FOUND', 'Review link not found');
     }
     return link;

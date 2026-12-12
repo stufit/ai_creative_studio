@@ -22,12 +22,12 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  login(@Body() body: { email?: string; password?: string; workspaceId?: string }, @Res({ passthrough: true }) res: HttpRes) {
+  async login(@Body() body: { email?: string; password?: string; workspaceId?: string }, @Res({ passthrough: true }) res: HttpRes) {
     const key = String(body?.email ?? '').trim().toLowerCase();
     const now = Date.now();
     const recent = (this.failures.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
     if (recent.length >= MAX_FAILURES) throw new HttpException({ code: 'RATE_LIMITED', message: '로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요.' }, 429);
-    const r = this.auth.login(key, String(body?.password ?? ''), body?.workspaceId);
+    const r = await this.auth.login(key, String(body?.password ?? ''), body?.workspaceId);
     if (!r) {
       this.failures.set(key, [...recent, now]);
       throw new HttpException({ code: 'INVALID_CREDENTIALS', message: '이메일 또는 비밀번호가 올바르지 않습니다' }, 401);
@@ -35,21 +35,21 @@ export class AuthController {
     this.failures.delete(key);
     this.cookie(res, r.token, Math.floor((r.session.expiresAt - now) / 1000));
     // The token is also returned for API clients that use `Authorization: Bearer`; the web app relies on the cookie.
-    return { token: r.token, ...this.me({ userId: r.session.userId, workspaceId: r.session.workspaceId }) };
+    return { token: r.token, ...await this.me({ userId: r.session.userId, workspaceId: r.session.workspaceId }) };
   }
 
   @Public()
   @Post('logout')
   @HttpCode(204)
-  logout(@Req() req: HttpReq, @Res({ passthrough: true }) res: HttpRes): void {
-    this.auth.logout(sessionToken(req));
+  async logout(@Req() req: HttpReq, @Res({ passthrough: true }) res: HttpRes): Promise<void> {
+    await this.auth.logout(sessionToken(req));
     this.cookie(res, '', 0);
   }
 
   @Get('me')
-  me(@CurrentActor() actor: Actor) {
-    const user = this.auth.user(actor.userId);
-    const memberships = this.auth.memberships(actor.userId);
+  async me(@CurrentActor() actor: Actor) {
+    const user = await this.auth.user(actor.userId);
+    const memberships = await this.auth.memberships(actor.userId);
     const active = memberships.find((m) => m.workspaceId === actor.workspaceId);
     return {
       user: { id: actor.userId, email: user?.email ?? null, displayName: user?.displayName ?? actor.userId },
@@ -60,8 +60,8 @@ export class AuthController {
 
   @Post('workspace')
   @HttpCode(200)
-  switchWorkspace(@Req() req: HttpReq, @Body() body: { workspaceId?: string }) {
-    const s = req.sessionToken ? this.auth.switchWorkspace(req.sessionToken, String(body?.workspaceId ?? '')) : undefined;
+  async switchWorkspace(@Req() req: HttpReq, @Body() body: { workspaceId?: string }) {
+    const s = req.sessionToken ? await this.auth.switchWorkspace(req.sessionToken, String(body?.workspaceId ?? '')) : undefined;
     if (!s) throw new HttpException({ code: 'NOT_FOUND', message: 'Not found' }, 404);
     return this.me({ userId: s.userId, workspaceId: s.workspaceId });
   }

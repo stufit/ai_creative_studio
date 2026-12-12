@@ -13,6 +13,9 @@ import { FfmpegRenderer } from '@acs/render';
 import { loadTemplateFile } from '@acs/workflows';
 
 export const STUDIO = Symbol('STUDIO');
+/** Everything the API wires per process: the Studio and, in durable mode, the database and asset store it uses. */
+export const RUNTIME = Symbol('RUNTIME');
+export interface Runtime { studio: Studio; db?: PrismaClient; blobs?: AssetBlobStore }
 const ROOT = resolve(__dirname, '../../..');
 
 /** Local Inference Worker wiring (services/local-inference/PROTOCOL.md §6). Present only when the worker answered at startup. */
@@ -154,7 +157,7 @@ export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQu
  * ACS_SEED_DEMO=true inserts the fictional demo fixtures once (never in production data).
  * ACS_LOCAL_INFERENCE_URL adds the Local Inference Worker's profiles (see loadLocalInference); unset = unchanged.
  */
-export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, queue?: JobQueue): Promise<{ studio: Studio; close: () => Promise<void> }> {
+export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, queue?: JobQueue): Promise<Runtime & { close: () => Promise<void> }> {
   const local = await loadLocalInference(env);
   if (env.ACS_STORE !== 'prisma') return { studio: createStudio(env, queue, undefined, local), close: async () => {} };
   if (!queue && env.ACS_QUEUE === 'bullmq') {
@@ -166,5 +169,5 @@ export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, 
   const blobs = new LocalAssetStore(env.ACS_ASSET_DIR ?? resolve(ROOT, '.data/assets'));
   if (env.ACS_SEED_DEMO === 'true') await seedDemoDatabase(db, blobs);
   local?.setResolveInput(prismaInputResolver(db, blobs, localWorkerDirs(env).artifactDir));
-  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), close: () => db.$disconnect() };
+  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), db, blobs, close: () => db.$disconnect() };
 }

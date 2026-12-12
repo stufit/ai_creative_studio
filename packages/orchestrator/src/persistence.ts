@@ -39,6 +39,8 @@ export interface Persistence {
   markOutboxPublished(id: string, at: string): Promise<void>;
   /** Project rows of one workspace for listings (durable mode). In-memory mode reads its shared store instead. */
   listProjects?(workspaceId: string): Promise<import('./domain').ProjectRecord[]>;
+  /** Customer review link by token hash, across workspaces (durable mode). In-memory mode searches its shared store. */
+  findClientReviewLink?(tokenHash: string): Promise<import('./domain').ClientReviewLink | undefined>;
 }
 
 export class InMemoryPersistence implements Persistence {

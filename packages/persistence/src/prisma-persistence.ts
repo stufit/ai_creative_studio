@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { type AdminAuthorization, DomainError, type Platform, type ProjectRequest, canonicalJson } from '@acs/contracts';
 import { Prisma, type PrismaClient } from '@acs/db';
 import {
-  type Approval, type Asset, type GenerationAttempt, type GenerationJob, InMemoryStore, type LedgerBackend, type LedgerEntry,
+  type Approval, type Asset, type ClientReviewDecision, type ClientReviewLink, type GenerationAttempt, type GenerationJob, InMemoryStore, type LedgerBackend, type LedgerEntry,
   type OutboxEvent, type Persistence, type ProjectRecord, type PublishJob, type RenderRecord, type UnitOfWork, type UnitScope,
 } from '@acs/orchestrator';
 import type { AssetBlobStore } from './asset-store';
@@ -81,6 +81,11 @@ export class PrismaPersistence implements Persistence {
     });
   }
 
+  async findClientReviewLink(tokenHash: string): Promise<ClientReviewLink | undefined> {
+    const r = await this.db.clientReviewLink.findUnique({ where: { tokenHash } });
+    return r ? linkFromRow(r) : undefined;
+  }
+
   async open(scope: UnitScope): Promise<UnitOfWork> {
     const store = new InMemoryStore();
     const inert: UnitOfWork = { store, commit: async () => {}, release: async () => {} };
@@ -145,6 +150,8 @@ export class PrismaPersistence implements Persistence {
             for (const a of store.approvals) if (changed('approval', a.id, a)) await this.writeApproval(tx, w, a);
             for (const a of store.authorizations) if (changed('authorization', a.id, a)) await this.writeAuthorization(tx, a);
             for (const j of store.publishJobs) if (changed('publish', j.id, j)) await this.writePublishJob(tx, w, j);
+            for (const l of store.clientReviewLinks) if (l.workspaceId === w && changed('reviewLink', l.id, l)) await this.writeReviewLink(tx, l);
+            for (const d of store.clientReviews) if (d.workspaceId === w && !known('reviewDecision', d.id)) await this.writeReviewDecision(tx, d);
             for (const [k, projectId] of store.idempotency) {
               const prefix = `run:${w}:${projectId}:`;
               if (loadedKeys.has(k) || !k.startsWith(prefix)) continue;
@@ -175,6 +182,8 @@ export class PrismaPersistence implements Persistence {
         for (const a of store.approvals) track('approval', a.id, a);
         for (const a of store.authorizations) track('authorization', a.id, a);
         for (const j of store.publishJobs) track('publish', j.id, j);
+        for (const l of store.clientReviewLinks) track('reviewLink', l.id, l);
+        for (const d of store.clientReviews) track('reviewDecision', d.id, d);
       };
       return { store, ledger: this.ledger(), recordAttempt, commit, release, renewLease, leaseMs: renewLease ? this.leaseMs : undefined };
     } catch (e) { await release(); throw e; }
@@ -272,6 +281,8 @@ export class PrismaPersistence implements Persistence {
     });
   }
   private async writeApproval(tx: Tx, w: string, a: Approval): Promise<void> {
+    // A customer (link) decision has no user row; in PostgreSQL it lives in client_review_decisions (customer ads are follow-up scope).
+    if (a.kind === 'CLIENT' && !isUuid(a.reviewerId)) return;
     await tx.approval.upsert({
       where: { id: a.id },
       create: { id: a.id, workspaceId: w, kind: a.kind, bindingHash: a.bindingHash, bindingJson: { projectId: a.projectId, channelIds: a.channelIds }, approvedAt: new Date(a.approvedAt), renderId: a.renderId, reviewerId: a.reviewerId, revokedAt: date(a.revokedAt), revokeReason: a.revokeReason ?? null },
@@ -295,6 +306,20 @@ export class PrismaPersistence implements Persistence {
     });
   }
 
+  private async writeReviewLink(tx: Tx, l: ClientReviewLink): Promise<void> {
+    await tx.clientReviewLink.upsert({
+      where: { id: l.id },
+      create: { id: l.id, workspaceId: l.workspaceId, projectId: l.projectId, renderId: l.renderId, tokenHash: l.tokenHash, clientLabel: l.clientLabel, createdBy: l.createdBy, createdAt: new Date(l.createdAt), expiresAt: new Date(l.expiresAt), revokedAt: date(l.revokedAt) },
+      // Only revocation changes a link.
+      update: { revokedAt: date(l.revokedAt) },
+    });
+  }
+  private async writeReviewDecision(tx: Tx, d: ClientReviewDecision): Promise<void> {
+    await tx.clientReviewDecision.create({
+      data: { id: d.id, workspaceId: d.workspaceId, projectId: d.projectId, renderId: d.renderId, linkId: d.linkId, revisionNo: d.revisionNo, decision: d.decision, reviewerName: d.reviewerName, feedback: d.feedback, bindingHash: d.bindingHash, approvalId: d.approvalId ?? null, createdAt: new Date(d.at) },
+    });
+  }
+
   // ------------------------------------------------------------------ reads
   private async loadReference(s: InMemoryStore, w: string): Promise<void> {
     const db = this.db, where = { workspaceId: w };
@@ -305,7 +330,7 @@ export class PrismaPersistence implements Persistence {
       db.productClaim.findMany({ where }), db.campaign.findMany({ where }), db.destination.findMany({ where, include: { channel: true } }),
       db.offer.findMany({ where }), db.channel.findMany({ where }),
     ]);
-    for (const m of members) s.members.push({ userId: m.userId, workspaceId: w, role: m.role });
+    for (const m of members) s.members.push({ userId: m.userId, workspaceId: w, role: m.role, ...(m.clientId ? { clientId: m.clientId } : {}) });
     for (const r of rights) {
       s.rights.set(r.id, {
         id: r.id, workspaceId: w, status: r.revokedAt ? 'REJECTED' : r.permissionStatus, commercialAllowed: r.commercialAllowed,
@@ -349,7 +374,7 @@ export class PrismaPersistence implements Persistence {
     };
     s.projects.set(p.id, p); track('project', p.id, p);
 
-    const [jobs, ledger, renders, approvals, authorizations, publishJobs, keys] = await Promise.all([
+    const [jobs, ledger, renders, approvals, authorizations, publishJobs, keys, links, decisions] = await Promise.all([
       db.generationJob.findMany({ where: { workspaceId: w, projectId: pid }, include: { generationAttempts: { orderBy: { attemptNo: 'asc' } } }, orderBy: { createdAt: 'asc' } }),
       db.costLedger.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { createdAt: 'asc' } }),
       db.render.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { version: 'asc' } }),
@@ -357,6 +382,8 @@ export class PrismaPersistence implements Persistence {
       db.adminAuthorization.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { createdAt: 'asc' } }),
       db.publishJob.findMany({ where: { workspaceId: w, render: { projectId: pid } }, orderBy: { createdAt: 'asc' } }),
       db.idempotencyKey.findMany({ where: { workspaceId: w, route: runRoute(pid) } }),
+      db.clientReviewLink.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { createdAt: 'asc' } }),
+      db.clientReviewDecision.findMany({ where: { workspaceId: w, projectId: pid }, orderBy: { createdAt: 'asc' } }),
     ]);
     for (const j of jobs) {
       const job: GenerationJob = { id: j.id, workspaceId: w, projectId: pid, sceneId: j.sceneKey, nodeKey: j.nodeKey, capability: j.capability, logicalKey: j.logicalKey, inputHash: j.inputHash, state: JOB_FROM_DB[j.state]!, artifact: opt(j.artifactJson) as GenerationJob['artifact'] };
@@ -389,6 +416,15 @@ export class PrismaPersistence implements Persistence {
       s.publishJobs.push(job); track('publish', job.id, job);
     }
     for (const k of keys) s.idempotency.set(`run:${w}:${pid}:${k.key}`, pid);
+    for (const r of links) { const l = linkFromRow(r); s.clientReviewLinks.push(l); track('reviewLink', l.id, l); }
+    for (const r of decisions) {
+      const d: ClientReviewDecision = { id: r.id, workspaceId: w, projectId: pid, renderId: r.renderId, linkId: r.linkId, revisionNo: r.revisionNo, decision: r.decision as ClientReviewDecision['decision'], reviewerName: r.reviewerName, feedback: r.feedback, bindingHash: r.bindingHash, approvalId: opt(r.approvalId), at: r.createdAt.toISOString() };
+      s.clientReviews.push(d); track('reviewDecision', d.id, d);
+    }
     return row.version;
   }
+}
+
+function linkFromRow(r: { id: string; workspaceId: string; projectId: string; renderId: string; tokenHash: string; clientLabel: string; createdBy: string; createdAt: Date; expiresAt: Date; revokedAt: Date | null }): ClientReviewLink {
+  return { id: r.id, workspaceId: r.workspaceId, projectId: r.projectId, renderId: r.renderId, tokenHash: r.tokenHash, clientLabel: r.clientLabel, createdBy: r.createdBy, createdAt: r.createdAt.toISOString(), expiresAt: r.expiresAt.toISOString(), revokedAt: opt(iso(r.revokedAt)) };
 }

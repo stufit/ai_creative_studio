@@ -35,11 +35,11 @@ export function sessionToken(req: { headers: Record<string, string | undefined> 
 export class SessionGuard implements CanActivate {
   constructor(@Inject(Reflector) private readonly reflector: Reflector, @Inject(AuthService) private readonly auth: AuthService, @Inject(AUTH_OPTIONS) private readonly o: AuthOptions) {}
 
-  canActivate(ctx: ExecutionContext): boolean {
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (this.reflector.getAllAndOverride<boolean>(PUBLIC, [ctx.getHandler(), ctx.getClass()])) return true;
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const token = sessionToken(req);
-    const session = this.auth.resolve(token);
+    const session = await this.auth.resolve(token);
     if (session) {
       req.actor = { userId: session.userId, workspaceId: session.workspaceId };
       req.sessionToken = token;
