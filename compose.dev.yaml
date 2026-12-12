@@ -1,4 +1,6 @@
 # Development only. Set POSTGRES_PASSWORD in .env before running.
+# v2.1: run MLX, MPS, ComfyUI, Ollama and the future inference server natively on macOS.
+# This compose file hosts PostgreSQL and Redis. See LOCAL_MODEL_INSTALLATION.md.
 services:
   postgres:
     image: postgres:17

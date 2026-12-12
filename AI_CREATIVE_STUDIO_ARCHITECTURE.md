@@ -1,16 +1,13 @@
 # AI Creative Studio — 콘텐츠 및 광고 제작 자동화 기술 설계서
 
-**v2.0 | 2026-12-11 | 개발·기술 검증용**  
+**v2.1 | 2026-12-12 | 기술 설계 및 검증 계획**
+
 **대상 환경:** MacBook Pro M1 Max / 통합 메모리 64GB / SSD 2TB  
 **목표:** 20~40초 세로형 콘텐츠를 제작하고, 검수 후 YouTube Shorts 및 Instagram Reels로 발행하는 자체 AI 콘텐츠·커머스 광고 제작 플랫폼.
 
-> 핵심 결정: 로컬은 실험·저비용 제작, 상용 API는 품질 기준 및 생산 운영에 사용한다. 두 방식을 분리된 제품으로 만들지 않고 동일한 작업 계약(Provider Adapter)과 데이터 모델을 공유한다. 본 문서는 구현 설계이며, 모델 설치·생성·유료 API 호출을 실제 수행한 결과는 아니다. 가격은 공개 문서 확인값 또는 명시적 가정이며 계약·지역·시점에 따라 변한다.
+> 광고·커머스와 엔터테인먼트는 동일 MVP로 개발한다. 일반 영상은 LTX 2.5 Distilled MLX, 모션 전이·교체는 Wan Animate, 로컬 음성은 Qwen3-TTS MLX를 우선 검증한다. 각 후보의 운영 승격은 별도다. 공식·커뮤니티·조건부 가격의 근거는 [모델 검토](MODEL_REVIEW_2026-12-11.md)에 기록한다.
 
-> v1.1 변경 요약: Nano Banana 3, GPT-6.2 Sol/Astra, GPT Image 2.6, Kling 4.0/Flash, Wan 3.0, Gemini Omni 1.2 Flash, Seedance 2.5/Flash, Eleven v4 Turbo, Qwen4, FLUX.2 Klein 및 FLUX 3 실험 후보를 검토·등록했다. 최신 모델을 무조건 기본으로 쓰지 않는다. 변경 상세와 가격표는 `MODEL_REVIEW_2026-12-11.md`, `model-pricing.csv` 참조. 모든 실행 후보는 smoke test 전 disabled.
-
-> v2.0 결정: 광고/커머스와 엔터테인먼트를 동일 MVP에 포함한다. 기존 모델 가격/로컬 지침은 v1.1 스냅샷으로 보존한다(이번 개편에서 전 모델 재검색하지 않음). 광고 세부 구현은 `COMMERCE_ADVERTISING_DESIGN.md`, 계약 및 검증은 README 참조. 기존 v1.1 `engine` 요청은 v2 계약과 호환되지 않는다.
-
-> v2.1 결정(2026-12-11): 계약상 완성 콘텐츠 길이는 5~60초로 넓힌다(20~40초는 기본 제작 목표로 유지). 프로젝트 입력에 음원 자산 `audioAssetId`와 제품 표현 `STATIC_MOTION`을 추가한다. HYBRID의 클라우드 사용은 모두 관리자 승인 대상이다. 모델 비교용 3~5초 벤치마크 클립은 프로젝트가 아닌 별도 경로로 실행한다. 상세는 `CHANGELOG.md`.
+> 구현 상태는 PostgreSQL/BullMQ 기반 Mock 파이프라인이다. v2.1의 5~60초, `audioAssetId`, `STATIC_MOTION`, 승인형 HYBRID 계약을 유지한다. 신규 실행 정책과 추론 계약은 설계이며 현재 공개 프로젝트 HTTP 요청에 추가되지 않았다. [변경 이력](CHANGELOG.md).
 
 ## 0. 목차
 
@@ -61,7 +58,8 @@
 | Google Flow | 수동 연출·영상 제작 UI. 여러 모델을 제공하는 스튜디오 | 품질 레퍼런스 실험용 |
 | Google Veo / Gemini Omni | Google 영상 생성 모델 계열 | 계정에서 지원되는 API만 연동 |
 | Kling | 상용 영상 모델 및 웹 제작 서비스. Motion Control은 안무 전이 후보 | API 기준 모델 |
-| ComfyUI | 노드 그래프 기반 이미지·영상 추론 서버 | 로컬 및 향후 GPU Worker |
+| ComfyUI | 노드 그래프 기반 이미지·영상 추론 서버 | MPS 검증 및 공식 workflow 비교 |
+| MLX Native | Apple Silicon Metal 네이티브 추론 | LTX·Qwen3-TTS 우선 검증, Wan Animate 포트 비교 |
 | Ollama / MLX | Apple Silicon에서 로컬 LLM 등 실행 | 초기 Ollama, 최적화 시 MLX |
 | n8n | 스케줄·HTTP·업무 흐름 자동화 | 선택, 내부 검증용 |
 | NestJS + BullMQ | 제품 상태·작업·비용·권한·재처리 통제 | 핵심 |
@@ -81,15 +79,16 @@ flowchart TD
   API --> DB[(PostgreSQL)]
   API --> O[Orchestrator / Outbox]
   O --> Q[(Redis / BullMQ)]
-  Q --> L[Local Worker]
+  Q --> L[NestJS Local Adapter / HTTP]
+  L --> NW[Python Local Inference Server]
+  NW --> ML[MLX Native / Metal]
   Q --> C[Cloud API Worker]
-  L --> OL[Ollama / MLX]
-  L --> CF[ComfyUI / Metal]
-  L --> AU[Local TTS]
+  NW --> OL[Ollama / MLX]
+  NW --> CF[ComfyUI / Metal]
   C --> FA[fal.ai / Kling / Wan]
   C --> GM[Gemini / OpenAI]
   C --> EL[ElevenLabs]
-  L --> AS[(Artifact Store)]
+  NW --> AS[(Artifact Store)]
   C --> AS
   AS --> R[Render Worker / FFmpeg]
   R --> V[QA / Rights / Claims / Disclosure Gate]
@@ -110,124 +109,29 @@ flowchart TD
 |---|---|---|
 | LOCAL_ONLY | 로컬 모델만 | 외부 AI API 호출 금지. 미지원이면 BLOCKED 상태 |
 | CLOUD_ONLY | 상용 AI API | 편집·큐·DB는 로컬 또는 서버. AI 추론 자체만 외부 |
-| HYBRID | 로컬 우선 라우팅 | 클라우드 사용은 사유(로컬 실패, 로컬 모델 부재)와 무관하게 모두 외부 전환이며 `allowCloudFallback=true`와 관리자 승인이 있어야 한다 |
+| HYBRID | LOCAL_FIRST 기본, 프로젝트·장면 정책 | 클라우드 사용은 사유(로컬 실패, 로컬 모델 부재)와 무관하게 모두 외부 전환이며 `allowCloudFallback=true`와 관리자 승인이 있어야 한다 |
 
-LOCAL_ONLY도 SNS 게시·온라인 트렌드 수집은 별도 인터넷 기능이다. 완전 오프라인 검증 시 해당 기능은 비활성화한다. 자동 외부 전환은 사용자 명시 승인(예산 및 개인정보 전송)을 받은 작업에서만 허용한다. 클라우드 모드에서도 원본 권리와 공급자 정책을 통과하지 못하면 생성하지 않는다.
+LOCAL_ONLY도 SNS 게시·온라인 트렌드 수집은 별도 인터넷 기능이다. 완전 오프라인 검증 시 해당 기능은 비활성화한다. 자동 외부 전환은 사용자 명시 승인(예산 및 개인정보 전송)을 받은 작업에서만 허용한다. 클라우드 모드에서도 원본 권리 및 공급자 정책을 통과해야 한다. 비용·품질·속도·균형·수동 정책과 capability 우선 필터링은 [로컬 추론 계약](LOCAL_INFERENCE_DESIGN.md)에 정의한다.
 
 ### 2.2 배포 토폴로지
 
-개발: macOS 네이티브 ComfyUI, Ollama, Python 오디오, FFmpeg. NestJS/Next.js는 네이티브 또는 Docker, DB·Redis는 Docker. Docker Desktop Linux 컨테이너에서 Apple GPU가 네이티브 Metal처럼 사용된다고 가정하지 않는다. 호스트에서 실행하는 서비스는 기본 loopback 바인딩; 컨테이너에서 연결 필요 시 제한된 호스트 접근 경로를 별도 설정하고 방화벽을 적용한다.
+개발은 macOS 네이티브 MLX/MPS, ComfyUI, Ollama, Python 추론 서버와 FFmpeg로 구성한다. NestJS/Next.js는 네이티브 또는 Docker, DB·Redis는 Docker. Docker Desktop Linux 컨테이너에서 Apple GPU가 네이티브 Metal처럼 사용된다고 가정하지 않는다. 호스트에서 실행하는 서비스는 기본 loopback 바인딩; 컨테이너에서 연결 필요 시 제한된 호스트 접근 경로를 별도 설정하고 방화벽을 적용한다.
 
 운영: API·DB·큐·객체 저장소를 상시 서버에 배포하고, GPU Worker만 분리한다. Mac의 절전·재부팅·외부 인터넷 상태에 실제 고객 작업이 종속되지 않게 한다. 향후 NVIDIA GPU Worker는 동일 API 계약으로 추가한다.
 
 ## 3. 로컬 설치 및 모델 구성
 
-### 3.1 장비 제약과 설치 전 체크
+Apple Silicon 호스트에 `MLX_NATIVE`, `COMFY_UI`, `OLLAMA`, `LOCAL_HTTP`, `LOCAL_CLI` 경로를 배치한다. `CLOUD_API`와 `MOCK`은 공통 어댑터를 통해 연결한다. GPU 동시성 1을 호스트 전체에 적용한다. 모형 선택과 로딩·해제, 설치·헬스는 [M1 Max 설치 가이드](LOCAL_MODEL_INSTALLATION.md)와 [추론 프로토콜](LOCAL_INFERENCE_DESIGN.md)에 따른다.
 
-64GB는 CPU/GPU 공유 메모리이지 전용 64GB VRAM이 아니다. 큰 모델의 가중치뿐 아니라 활성화, VAE, 동영상 프레임, 텍스트 인코더, macOS 메모리도 필요하다. 14B 양자화가 가능해도 실시간/일일 대량 생산은 보장되지 않는다. PyTorch MPS가 지원하지 않는 연산과 FP8, CUDA 전용 custom node가 병목이 될 수 있다. 먼저 짧은 영상으로 측정하고 실패하면 축소하거나 다른 모델로 전환한다.
-
-```bash
-uname -m                        # arm64 확인
-sw_vers
-system_profiler SPHardwareDataType SPDisplaysDataType
-sysctl -n hw.memsize
-df -h ~
-# 설치되어 있지 않은 경우에만 공식 Homebrew 설치 안내를 따른다.
-brew install git ffmpeg jq python@3.12
-ffmpeg -version
-ffprobe -version
-```
-
-Node.js는 프로젝트에 맞는 지원 LTS를 고르고 `.nvmrc`와 lockfile로 고정한다. Python 버전은 현재 ComfyUI 및 custom node 호환 목록 확인 후 선택한다(3.12는 예시). 여유 디스크 목표 300~500GB는 보수적 계획값; 실제 모델 용량, 캐시, 원본 보관 기간에 맞춰 조정한다. `Activity Monitor`의 Memory Pressure, swap 및 CPU/GPU 가동 상태를 기록한다. 메모리 제한 해제 환경 변수를 무작정 사용하지 않는다.
-
-### 3.2 ComfyUI 설치
-
-**권장 A: 공식 macOS Apple Silicon 데스크톱 설치** — https://www.comfy.org/download 에서 현재 지원 버전 설치, UI에 접속하여 기본 워크플로 확인. 개발 통합을 위해 실제 서버 포트·데이터 경로를 설정 화면에서 확인한다.
-
-**대안 B: Git 기반 개발 설치** (공식 README의 최신 요구사항 우선) [S1]
-
-```bash
-mkdir -p ~/ai-shortform-runtime && cd ~/ai-shortform-runtime
-git clone https://github.com/Comfy-Org/ComfyUI.git
-cd ComfyUI
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install torch torchvision torchaudio
-python -m pip install -r requirements.txt
-python -c "import torch; print(torch.__version__, torch.backends.mps.is_available())"
-python main.py --listen 127.0.0.1 --port 8188
-```
-
-다른 터미널에서 `curl http://127.0.0.1:8188/system_stats`와 `curl http://127.0.0.1:8188/object_info`를 확인한다. MPS false이면 네이티브 arm64/PyTorch/macOS 환경부터 확인한다. 설치 성공 커밋과 `pip freeze`는 runtime lock에 저장하고 업데이트 전 스냅샷을 남긴다. 외부 custom node는 임의 코드 실행이 가능하므로 저장소·커밋·라이선스 검토 후 설치한다.
-
-### 3.3 로컬 모델 선택 및 단계별 설치
-
-| 역할 | 후보 | 설치 정책 |
+| 역할 | 우선 검증 | 대체 비교 |
 |---|---|---|
-| 기획·시나리오 | Ollama `qwen3.5:9b` (6.6~7.6GB), `qwen4` (35B-A3B 신규) | 9B로 먼저 검증, Qwen4를 품질 후보로 비교; Qwen3 14B는 기존 기준선 [S43–S45] |
-| 기본 이미지 | FLUX.2 Klein 4B | P1, 생성·편집 겸용 Apache-2.0 후보. FLUX.1 Schnell fallback [S46–S47] |
-| 최신 이미지 실험 | FLUX 3 Image Klein | 별도 라이선스 및 Mac 실행 확인 전 disabled [S48–S49] |
-| 이미지 편집 | FLUX.2 Klein 4B / Qwen-Image-Edit 계열 | P1, 캐릭터 참조 편집 비교. Qwen 최신 이미지 서비스와 로컬 가중치는 구분 |
-| 춤·인물 교체 | Wan2.2-Animate-14B | P0, 4~8bit 양자화 후보 |
-| 최신 모션 대안 | Wan Animate 2 | P0 비교, 별도 워크플로·호환성 |
-| 일반 I2V | Wan2.2 TI2V 5B | P1, 실제 Mac 호환 검증 |
-| 한국어 TTS | Qwen3-TTS/MLX Audio 지원 모델 | P1, 음성·라이선스 검증 |
-| STT | Whisper / mlx-whisper | P1, 자막 타임코드 |
-| 비디오 QA | FFprobe + 포즈/프레임 검사 | P0, VLM은 P1 |
+| 일반 영상 | LTX 2.5 Distilled MLX Q4 → Q8 | LTX 2.3 Distilled, LTX 2.5 ComfyUI, Wan2.2 TI2V 5B |
+| 모션 전이·교체 | Wan2.2 Animate 14B의 독립 Animation / Replacement 프로필 | Wan Animate 2, LTX 2.5 Motion Transfer IC-LoRA, Kling Motion Control |
+| 이미지 | FLUX.2 Klein 4B | Qwen Image Edit 2511, FLUX 3 Image Klein (권리 별도) |
+| 음성 | Qwen3-TTS 1.7B CustomVoice MLX | 0.6B CustomVoice, 1.7B VoiceDesign 및 권리 확보 Base |
+| 대본·검수·STT | Qwen3.5 9B, FFprobe + 사람, MLX Whisper | Qwen4 35B-A3B VLM, 승인된 Gemini |
 
-FLUX.2 Klein 4B 템플릿에서 text encoder·diffusion model·VAE를 다운로드한다. 9B는 별도 비상업 라이선스이므로 기본 사업 경로에서 제외한다. FLUX 3 Image Klein은 공개 가중치가 있으나 Kommunity License의 자격·금지 조건(연환산 총매출 500만 USD 미만 등의 조건)을 확인해야 한다. 해당 조건만으로 SaaS 제공 권한이 보장되지 않는다. FP8/NVFP4의 CUDA 벤치마크를 Mac에 적용하지 않는다. [S46–S49]
-
-Wan Animate 2는 별도 모델로 입력 동영상에서 직접 움직임을 전이하는 공식 ComfyUI 템플릿이 존재한다. 포즈 전처리 없는 구조이므로 우선 비교 후보에 추가한다. 이전 2.2의 배경 유지 replacement 기능과 동일하다고 가정하지 않으며, Mac 실측과 권리·라이선스 검증 전에는 운영 기본값으로 선정하지 않는다. [S2–S5]
-
-Wan2.2 Animate 공식 템플릿의 모델 배치 예시(파일명은 설치할 템플릿에서 재확인):
-
-```text
-ComfyUI/models/
-  diffusion_models/   Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors
-                      또는 wan2.2_animate_14B_bf16.safetensors
-  loras/              lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors
-  text_encoders/      umt5_xxl_fp8_e4m3fn_scaled.safetensors
-  clip_vision/        clip_vision_h.safetensors
-  vae/                wan_2.1_vae.safetensors
-```
-
-주의: 공식 가이드의 CLIP 폴더 표기가 `clip_visions`인 경우도 있으나 설치본의 실제 모델 검색 경로(`/models`, `/object_info`, UI 드롭다운)를 우선한다. BF16/FP8 두 가지를 동시에 다운로드할 필요는 없다. FP8이 Apple MPS에서 직접 실행된다는 보장은 없으므로 오류 시 GGUF(Q4 계열) 또는 지원되는 dtype의 템플릿을 사용한다. GGUF는 제3자 변환 가중치와 GGUF 로더가 필요하고 공식 FP8 그래프를 파일명만 바꿔 실행할 수 없다. 공식 템플릿의 KJNodes 및 controlnet_aux, 모델 파일 다운로드 링크는 [S2] 참고. [S6]은 GGUF 실험 후보이며 상업 사용 전 변환 모델까지 출처·해시·라이선스 확인.
-
-### 3.4 Ollama 설치 및 구조화 출력
-
-공식 macOS 앱 https://ollama.com/download/mac 설치 후:
-
-```bash
-ollama pull qwen3.5:9b
-# 신규 비교 후보: Ollama 업데이트 및 여유 메모리 확인 후
-# ollama pull qwen4
-ollama list
-ollama run qwen3.5:9b '30초 한국어 코미디 소재 3개'
-curl http://127.0.0.1:11434/api/chat -H 'Content-Type: application/json' -d '{
-  "model":"qwen3.5:9b","stream":false,"keep_alive":0,
-  "format":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]},
-  "messages":[{"role":"user","content":"30초 코미디 제목 한 개를 JSON으로 출력"}]
-}'
-ollama stop qwen3.5:9b
-```
-
-실제 script JSON은 Zod로 검증한다. LLM 작업 후 `keep_alive:0` 또는 stop으로 모델 해제를 유도하고, 다음 GPU 작업에서 메모리 압력을 확인한다. Qwen4를 비롯한 대형 모델, 영상 모델, 이미지 모델을 동시에 띄우지 않는다. 최초 num_ctx 4096~8192 범위로 실험하고 digest 및 메모리 압력을 기록한다. [S7]
-
-### 3.5 오디오 및 보조 인프라
-
-```bash
-# 프로젝트와 독립적인 네이티브 venv 예시
-python3.12 -m venv ~/ai-shortform-runtime/audio-venv
-source ~/ai-shortform-runtime/audio-venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install mlx-whisper
-# TTS는 mlx-audio의 현재 지원 모델/설치 지침에 따라 추가한다.
-```
-
-한국어 TTS는 숫자·고유명사·받침·감탄사 20문장을 실제 청취해 선택한다. 모델은 배우 음성을 허락 없이 복제하지 않는다. 동물/코미디 자체 음색 또는 상업 이용 가능한 기본 보이스 사용. STT의 세부 옵션과 TTS 서버 구현은 패키지 버전 고정 후 작성한다.
-
-Postgres/Redis의 로컬 개발 예시는 동봉 `compose.dev.yaml` 참조. PostgreSQL은 17(`postgres:17`), Redis는 7.4를 기준 버전으로 사용한다. `docker compose -f compose.dev.yaml up -d`; DB 비밀번호를 로컬에서 별도 설정하고 외부 노출 금지. ComfyUI/Ollama를 인터넷에 직접 노출하지 않는다.
+기본 저비용 HYBRID 후보는 로컬 Qwen → 승인된 Nano Banana 3 → Qwen3-TTS → LTX MLX 또는 장면 요구에 맞는 Wan Animate → FFmpeg/Remotion → 로컬 검수 또는 승인된 Gemini다. 이미지·검수의 첫 Cloud 사용도 HYBRID 승인 대상이다.
 
 ## 4. 로컬 모션 전이 워크플로 (P0 병렬)
 
@@ -236,7 +140,14 @@ Postgres/Redis의 로컬 개발 예시는 동봉 `compose.dev.yaml` 참조. Post
 - `character.png`: 권리 확보된 가상 인물 또는 본인, 전신, 몸에 붙는 단순 의상, 가려짐 없는 포즈. 얼굴과 손이 충분히 보이게 한다.
 - `reference.mp4`: 직접 촬영 또는 사용 허락된 1인 안무, 고정 카메라, 전신, 조명 일정, 배경 단순. 최초 2~3초.
 - `rights.json`: 이미지·안무·영상·음원 권리 상태, 허용 플랫폼/상업 여부, 증빙 ID.
-- `mode`: MOVE(캐릭터가 원본 동작을 따라함) / MIX(원본 영상 속 인물 교체). 모델별 지원 기능 검증.
+- `mode`: MOVE(캐릭터가 원본 동작을 따라함) / MIX(원본 영상 속 인물 교체). 모델별 지원 기능 검증. `ANIMATION`과 `REPLACEMENT`는 독립 실행 계약이다.
+
+| 모드 | 입력 | 산출 및 제약 |
+|---|---|---|
+| Animation (MOVE) | 캐릭터 정지 이미지, driving video, 프로필이 필요로 하는 body/face pose | 레퍼런스의 동작·표정을 적용한 새 장면. 원본 배경 유지는 요구하지 않는다 |
+| Replacement (MIX) | 캐릭터 이미지, 인물을 포함한 원본 영상, 인물 mask/segmentation 및 배경 | 원본 장면의 인물을 교체하고 배경·카메라를 유지하는 목표. 빠른 동작·가림·경계, mask 누락 시 차단 |
+
+`MOTION_TRANSFER`, `CHARACTER_ANIMATION`, `CHARACTER_REPLACEMENT`, `FACE_EXPRESSION_TRANSFER`, `BACKGROUND_PRESERVATION`, `POSE_CONDITIONING`을 독립 capability로 관리한다. LTX 2.5 전용 Motion Transfer IC-LoRA와 Kling Motion Control을 동작 전이로 비교한다. LTX Union Control의 pose graph와 sparse-track Motion Control은 별도 입력 계약을 가진다. 배경 보존·인물 교체는 해당 기능과 입력을 확인한 경로에만 배정한다.
 
 ### 4.2 전처리
 
@@ -320,9 +231,9 @@ const submitted = await response.json();
 flowchart LR
   A[소재 입력] --> B[Ollama 기획/대본 JSON]
   B --> C[스토리보드·캐릭터 버전]
-  C --> D[ComfyUI 이미지]
-  C --> E[로컬 TTS / 실제 음성 길이]
-  D --> F[Wan I2V: 장면 생성]
+  C --> D[FLUX.2 또는 승인된 Nano Banana]
+  C --> E[Qwen3-TTS / 실제 음성 길이]
+  D --> F[LTX Distilled MLX: 일반 장면]
   E --> F
   F --> G[QA / 실패 장면만 재생성]
   G --> H[FFmpeg / Remotion 편집]
@@ -345,7 +256,7 @@ LLM 프롬프트 원칙: 시각적으로 가능한 행동 1개/장면, 짧은 �
 | 이미지/캐릭터 | Google Cloud Nano Banana 3 / Nano Banana 2.1 / GPT Image 2.6 | Cloud 프로젝트, ADC/service account, global endpoint; Developer API 키와 분리 |
 | 모션 전이 | fal.ai Kling V3 Standard/Pro | API key, Queue SDK |
 | 원본 인물 교체 | fal.ai Wan2.2 Animate Replace | API schema·가격 확인 |
-| 일반 장면 | Gemini Omni 1.2 Flash / Kling 4.0 Flash·4.0 / H3 Max / Wan 3.0 / Seedance 2.5 | 9:16, 길이, 레퍼런스 및 가격 비교 |
+| 일반 장면 | LTX API 2.3/2.5 / Gemini Omni 1.2 Flash / Veo 3.1 / Kling 4.0 / Seedance 2.5 | 9:16, 길이, 레퍼런스 및 가격 비교 |
 | 음성 | ElevenLabs v4 / v4 Turbo | API key, 상업 라이선스 요금제, 허용된 voice ID |
 | 영상 검수 | Gemini 3.8 Flash / Gemini 4 Hydrogen | 처리 한도, 비용, 개인정보 조건 확인 |
 | 저장 | S3 호환 객체 스토리지 | private bucket, signed URL, lifecycle |
@@ -353,22 +264,11 @@ LLM 프롬프트 원칙: 시각적으로 가능한 행동 1개/장면, 짧은 �
 
 초기 유료 계정은 fal.ai + LLM 1개만으로 시작(모션은 대본/TTS 생략 가능). P1에서 이미지·음성 공급자를 추가한다. 브라우저용 월 구독이 API 비용을 포함한다고 가정하지 않는다. 특정 모델명이 제품에 묶이지 않게 등록 테이블 및 기능 검사를 한다.
 
-### 6.2 모델 카탈로그 및 라우팅 정책 (v1.1)
+### 6.2 모델 카탈로그 및 라우팅 정책
 
-| 작업 | 추천 기본 후보 | 대체·비교 후보 | 선정 이유 |
-|---|---|---|---|
-| 기획/대본 | `gpt-6.2-sol` | `claude-sonnet-5-5`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gpt-6.2-astra`, `gemini-3.5-flash-lite` | Sol 표준 가격 및 structured output; Astra는 고난도 재작성 |
-| 캐릭터/키프레임 | `gemini-nano-banana-3` (Google Cloud global) | `gemini-nano-banana-2.1`, GPT Image 2.6 Flare/Sunburst | NB3·2.1의 1K 발표 가격 동일. API 가용성과 품질은 비교 |
-| 춤 전이 | `fal-ai/kling-video/v3/standard/motion-control` | V3 Pro, v2.6 Standard | 4.0 일반 영상과 Motion Control 기능 구분. 전용 V4 API 미확인 |
-| 원본 인물 교체 | `fal-ai/wan/v2.2-14b/animate/replace` | Wan 로컬 MIX | 배경 유지 목적; 최신 Wan 3.0 I2V는 대체품 아님 |
-| 일반 I2V | `gemini-omni-1.2-flash` / `kling/v4/flash/image-to-video` | H3 Max, Wan 3.0, Gen-4 Turbo | 해상도별 단가 및 연출 비교. 운영 기본은 실험 후 하나만 |
-| 핵심 I2V | `kling/v4/image-to-video` | Seedance 2.5 Flash / 2.5 US | 비용 높은 모델은 핵심 씬에 한정 |
-| 음성 | `eleven_v4_turbo` | `eleven_v4`, Flash v2.5 | Turbo 저비용, v4 감정 표현 비교 |
-| 립싱크 | Runway `act_two` (연기 레퍼런스) | H3 Max Lip Sync (음성+이미지) | 서로 다른 입력 계약, P2 |
-| 영상 QA | `gemini-3.8-flash` | `gemini-4-hydrogen`, 3.5 Flash, FFprobe | 영상 입력 기반; GPT-6.2 Sol은 영상 직접 입력 미지원 |
-| 자막 | TTS alignment/로컬 Whisper | Gemini 3.5 Transcribe 등 | 한국어 타임코드와 정확도 우선; 신규 STT는 P2 |
+공식 모델 ID, 공급자별 프로필, 가격 단위와 근거는 [모델 검토](MODEL_REVIEW_2026-12-11.md)와 `model-registry.example.json`을 사용한다. 일반 I2V Cloud 비교는 LTX 2.3 Fast 720p와 2.5 Fast, Kling 4.0 Flash, Omni 1.2를 우선한다. Wan3·H3·Seedance·Runway는 승인된 비교군으로 유지한다. 모션 전이는 V3 Motion Control, 교체는 Wan 전용 endpoint로 분리한다. 공식 LTX A2V나 검증된 별도 립싱크를 사용할 때에도 누락된 원본 입력과 승인·권리 조건을 점검한다.
 
-모든 엔드포인트와 가격 근거는 `model-registry.example.json` 및 `MODEL_REVIEW_2026-12-11.md` 참고. 모델명은 API별로 별도 관리한다. 런타임 레지스트리는 가격 유효기간(기본 24시간), 모델 ID/버전, capability, 입력 제한, 가격 구성요소, 통화, 상업 이용 검토, QA 결과, account availability를 저장한다. 가격이 불명확하거나 충돌하면 유료 호출을 막고 새 quote를 요구한다. fallback 역시 같은 capability·권리·예산을 충족해야 한다. 최신 후보라도 테스트 전 enabled=false.
+로컬 프로필에는 플랫폼, 아키텍처, 정밀도, 실제 설치 digest와 하드웨어 적합성을 기록한다. Cloud 프로필은 엔드포인트/계정과 가격 스냅샷을 독립 등록한다. provider 추론 진입점에서 허용된 튜플·입력과 권리, 예산을 재확인한다. 가격 유효기간은 기본 24시간이며 실행 전 계정 견적이 필요하다. 모델에 공개된 capability를 각 실행 경로가 그대로 물려받지 않는다. [추론·라우팅 계약](LOCAL_INFERENCE_DESIGN.md#프로필과-라우팅).
 
 ### 6.3 Nano Banana 3 통합 (Google Cloud 경로)
 
@@ -562,6 +462,8 @@ ai-creative-studio/
 
 DB is source of truth. Redis는 전달·캐시 용도. 파일에는 객체 키만 저장하고 큰 영상 바이트를 DB/Redis에 직접 넣지 않는다. 객체 키 예: `workspaces/{id}/projects/{id}/scenes/{id}/attempts/{id}/video.mp4`. 원본 보관 기간, 삭제 및 비용 정책을 프로젝트/워크스페이스별 설정한다.
 
+추론 확장은 기존 `generation_jobs`, `generation_attempts`, 원장, 관리자 승인과 감사 기록을 사용한다. 버전·라우팅 결정·하드웨어 측정·라이선스 검토는 metadata/evidence로 먼저 도입한다. 테이블 도입 기준과 호스트 HTTP 계약은 [추론 설계](LOCAL_INFERENCE_DESIGN.md)에 정의한다.
+
 ### 9.3 REST 계약 (제안)
 
 | Method | Route | 목적 |
@@ -714,106 +616,9 @@ YouTube Data/Analytics API와 Instagram Insights로 해당 계정에 실제 제�
 
 ## 13. 비용 모델·벤치마크·합격 기준
 
-### 13.1 공개 요금 스냅샷 (2026-12-11 확인)
+[제작 원가 모델](PRODUCTION_COST_MODEL.md)은 20/30/40초 A~F 구성, 월 30/60/100/300편, 예약·reconcile 및 광고 공헌이익을 정의한다. 공개 가격 및 계정 견적과 로컬 전력/장비 배부·스토리지·권리·인건비를 분리한다.
 
-fal.ai Kling Motion Control 가격 [S12]. 계산용 환율 1USD=1,450원(실시간 환율 아님), 세금·저장·다른 API·실패 비용 제외.
-
-| 모델 | USD/생성 초 | 10초 1회 | 30초 1회 | 30초 2회 |
-|---|---:|---:|---:|---:|
-| Kling 2.6 Standard | 0.070 | 1,015원 | 3,045원 | 6,090원 |
-| Kling V3 Standard | 0.126 | 1,827원 | 5,481원 | 10,962원 |
-| Kling V3 Pro | 0.168 | 2,436원 | 7,308원 | 14,616원 |
-
-생성 30초는 해당 endpoint의 길이 제한을 만족하거나 분할하는 조건. 실제 생성 출력 길이와 청구 단위를 사용한다. 40초는 분할 필요. Wan Replace 가격은 [S14]에서 실행 시점 해상도·옵션별 재확인. 일반 I2V와 Google Cloud Omni 1.2는 아래 추가 비교표를 사용한다. 동일 해상도·오디오·입력 영상 조건을 맞춰 비교한다.
-
-
-#### 13.1.1 일반 I2V 공개 요금 비교 (영상 출력만)
-
-| 모델 / 해상도 | USD/초 | 30초 1회 | 30초 2회 |
-|---|---:|---:|---:|
-| H3 Max 768p | 0.08 | 3,480원 | 6,960원 |
-| Runway Gen-4 Turbo | 0.05 | 2,175원 | 4,350원 |
-| Omni 1.2 720p | 0.069504 | 3,023원 | 6,047원 |
-| Kling 4 Flash 720p | 0.094 | 4,089원 | 8,178원 |
-| Wan 3.0 720p | 0.1 | 4,350원 | 8,700원 |
-| Kling 4 720p | 0.157 | 6,830원 | 13,659원 |
-| Kling 4 1080p | 0.235 | 10,223원 | 20,445원 |
-| Seedance 2.5 Flash 720p | 0.3024 | 13,154원 | 26,309원 |
-| Seedance 2.5 US 720p | 0.473 | 20,576원 | 41,151원 |
-| Seedance 2.5 US 1080p | 1.164 | 50,634원 | 101,268원 |
-
-[S27, S34–S40, S52]. H3 Max 768p 현재 정상가 $0.08/초(이전 $0.02 프로모션 종료). Seedance는 해당 US/Flash endpoint의 근사 요금. Omni 1.2의 $0.069504/초는 720p 5,792토큰/초 × $12/100만 토큰으로 계산한 출력 비용이며 입력·추론·업스케일 별도. Omni 1.1 영상 출력 $17.50/100만 토큰 대비 약 31.4% 낮음(같은 토큰 수 조건). 실제 30초는 여러 장면/요청으로 분할될 수 있고 과금 최소 길이가 있으면 증가한다. 일반 I2V는 춤 전용 Motion Control의 대체로 계산하지 않는다.
-
-#### 13.1.2 기획·이미지·음성 단가 비교
-
-| 모델 | 요금 (USD) | 적용 |
-|---|---|---|
-| GPT-6.2 Sol | 입력 2 / 출력 10 / 100만 토큰 | 기본 대본 |
-| GPT-6.2 Astra | 입력 8 / 출력 40 / 100만 토큰 | 중요 대본 비교 |
-| Gemini 3.5 Flash-Lite | 입력 0.54 / 출력 4.50 / 100만 토큰 | Google Cloud 표준 global |
-| Gemini 3.5 Flash | 입력 2.70 / 출력 16.20 / 100만 토큰 | Google Cloud 표준 global, 이전 QA |
-| Gemini 3.8 Flash | 입력 0.75 / 출력 3.75 (12/31까지), 2027년 1.50 / 7.50 | Cloud global, QA 우선 |
-| Gemini 4 Hydrogen | 입력 2.70 / 출력 13.50 | Cloud global 공개 표, 최신 영상 QA 비교 |
-| Gemini 4 Neon | 입력 5.40 / 출력 27 | Cloud global, 고난도 비교 |
-| Claude Sonnet 5.5 | 입력 2 / 출력 10 | Claude API, Sol과 대본 비교 |
-| Claude Opus 5.5 / Fable 5.2 | 입력 4 / 출력 20, 입력 8 / 출력 40 | 고난도, 기본 비활성 |
-| Claude Haiku 5.5 | 입력 0.10부터 / 출력 0.50부터 | 최저가, 실제 tier 견적 필요 |
-| Nano Banana 3 및 2.1 | 약 0.034/1K 이미지 출력 | Cloud 발표; 입력 별도 |
-| Nano Banana 2 | 이미지 출력 60/100만 토큰 | Cloud 표준 global; 장당 확정가 아님 |
-| Nano Banana 2 Lite | 이미지 출력 30/100만 토큰 | Cloud 표준 global |
-| GPT Image 2.6 Sunburst | 이미지 입력 8 / 출력 30 / 100만 토큰 | fal; 기타 토큰/옵션 별도 |
-| Eleven v4 / v4 Turbo | 0.08 / 0.04 / 1,000자 | API 공개가 |
-| Gemini 3.8 Flash TTS | 입력 0.50 / 오디오 출력 9 / 100만 토큰 (12/31까지); 2027년 1 / 18 | Developer API 별도, 10초 출력 0.00225 → 0.0045달러 |
-
-[S25–S27, S30–S33, S41–S42, S56]. Gemini 3.8 Flash와 Gemini 4 Hydrogen의 Cloud ID·가격을 확인했다. QA는 3.8 Flash 우선, 4 Hydrogen 비교. 3.8의 2027년 정상가를 예산에 사용한다.
-
-#### 13.1.3 30초 드라마 제작비 (예산 모델, 실제 견적 아님)
-
-공통 가정: Sol 6,000 입력 + 2,000 출력 토큰($0.032), Nano Banana 3 1K 6장 출력($0.204), v4 Turbo 300자($0.012), 기타 이미지 입력/추론·영상 입력·QA·편집·스토리지 예비비 500원. 공통합계 = 약 860원. 30초 최종 영상, 저가 24초 + 고급 6초 등 실제 청구 초를 기준으로 계산.
-
-| 시나리오 | 생성 구성 | 1회 + 공통비 | 영상 25% 추가 생성 가정 + 공통비 | 월 60편 (25% 추가 기준) |
-|---|---|---:|---:|---:|
-| 경제형 | Omni 1.2 720p 30초 | 3,883원 | 4,639원 | 278,340원 |
-| 혼합형 | H3 Max 768p 24초 + Kling 4 720p 6초 | 5,010원 | 6,047원 | 362,820원 |
-| 고급형 | Kling 4 1080p 30초 | 11,082원 | 13,638원 | 818,280원 |
-| 프리미엄 | Seedance 2.5 US 720p 30초 | 21,435원 | 26,579원 | 1,594,740원 |
-
-25%는 예상 추가 유료 생성량 가정이지 성공률 실측이 아니다. 이미지·음성·LLM 재시도, 세금, 고객 대응, 고정 인프라, 음원 라이선스, 고비용 영상 입력/참조는 예비비를 초과할 수 있다. 실제 결제 전 quote로 교체한다. 공개 요금 갱신 시점에 `priceVersion`과 실제 usage를 job에 남긴다. [S54] fal 가격 조회 및 estimate API를 사용할 수 있으나 예측과 실청구가 다를 수 있으므로 reconcile한다.
-
-### 13.2 월간 운영비 예시
-
-| 조건 | 월 30편 | 월 60편 | 월 90편 |
-|---|---:|---:|---:|
-| 로컬 전기료만: 3h × 80W × 250원/kWh | 1,800원 | 3,600원 | 5,400원 |
-| 로컬 GPU 시간 (가정) | 90h | 180h | 270h |
-| Kling V3 Standard 30s 1회 + 기타 500원 | 179,430원 | 358,860원 | 538,290원 |
-| Kling V3 Pro 30s 2회 + 기타 500원 | 453,480원 | 906,960원 | 1,360,440원 |
-
-로컬 전력·소요 시간·기타 비용은 미실측 가정. 고정 인프라, 운영 인건비, 감가상각, 마케팅, 음원 권리 비용 제외. API 원가 = 실제 유료 생성 초 × 모델별 단가 + LLM/이미지/TTS/검수 + 저장·트래픽 + 렌더. 최종 사용 영상만이 아니라 실패·버린 생성분도 포함한다. 하루 8시간만 Mac을 생성에 쓸 수 있다면 월 240시간으로 월 90편 가정은 불가능하다. 고정비 추가 예산(제안): 월 5~15만원; 필요시 GPU 임대 가격과 실제 작업 시간을 곱해 비교.
-
-### 13.3 벤치마크 실험 설계
-
-- 동일한 원본·동일 캐릭터·동일 길이·평가 기준. 로컬 Wan2.2 MOVE/MIX와 Wan Animate 2, 상용 Kling V3 Standard/Pro, Wan Replace를 기능별로 비교한다. MOVE와 MIX는 목표 배경이 다르므로 별도 그룹으로 기록한다.
-- 테스트 클립: A 느린 팔 제스처, B 빠른 손/발, C 몸통 회전, D 부분 가려짐, E 밝은 조명 변화. 처음에는 A/B만 실행. 모델별 seed 2개 이상을 확보하되 API에서 seed를 제공하지 않으면 attempt 차이로 기록.
-- 기록: 모델 버전, 가중치 해시/워크플로 해시, 입력 해시, 해상도/FPS, 생성 길이, steps/quantization/seed, 시작/완료 시각, peak memory pressure, swap, 성공 여부, 사람 점수, QA 실패 유형, 실제 청구.
-- 비교 지표: success rate, p50/p95 latency, 승인된 완성본 1편당 비용(총 시도 비용÷승인 수), 1초당 생성 시간, 80점 이상 비율. 작은 표본의 p95는 참고용이며 20개 이상 확보해 재평가한다.
-- 품질을 평가할 수 없는 실패는 평균 점수에서 숨기지 말고 별도 성공률에 포함한다. 비용 기준은 동일 평가 조건의 통과 영상끼리 비교.
-
-초기 예산: 10초 × (V3 Standard + V3 Pro) × 5클립 × 2회 = $29.40 ≈ 42,630원. 기타 상용 모델·이미지 비용을 포함한 PoC 예산 상한 100,000원(제안). 실제 호출 전 예상 청구 확인. 로컬은 2~3초부터 측정해 성공한 조합에만 더 긴 실험을 허용한다. 동봉 `benchmark_template.csv`에 결과를 누적한다.
-
-병렬 P0 광고/스토리 비교: Qwen3.5 9B vs Qwen4(한국어 대본 JSON 10개), FLUX.2 4B vs FLUX 3(권리·Mac 호환 통과 후) vs Nano Banana 3/2.1/GPT Image 2.6(캐릭터 3개 × 3구도), Omni 1.2 / H3 Max / Kling 4 Flash / Kling 4 (같은 5초 씬 3개 × 2회), Eleven v4 Turbo/v4 (동일 한국어 대사 10개). 평가 기준: 대본 스키마 통과율·재미, 이미지 동일성·수정 성공률, 영상 모션·왜곡·오디오, TTS 발음·감정·정렬. 모션 PoC 10만원과 별도 광고/스토리 비교 예산은 10만원 상한 제안; Seedance 고가 실험은 별도 승인.
-
-### 13.4 Go/No-Go 기준 (초기 제안)
-
-| 항목 | 로컬 후보 유지 | 상용 운영 후보 유지 |
-|---|---|---|
-| 기술 | 10초 단일 작업 완료, OOM/시스템 중단 없음 | API 성공률 90% 이상 (충분한 반복 실험) |
-| 품질 | QA 80점 이상 비율 70% 이상 | QA 80점 이상 비율 80% 이상 |
-| 속도 | 10초 p95 45분 이내 또는 야간 운영량 충족 | 30초 전체 p95 20분 이내 목표, 공급자 queue 포함 |
-| 비용 | 시간·전력·실패 포함 시 유리 | 통과 30초 모션 편당 15,000원 이하 목표 |
-| 권리 | 모든 입력·모델 검증 | 공급자·입력·출력 모두 검증 |
-
-로컬 영상이 기준 미달이면 완전 로컬을 고집하지 않는다. 대본/편집/음성만 Mac에 남기고 영상은 클라우드 API 또는 CUDA 임대 Worker로 보내는 대안을 검증한다. 기준은 사용자가 요청한 영상 품질을 보장하는 수치가 아니라 초기 사업 의사결정용이다.
+[초기 벤치마크](LTX_WAN_BENCHMARK_PLAN.md)는 영상·모션·광고·음성·UGC를 같은 입력으로 반복한다. 5/10초, 480p/720p는 지원하는 조합을 선택한다. 가중치 다운로드 크기, 메모리 peak, swap, 생성 시간 및 API 실제 청구를 별도 기록한다. 광고 및 엔터테인먼트 각각 승인 가능한 결과와 원가를 확보한 뒤 프로필별 production을 검토한다. 실측 결과 없이 비용표나 성능값을 확정하지 않는다.
 
 ## 14. 보안·권리·상용 라이선스
 
@@ -828,16 +633,7 @@ fal.ai Kling Motion Control 가격 [S12]. 계산용 환율 1USD=1,450원(실시�
 
 ### 14.2 모델/도구 라이선스
 
-| 대상 | 확인 포인트 |
-|---|---|
-| Wan2.2 Animate | 공식 가중치 Apache-2.0 표기 [S4]. 변환 가중치·LoRA·보조 모델 별도 확인 |
-| Wan Animate 2 / Qwen / TTS | 모델별 실제 repository/license/acceptable use policy 검토, 계열 전체를 동일 라이선스로 가정하지 않음 |
-| FLUX.2 Klein 4B / 9B / FLUX 3 | 4B Apache-2.0, 9B 비상업 제한, FLUX 3 Kommunity License 자격 및 사용 조건 검토 [S47–S49] |
-| ComfyUI | 코드 라이선스 및 외부 custom node의 배포·상용 조건 확인 |
-| fal / Kling / Google / ElevenLabs | 서비스 약관, 상업 사용, 입력·출력 권리, 데이터 처리, 금지 콘텐츠 |
-| n8n | 내부 업무와 외부 제품 제공의 허용 범위 구분 [S18] |
-| Remotion | 자동 영상 서비스/배치 렌더의 라이선스 및 가격 요건 [S20] |
-| FFmpeg | 빌드별 LGPL/GPL 및 배포 조건, 코덱·폰트 라이선스 [S21] |
+[라이선스 검토](MODEL_LICENSE_REVIEW.md)에 LTX-2.x 원문, 매출 경계, 경쟁/대체 서비스, SaaS·재배포·파생 가중치 조건을 기록한다. LTX 2.3의 별도 가중치 라이선스, MLX 등 런타임 소스와 변환본·LoRA 약정, 직접 API 약관은 별도 검증 단위다. 용도별 라이선스 증빙이 누락되면 운영에서 프로필을 선택하지 않는다. 음원·안무·캐릭터·음성·실제 제품·참조 영상의 사용 범위도 재검수한다.
 
 ### 14.3 보안 및 운영 통제
 
@@ -851,27 +647,14 @@ fal.ai Kling Motion Control 가격 [S12]. 계산용 환율 1USD=1,450원(실시�
 
 ## 15. MVP 병렬 개발 로드맵·완료 기준
 
-| 주 | 공통 작업 | 광고/커머스 | 엔터테인먼트 | 검증 산출물 |
+| 기간 | Track A 공통 | Track B 제품 광고 | Track C 모션·엔터테인먼트 | Track D AI UGC |
 |---|---|---|---|---|
-| 1 | DB·권리·예산·fixture·모델 PoC | 실제 제품 촬영, 권리 및 claim 등록, 실제 PNG 합성 | Wan/Kling 동일 안무 짧은 비교 | 광고 5초 합성, 댄스 3초, 로그 |
-| 2 | Provider Adapter, queue, 비용 ledger | 제품/브랜드/캠페인 API, 1종 수동 제품 등록 | 모션 전이 adapter | 두 목적의 mock end-to-end |
-| 3 | DAG compiler, 씬별 입력/버전, 렌더 | PRODUCT_SHOWCASE/COMEDY 20~30초 | DANCE 20~30초 | 두 실제 렌더, QA 리포트 |
-| 4 | 대본·스토리보드·TTS·편집 | MINIATURE/UGC 제한형, 제휴 수동 링크 | DRAMA/SITCOM 제한형 | 광고·드라마 최소 1편씩 |
-| 5 | 관리자 승인, 보안, 발행 테스트 | 광고 고지/상품 일치/CTA, 고객 승인 | 캐릭터/동작 QA | 승인 바인딩, 재생성, 차단 테스트 |
-| 6 | OAuth, 플랫폼별 예약/실패 복구 | 쿠팡 공식 API 권한 검증 또는 수동 fallback, 정산 CSV | 테스트 계정 발행 | 두 플랫폼 검증, 링크 실기기 확인 |
-| 7 | 성과 수집, 정책 감사 | 자체 판매/제휴 수익, 소재 비교, B2B 납품 | 유지율/조회수 비교 | 수익/원가 리포트 |
-| 8 | 회귀 테스트, 운영 매뉴얼, 출시 판단 | 고객 후보 영업용 포트폴리오, 첫 주문/리포트 테스트 | 채널 운영, 품질 비교 | 초기 MVP 승인 또는 범위 축소 |
+| 1~2주 | NestJS/BullMQ/PostgreSQL 기반 유지, Provider Adapter·Registry·Local Inference Worker 계약과 오프라인 검증 | 권리 확보 SKU·claim·NB3/FLUX 키프레임·LOCKED_COMPOSITE | Wan Animation/Replacement 분리 smoke 및 LTX 일반 영상/드라마 비교 | 고정 캐릭터 및 Qwen3-TTS 한국어·중국어·영어 비교 |
+| 3~4주 | 장면 라우팅·취소·리소스·메타데이터, FFmpeg 출력·벤치마크 수집 | LTX/음성/실제 packshot 30초 광고 및 STATIC_MOTION 비교 | 권리 있는 댄스/교체 영상, LTX IC-LoRA·Kling 비교 및 드라마 1편 | A2V·별도 립싱크, 발음/표정·실제 제품 합성 검수 |
+| 5~6주 | 한 공급자의 승인·견적·대사, 고객 데이터 경계, 최소 Review UX | 고객·자사·제휴 3형식 및 제조사/판매 링크 검증 | 검증된 영상 모델 1개와 모션 모델 1개로 원가·품질 반복 | 모델 통과 시 가상인물 고지·고객 승인 연결 |
+| 7~8주 | 승인 바인딩·오류 복구·정산·배포/발행 게이트 | 승인본 납품·성과/전환 의존성 확인 | 승인된 콘텐츠 게시·성과 수집 실험 | 제한된 UGC 출시 또는 내레이션 경로 유지 |
 
-8주는 직장 병행 1인 개발의 계획 목표. 권한 심사나 생성 성능에 따라 연장하며 기능이 미완성인 경우 차단 상태로 유지한다. 광고를 후순위로 미루지 않는다. P0 출시 게이트: 광고/모션/드라마 실제 20~40초 최소 1편씩, 상품 등록→검수→승인→구매 경로 및 성과 import, 최소 두 플랫폼 테스트 계정 발행(권한 없으면 미출시), 실패 시 안전하게 복구, 예산/권리/광고 하드 실패 차단. SaaS 결제는 제외.
-
-### 15.1 Codex 구현 순서
-
-1. README, 본문 및 광고 설계, JSON schema, `workflow-template.example.json` 읽기. ADR과 API contract, fixtures 우선. 실제 키 없이 mock으로 두 vertical slice를 구현한다.
-2. 로컬 Mac 성공 그래프를 export, ComfyUI adapter 및 fal/cloud adapter. 동시에 실제 상품 사진을 이용한 deterministic compositing 및 product version/claim 관리.
-3. DAG compiler와 snapshot hash, 비용 예약, worker, local GPU semaphore, 부분 재생성. 광고 및 모션 공통 편집/QA.
-4. 광고 대본/UGC/드라마/시트콤 제한형과 실제 상품·권리·고지 QA. 모델은 registry에서 개별 활성화.
-5. 고객 검수 및 관리자 승인, SNS 계정 권한 검증, 제휴 상품 수동/공식 API 전환, 리포트 import. 클릭 경로와 광고 표시 실기기 검증.
-6. 실행 결과, 비용, 오류, 실제 클릭·주문 집계를 보고 Go/No-Go. 광고 제작비 상한 초과 시 정지 이미지+합성으로 대체하거나 캠페인 중단.
+초기 우선순위는 실제 SKU 제품 광고와 댄스/교체, 대본·드라마 품질과 비용 증거다. 관리자 페이지 전체와 신규 provider 수보다 이 2가지 제작축을 우선한다. 2주와 4주 시점에서 M1 피크·성공률·권리·API 비용에 따라 후속 모델 통합 범위를 줄이거나 대체한다. 유료 비교 및 발행은 별도 승인 이후 수행한다.
 
 ### 15.2 테스트 케이스
 
@@ -883,7 +666,7 @@ fal.ai Kling Motion Control 가격 [S12]. 계산용 환율 1USD=1,450원(실시�
 
 ## 16. 공식 문서 및 확인 사항
 
-2026-12-11 확인 기준. 신규 계정의 모델 접근/권한, 실제 Mac 실행 호환성 및 실청구는 미검증. 일부 링크는 수시 변경되므로 개발 시 재확인한다.
+기존 S1~S60 출처와 2026-12-12 [추가 모델 검토](MODEL_REVIEW_2026-12-11.md)를 함께 사용한다. 신규 계정의 모델 접근/권한, 실제 Mac 실행 호환성 및 실청구는 미검증. 일부 링크는 수시 변경되므로 개발 시 재확인한다.
 
 | ID | 자료 | 링크 |
 |---|---|---|
@@ -952,4 +735,4 @@ fal.ai Kling Motion Control 가격 [S12]. 계산용 환율 1USD=1,450원(실시�
 
 ## 17. 광고·커머스 설계 연결 및 이행
 
-`COMMERCE_ADVERTISING_DESIGN.md`는 본 문서의 필수 일부로, 상품 버전, campaign, claim evidence, 광고 권리, 합성, 제휴 링크, 매출 정산, 출시 차단 및 정책 출처의 상세 계약을 정의한다. `project.schema.json`은 v2 신규 계약, `script.schema.json`은 공통 장면 계약이다. `workflow-template.example.json`은 실행 가능한 ComfyUI/n8n 그래프가 아니라 DAG 설계 예시다. 기존 API·가격은 v1.1 검토 자료를 그대로 참고하며 실제 계정 가격 및 모델 ID는 재확인한다.
+`COMMERCE_ADVERTISING_DESIGN.md`는 본 문서의 필수 일부로, 상품 버전, campaign, claim evidence, 광고 권리, 합성, 제휴 링크, 매출 정산, 출시 차단 및 정책 출처의 상세 계약을 정의한다. `project.schema.json`은 v2 신규 계약, `script.schema.json`은 공통 장면 계약이다. `workflow-template.example.json`은 실행 가능한 ComfyUI/n8n 그래프가 아니라 DAG 설계 예시다. 공개 가격 및 프로필의 근거는 v2.1 모델 검토와 CSV에서 관리하고 실행 전 실제 계정 견적·모델 ID를 확인한다.

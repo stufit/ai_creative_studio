@@ -1,7 +1,7 @@
 {
   "checkedAt": "2026-12-11",
   "currency": "USD",
-  "notes": "Snapshot only. Prices are components, not additive across alternative resolutions or equivalent units. Select actual pricing dimension; null is unknown, not free. All disabled until smoke test, legal review and verified account quote. Model/price data inherited from v1.1; v2 adds domain routing separately, no new model verification or enablement.",
+  "notes": "Legacy runtime compatibility snapshot (checkedAt) plus v2.1 design execution profiles (designVerifiedAt). Legacy prices are dated records. Use profile-level evidence and an account quote for future execution. Every real route is disabled.",
   "models": [
     {
       "key": "kling.v3.std",
@@ -26,7 +26,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "kling.v3.pro",
@@ -51,7 +52,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "kling.v26.std",
@@ -76,7 +78,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "wan.replace",
@@ -101,7 +104,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "wan22.move",
@@ -155,7 +159,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "kling.v4",
@@ -193,7 +198,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "h3.max",
@@ -231,7 +237,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "wan3",
@@ -269,7 +276,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "seedance25.flash",
@@ -300,7 +308,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "seedance25.us",
@@ -345,7 +354,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "omni12",
@@ -413,7 +423,8 @@
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
       "benchmarkPassed": false,
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "runway.gen4turbo",
@@ -437,7 +448,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "runway.acttwo",
@@ -461,7 +473,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "h3.lipsync",
@@ -499,7 +512,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "gpt62.sol",
@@ -530,7 +544,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "gpt62.astra",
@@ -561,7 +576,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "gemini35.flashlite",
@@ -593,7 +609,8 @@
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
       "benchmarkPassed": false,
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "gemini35.flash",
@@ -626,7 +643,8 @@
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
       "benchmarkPassed": false,
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "nb3",
@@ -673,7 +691,8 @@
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
       "benchmarkPassed": false,
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "nb21",
@@ -720,7 +739,8 @@
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
       "benchmarkPassed": false,
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "nb2",
@@ -759,7 +779,8 @@
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
       "benchmarkPassed": false,
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "nb2lite",
@@ -798,7 +819,8 @@
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
       "benchmarkPassed": false,
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "gptimage26.flare.text-to-image",
@@ -822,7 +844,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "gptimage26.flare.edit",
@@ -846,7 +869,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "gptimage26.sunburst.text-to-image",
@@ -877,7 +901,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "gptimage26.sunburst.edit",
@@ -908,7 +933,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "eleven.v4",
@@ -933,7 +959,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "eleven.v4turbo",
@@ -958,7 +985,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "eleven.flash25",
@@ -983,7 +1011,8 @@
       ],
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "qwen35.9b",
@@ -996,7 +1025,8 @@
       "priceModel": "local_compute_only",
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "qwen4",
@@ -1009,7 +1039,8 @@
       "priceModel": "local_compute_only",
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "flux2.klein4b",
@@ -1022,7 +1053,8 @@
       "priceModel": "local_compute_only",
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "flux3.klein",
@@ -1035,7 +1067,8 @@
       "priceModel": "local_compute_only",
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "qwen3tts",
@@ -1061,7 +1094,8 @@
       "priceModel": "local_compute_only",
       "requiresLicenseReview": true,
       "verifiedAccountAccess": false,
-      "benchmarkPassed": false
+      "benchmarkPassed": false,
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "wan22.ti2v",
@@ -1107,7 +1141,8 @@
         "https://cloud.google.com/model-garden/pricing?hl=ko",
         "https://docs.cloud.google.com/gemini/platform/models/gemini/4-hydrogen"
       ],
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "gemini4.neon",
@@ -1140,7 +1175,8 @@
         "https://cloud.google.com/model-garden/pricing?hl=ko",
         "https://docs.cloud.google.com/gemini/platform/models/google-models"
       ],
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "gemini38.flash",
@@ -1186,7 +1222,8 @@
       "sourceUrls": [
         "https://cloud.google.com/model-garden/pricing?hl=ko"
       ],
-      "location": "global"
+      "location": "global",
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "claude.sonnet-5-5",
@@ -1217,7 +1254,8 @@
       ],
       "sourceUrls": [
         "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
-      ]
+      ],
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "claude.opus-5-5",
@@ -1248,7 +1286,8 @@
       ],
       "sourceUrls": [
         "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
-      ]
+      ],
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "claude.fable-5-2",
@@ -1279,7 +1318,8 @@
       ],
       "sourceUrls": [
         "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
-      ]
+      ],
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "claude.haiku-5-5",
@@ -1310,7 +1350,8 @@
       ],
       "sourceUrls": [
         "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
-      ]
+      ],
+      "verificationStatus": "PUBLIC_DOCS_OR_PROVIDER"
     },
     {
       "key": "gemini38.tts",
@@ -1355,7 +1396,8 @@
       ],
       "sourceUrls": [
         "https://ai.google.dev/gemini-api/docs/pricing?sid=4323e669-367d-4e2f-b0be-2b51d68ae70f"
-      ]
+      ],
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "runway.gen45",
@@ -1379,7 +1421,8 @@
       ],
       "sourceUrls": [
         "https://docs.dev.runwayml.com/guides/models/"
-      ]
+      ],
+      "verificationStatus": "LEGACY_UNVERIFIED"
     },
     {
       "key": "runway.aleph2",
@@ -1403,7 +1446,8 @@
       ],
       "sourceUrls": [
         "https://docs.dev.runwayml.com/guides/models/"
-      ]
+      ],
+      "verificationStatus": "LEGACY_UNVERIFIED"
     }
   ],
   "version": "2.0",
@@ -1461,6 +1505,5505 @@
       "gemini38.flash",
       "gemini4.hydrogen",
       "gemini35.flash"
+    ]
+  },
+  "designVersion": "2.1",
+  "designVerifiedAt": "2026-12-12",
+  "executionProfiles": {
+    "ltx25.mlx.q4": {
+      "modelId": "Lightricks/LTX-2.5",
+      "modelVersion": "2.5 Distilled 22B",
+      "provider": "dgrauet",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/dgrauet/ltx-2.5-mlx-q4",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO",
+        "AUDIO_TO_VIDEO",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [
+        "Q4"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": 47,
+      "pricing": [],
+      "license": "LTX-2.x Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.5",
+        "https://github.com/dgrauet/ltx-2-mlx",
+        "https://huggingface.co/dgrauet/ltx-2.5-mlx-q4",
+        "https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pack storage is approximate per maintainer. Pins, frame grid and 64GB peak require testing. Scope is distilled general generation.",
+      "fallbackModels": [
+        "ltx23.mlx.q4",
+        "ltx25.api.fast"
+      ],
+      "productionEnabled": false
+    },
+    "ltx25.mlx.q8": {
+      "modelId": "Lightricks/LTX-2.5",
+      "modelVersion": "2.5 Distilled 22B",
+      "provider": "dgrauet",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/dgrauet/ltx-2.5-mlx-q8",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO",
+        "AUDIO_TO_VIDEO",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [
+        "Q8"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": 75,
+      "pricing": [],
+      "license": "LTX-2.x Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.5",
+        "https://github.com/dgrauet/ltx-2-mlx",
+        "https://huggingface.co/dgrauet/ltx-2.5-mlx-q8",
+        "https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pack storage is approximate per maintainer. Pins, frame grid and 64GB peak require testing. Scope is distilled general generation.",
+      "fallbackModels": [
+        "ltx23.mlx.q4",
+        "ltx25.api.fast"
+      ],
+      "productionEnabled": false
+    },
+    "ltx23.mlx.q4": {
+      "modelId": "Lightricks/LTX-2.3",
+      "modelVersion": "2.3 Distilled 22B",
+      "provider": "dgrauet",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/dgrauet/ltx-2.3-mlx-q4",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO",
+        "AUDIO_TO_VIDEO",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [
+        "Q4"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": 16,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": 12,
+      "pricing": [],
+      "license": "LTX-2 Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.3",
+        "https://github.com/dgrauet/ltx-2-mlx",
+        "https://huggingface.co/dgrauet/ltx-2.3-mlx-q4"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pack storage is approximate per maintainer. Pins, frame grid and 64GB peak require testing. Scope is distilled general generation.",
+      "fallbackModels": [
+        "wan22.ti2v.mps",
+        "ltx23.api.fast"
+      ],
+      "productionEnabled": false
+    },
+    "ltx23.mlx.q8": {
+      "modelId": "Lightricks/LTX-2.3",
+      "modelVersion": "2.3 Distilled 22B",
+      "provider": "dgrauet",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/dgrauet/ltx-2.3-mlx-q8",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO",
+        "AUDIO_TO_VIDEO",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [
+        "Q8"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": 16,
+      "recommendedMemoryGb": 32,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": 26,
+      "pricing": [],
+      "license": "LTX-2 Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.3",
+        "https://github.com/dgrauet/ltx-2-mlx",
+        "https://huggingface.co/dgrauet/ltx-2.3-mlx-q8"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pack storage is approximate per maintainer. Pins, frame grid and 64GB peak require testing. Scope is distilled general generation.",
+      "fallbackModels": [
+        "wan22.ti2v.mps",
+        "ltx23.api.fast"
+      ],
+      "productionEnabled": false
+    },
+    "ltx25.comfy": {
+      "modelId": "Lightricks/LTX-2.5",
+      "modelVersion": "2.5 Distilled 22B",
+      "provider": "lightricks",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Lightricks/LTX-2.5",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO",
+        "AUDIO_TO_VIDEO",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [
+        "BF16",
+        "COMFY_INT8_CONVROT"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "LTX-2.x Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.5",
+        "https://github.com/Lightricks/ComfyUI-LTXVideo/tree/master/example_workflows/2.5",
+        "https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui",
+        "https://docs.ltx.io/open-source-model/getting-started/system-requirements/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Official graph; macOS ops and complete component set need validation. NVFP4 Blackwell path excluded.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx23.comfy": {
+      "modelId": "Lightricks/LTX-2.3",
+      "modelVersion": "2.3 Distilled 22B",
+      "provider": "lightricks",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Lightricks/LTX-2.3",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "LTX-2 Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.3",
+        "https://github.com/Lightricks/ComfyUI-LTXVideo/tree/master/example_workflows/2.3"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Official comparison graph; MPS graph compatibility and peak unverified.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx25.mlx.a2v": {
+      "modelId": "Lightricks/LTX-2.5",
+      "modelVersion": "2.5 Distilled 22B",
+      "provider": "dgrauet",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/dgrauet/ltx-2.5-mlx-q8",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO",
+        "AUDIO_TO_VIDEO",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "supportedQuantizations": [
+        "Q8"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": 75,
+      "pricing": [],
+      "license": "LTX-2.x Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "EXPERIMENTAL",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.5",
+        "https://github.com/dgrauet/ltx-2-mlx",
+        "https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Community distilled A2V is experimental; pin command and test conditioning and output audio, lip-sync and duration.",
+      "fallbackModels": [
+        "ltx25.comfy.a2v",
+        "ltx25.api.a2v"
+      ],
+      "productionEnabled": false
+    },
+    "ltx25.comfy.a2v": {
+      "modelId": "Lightricks/LTX-2.5",
+      "modelVersion": "2.5 Distilled 22B",
+      "provider": "lightricks",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Lightricks/LTX-2.5",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO",
+        "AUDIO_TO_VIDEO",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "LTX-2.x Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.5",
+        "https://github.com/Lightricks/ComfyUI-LTXVideo/tree/master/example_workflows/2.5",
+        "https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui",
+        "https://docs.ltx.io/open-source-model/getting-started/system-requirements/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Official A2V graph; validate MPS, WAV trim and mux; no blanket lip-sync guarantee.",
+      "fallbackModels": [
+        "ltx25.api.a2v"
+      ],
+      "productionEnabled": false
+    },
+    "ltx25.comfy.pose": {
+      "modelId": "Lightricks/LTX-2.5",
+      "modelVersion": "2.5 Distilled 22B + Union Control IC-LoRA",
+      "provider": "lightricks",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Lightricks/LTX-2.5",
+      "modelCapabilities": [
+        "MOTION_TRANSFER",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER",
+        "POSE_CONDITIONING"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "LTX-2.x Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.5",
+        "https://github.com/Lightricks/ComfyUI-LTXVideo/tree/master/example_workflows/2.5",
+        "https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui",
+        "https://docs.ltx.io/open-source-model/getting-started/system-requirements/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pose-conditioned transfer candidate. Confirm LoRA and annotator rights separately. No replacement, locked background or expression-only claim.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx.desktop": {
+      "modelId": "Lightricks/LTX-2.3",
+      "modelVersion": "Desktop bundled model (pinned build pending)",
+      "provider": "lightricks",
+      "executionBackend": "LOCAL_CLI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "DOCUMENTED",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://github.com/Lightricks/LTX-Desktop/releases",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO",
+        "AUDIO_TO_VIDEO"
+      ],
+      "capabilities": [],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": 32,
+      "recommendedMemoryGb": 48,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "LTX-2 Community (verify bundled artifacts)",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/Lightricks/LTX-Desktop",
+        "https://help.ltx.io/hc/en-us/articles/37117785781906-Which-model-runs-in-LTX-Desktop"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Manual app only; LOCAL_CLI denotes a host launch path, no registered submit interface. On-device mode requires macOS 26+.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx25.api.fast": {
+      "modelId": "ltx-2-5-fast",
+      "modelVersion": "2.5 fast",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-08-11",
+      "apiEndpoint": "/v2/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24,
+        25,
+        48,
+        50
+      ],
+      "minDurationSec": 6,
+      "maxDurationSec": 20,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.09,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.13,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.19,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.3,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-5",
+        "https://docs.ltx.io/pricing/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "720p/1080p at 24/25 fps: 6–20s in 2s steps. Other options: 6/8/10s.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx25.api.fast.t2v": {
+      "modelId": "ltx-2-5-fast",
+      "modelVersion": "2.5 fast",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-08-11",
+      "apiEndpoint": "/v2/text-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24,
+        25,
+        48,
+        50
+      ],
+      "minDurationSec": 6,
+      "maxDurationSec": 20,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.09,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.13,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.19,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.3,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-5",
+        "https://docs.ltx.io/pricing/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "720p/1080p at 24/25 fps: 6–20s in 2s steps. Other options: 6/8/10s.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx25.api.pro": {
+      "modelId": "ltx-2-5-pro",
+      "modelVersion": "2.5 pro",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-08-11",
+      "apiEndpoint": "/v2/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24,
+        25,
+        48,
+        50
+      ],
+      "minDurationSec": 6,
+      "maxDurationSec": 10,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.12,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.17,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.25,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.39,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-5",
+        "https://docs.ltx.io/pricing/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "6/8/10s on supported resolution and frame-rate tuples.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx25.api.pro.t2v": {
+      "modelId": "ltx-2-5-pro",
+      "modelVersion": "2.5 pro",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-08-11",
+      "apiEndpoint": "/v2/text-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24,
+        25,
+        48,
+        50
+      ],
+      "minDurationSec": 6,
+      "maxDurationSec": 10,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.12,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.17,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.25,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.39,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-5",
+        "https://docs.ltx.io/pricing/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "6/8/10s on supported resolution and frame-rate tuples.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx23.api.fast": {
+      "modelId": "ltx-2-3-fast",
+      "modelVersion": "2.3 fast",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": "/v2/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24,
+        25,
+        48,
+        50
+      ],
+      "minDurationSec": 6,
+      "maxDurationSec": 20,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.03,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.06,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.12,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.24,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-3",
+        "https://docs.ltx.io/pricing/",
+        "https://docs.ltx.io/changelog/2026/3/5"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "720p/1080p at 24/25 fps: 6–20s in 2s steps. Other options: 6/8/10s.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx23.api.fast.t2v": {
+      "modelId": "ltx-2-3-fast",
+      "modelVersion": "2.3 fast",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": "/v2/text-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24,
+        25,
+        48,
+        50
+      ],
+      "minDurationSec": 6,
+      "maxDurationSec": 20,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.03,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.06,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.12,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.24,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-3",
+        "https://docs.ltx.io/pricing/",
+        "https://docs.ltx.io/changelog/2026/3/5"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "720p/1080p at 24/25 fps: 6–20s in 2s steps. Other options: 6/8/10s.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx23.api.pro": {
+      "modelId": "ltx-2-3-pro",
+      "modelVersion": "2.3 pro",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": "/v2/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24,
+        25,
+        48,
+        50
+      ],
+      "minDurationSec": 6,
+      "maxDurationSec": 10,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.04,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.08,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.16,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.32,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-3",
+        "https://docs.ltx.io/pricing/",
+        "https://docs.ltx.io/changelog/2026/3/5"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "6/8/10s on supported resolution and frame-rate tuples.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx23.api.pro.t2v": {
+      "modelId": "ltx-2-3-pro",
+      "modelVersion": "2.3 pro",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": "/v2/text-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24,
+        25,
+        48,
+        50
+      ],
+      "minDurationSec": 6,
+      "maxDurationSec": 10,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.04,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.08,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.16,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.32,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-3",
+        "https://docs.ltx.io/pricing/",
+        "https://docs.ltx.io/changelog/2026/3/5"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "6/8/10s on supported resolution and frame-rate tuples.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx25.api.a2v": {
+      "modelId": "ltx-2-5-fast",
+      "modelVersion": "2.5",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "/v2/audio-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "capabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [],
+      "minDurationSec": 2,
+      "maxDurationSec": 20,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.09,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.13,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.19,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.3,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-5",
+        "https://docs.ltx.io/pricing/",
+        "https://docs.ltx.io/api-documentation/api-reference/async-video-generation/submit-audio-to-video"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Input audio follows API min 2s. Maximum is 10s across listed tiers for 2.5 Pro, otherwise 20s at 720p/1080p and 10s above.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx25.api.a2v.pro": {
+      "modelId": "ltx-2-5-pro",
+      "modelVersion": "2.5",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "/v2/audio-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "capabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [],
+      "minDurationSec": 2,
+      "maxDurationSec": 10,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.12,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.17,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.25,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.39,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-5",
+        "https://docs.ltx.io/pricing/",
+        "https://docs.ltx.io/api-documentation/api-reference/async-video-generation/submit-audio-to-video"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Input audio follows API min 2s. Maximum is 10s across listed tiers for 2.5 Pro, otherwise 20s at 720p/1080p and 10s above.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx23.api.a2v.pro": {
+      "modelId": "ltx-2-3-pro",
+      "modelVersion": "2.3",
+      "provider": "lightricks",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": "/v2/audio-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "capabilities": [
+        "AUDIO_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "1440p",
+        "2160p"
+      ],
+      "supportedFrameRates": [],
+      "minDurationSec": 2,
+      "maxDurationSec": 20,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.06,
+          "option": "720p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.1,
+          "option": "1080p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.18,
+          "option": "1440p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        },
+        {
+          "unit": "input_audio_second",
+          "priceUsd": 0.34,
+          "option": "2160p",
+          "sourceUrl": "https://docs.ltx.io/pricing/"
+        }
+      ],
+      "license": "LTX API Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.ltx.io/models/ltx-2-5",
+        "https://docs.ltx.io/pricing/",
+        "https://docs.ltx.io/api-documentation/api-reference/async-video-generation/submit-audio-to-video",
+        "https://docs.ltx.io/changelog/2026/3/5"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Input audio follows API min 2s. Maximum is 10s across listed tiers for 2.5 Pro, otherwise 20s at 720p/1080p and 10s above.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "wan22.ti2v.mps": {
+      "modelId": "Wan-AI/Wan2.2-TI2V-5B",
+      "modelVersion": "2.2 5B",
+      "provider": "wan",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2025-07-28",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B",
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p"
+      ],
+      "supportedFrameRates": [
+        24
+      ],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://docs.comfy.org/tutorials/video/wan/wan2_2"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Upstream reference uses CUDA; Comfy MPS profile requires measurement.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "wan22.animate.mps.move": {
+      "modelId": "Wan-AI/Wan2.2-Animate-14B",
+      "modelVersion": "2.2 14B move",
+      "provider": "wan",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2025-09-19",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+      "modelCapabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION",
+        "FACE_EXPRESSION_TRANSFER",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION",
+        "FACE_EXPRESSION_TRANSFER",
+        "POSE_CONDITIONING"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+        "https://docs.comfy.org/tutorials/video/wan/wan2-2-animate"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "MOVE generates a new scene from pose/expression; MIX uses segmentation/mask and original background, preservation needs QA. Exact port graph and M1 performance unverified.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "wan22.animate.mps.mix": {
+      "modelId": "Wan-AI/Wan2.2-Animate-14B",
+      "modelVersion": "2.2 14B mix",
+      "provider": "wan",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2025-09-19",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+      "modelCapabilities": [
+        "CHARACTER_REPLACEMENT",
+        "BACKGROUND_PRESERVATION"
+      ],
+      "capabilities": [
+        "CHARACTER_REPLACEMENT",
+        "BACKGROUND_PRESERVATION"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+        "https://docs.comfy.org/tutorials/video/wan/wan2-2-animate"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "MOVE generates a new scene from pose/expression; MIX uses segmentation/mask and original background, preservation needs QA. Exact port graph and M1 performance unverified.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "wan22.animate.mlx.move": {
+      "modelId": "Wan-AI/Wan2.2-Animate-14B",
+      "modelVersion": "2.2 14B move",
+      "provider": "dtellz",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2025-09-19",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+      "modelCapabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION",
+        "FACE_EXPRESSION_TRANSFER",
+        "POSE_CONDITIONING"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION",
+        "FACE_EXPRESSION_TRANSFER",
+        "POSE_CONDITIONING"
+      ],
+      "supportedQuantizations": [
+        "Q4"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": 30,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+        "https://github.com/dtellz/spielberg"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "MOVE generates a new scene from pose/expression; MIX uses segmentation/mask and original background, preservation needs QA. Exact port graph and M1 performance unverified.",
+      "fallbackModels": [
+        "wan22.animate.mps.move",
+        "wan22.animate.api.move"
+      ],
+      "productionEnabled": false
+    },
+    "wan22.animate.mlx.mix": {
+      "modelId": "Wan-AI/Wan2.2-Animate-14B",
+      "modelVersion": "2.2 14B mix",
+      "provider": "dtellz",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2025-09-19",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+      "modelCapabilities": [
+        "CHARACTER_REPLACEMENT",
+        "BACKGROUND_PRESERVATION"
+      ],
+      "capabilities": [
+        "CHARACTER_REPLACEMENT",
+        "BACKGROUND_PRESERVATION"
+      ],
+      "supportedQuantizations": [
+        "Q4"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": 30,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+        "https://github.com/dtellz/spielberg"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "MOVE generates a new scene from pose/expression; MIX uses segmentation/mask and original background, preservation needs QA. Exact port graph and M1 performance unverified.",
+      "fallbackModels": [
+        "wan22.animate.mps.mix",
+        "wan22.animate.api.mix"
+      ],
+      "productionEnabled": false
+    },
+    "wan22.animate.api.move": {
+      "modelId": "wan2.2-animate-move",
+      "modelVersion": "2.2 14B move",
+      "provider": "alibaba",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "wan2.2-animate-move",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION",
+        "FACE_EXPRESSION_TRANSFER"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION",
+        "FACE_EXPRESSION_TRANSFER"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Alibaba Cloud Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+        "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/video-generate-edit-model"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "MOVE generates a new scene from pose/expression; MIX uses segmentation/mask and original background, preservation needs QA. Exact port graph and M1 performance unverified.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "wan22.animate.api.mix": {
+      "modelId": "wan2.2-animate-mix",
+      "modelVersion": "2.2 14B mix",
+      "provider": "alibaba",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "wan2.2-animate-mix",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "CHARACTER_REPLACEMENT",
+        "BACKGROUND_PRESERVATION"
+      ],
+      "capabilities": [
+        "CHARACTER_REPLACEMENT",
+        "BACKGROUND_PRESERVATION"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Alibaba Cloud Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/Wan-Video/Wan2.2",
+        "https://huggingface.co/Wan-AI/Wan2.2-Animate-14B",
+        "https://docs.modelstudio.console.alibabacloud.com/en/model-studio/video-generate-edit-model"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "MOVE generates a new scene from pose/expression; MIX uses segmentation/mask and original background, preservation needs QA. Exact port graph and M1 performance unverified.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "wan.animate2.comfy": {
+      "modelId": "Comfy-Org/Wan-Animate-2",
+      "modelVersion": "Animate 2",
+      "provider": "wan",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Comfy-Org/Wan-Animate-2",
+      "modelCapabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION",
+        "FACE_EXPRESSION_TRANSFER"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION",
+        "FACE_EXPRESSION_TRANSFER"
+      ],
+      "supportedQuantizations": [
+        "BF16",
+        "COMFY_INT8_CONVROT"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.comfy.org/tutorials/video/wan/wan-animate-2",
+        "https://huggingface.co/Comfy-Org/Wan-Animate-2"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Driving video directly; documented workflow generates a fresh background. Verify license, MPS and practical limits.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen.tts.0.6b.customvoice": {
+      "modelId": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+      "modelVersion": "12Hz 0.6B CustomVoice",
+      "provider": "mlx-community",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-01-22",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16",
+      "modelCapabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "FIXED_VOICE"
+      ],
+      "capabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "FIXED_VOICE"
+      ],
+      "supportedQuantizations": [
+        "BF16"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": "MLX Audio code separately",
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/QwenLM/Qwen3-TTS",
+        "https://github.com/Neywa-Labs/mlx-audio/blob/main/docs/models/tts/qwen3-tts.md",
+        "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-bf16"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pin the exact pack. Base requires authorized reference speech and transcript; named presets are CustomVoice only.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen.tts.1.7b.customvoice": {
+      "modelId": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+      "modelVersion": "12Hz 1.7B CustomVoice",
+      "provider": "mlx-community",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-01-22",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
+      "modelCapabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "FIXED_VOICE",
+        "EMOTIONAL_TTS"
+      ],
+      "capabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "FIXED_VOICE",
+        "EMOTIONAL_TTS"
+      ],
+      "supportedQuantizations": [
+        "BF16"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": "MLX Audio code separately",
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/QwenLM/Qwen3-TTS",
+        "https://github.com/Neywa-Labs/mlx-audio/blob/main/docs/models/tts/qwen3-tts.md",
+        "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16",
+        "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16/blob/main/model.safetensors"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Main safetensors is 3.83 GB; measure total including tokenizer. Use emotion instruction with preset speaker, pin pack and locale.",
+      "fallbackModels": [
+        "qwen.tts.0.6b.customvoice",
+        "eleven.v4turbo"
+      ],
+      "productionEnabled": false
+    },
+    "qwen.tts.0.6b.base": {
+      "modelId": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+      "modelVersion": "12Hz 0.6B Base",
+      "provider": "mlx-community",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-01-22",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16",
+      "modelCapabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "VOICE_CLONE"
+      ],
+      "capabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "VOICE_CLONE"
+      ],
+      "supportedQuantizations": [
+        "BF16"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": "MLX Audio code separately",
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/QwenLM/Qwen3-TTS",
+        "https://github.com/Neywa-Labs/mlx-audio/blob/main/docs/models/tts/qwen3-tts.md",
+        "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pin the exact pack. Base requires authorized reference speech and transcript; named presets are CustomVoice only.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen.tts.1.7b.base": {
+      "modelId": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+      "modelVersion": "12Hz 1.7B Base",
+      "provider": "mlx-community",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-01-22",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16",
+      "modelCapabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "VOICE_CLONE"
+      ],
+      "capabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "VOICE_CLONE"
+      ],
+      "supportedQuantizations": [
+        "BF16"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": "MLX Audio code separately",
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/QwenLM/Qwen3-TTS",
+        "https://github.com/Neywa-Labs/mlx-audio/blob/main/docs/models/tts/qwen3-tts.md",
+        "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pin the exact pack. Base requires authorized reference speech and transcript; named presets are CustomVoice only.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen.tts.1.7b.voicedesign": {
+      "modelId": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+      "modelVersion": "12Hz 1.7B VoiceDesign",
+      "provider": "mlx-community",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-01-22",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16",
+      "modelCapabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "VOICE_DESIGN"
+      ],
+      "capabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS",
+        "VOICE_DESIGN"
+      ],
+      "supportedQuantizations": [
+        "BF16"
+      ],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": "MLX Audio code separately",
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "COMMUNITY_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://github.com/QwenLM/Qwen3-TTS",
+        "https://github.com/Neywa-Labs/mlx-audio/blob/main/docs/models/tts/qwen3-tts.md",
+        "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pin the exact pack. Base requires authorized reference speech and transcript; named presets are CustomVoice only.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen.audio31": {
+      "modelId": "qwen-audio-3.1-tts-plus",
+      "modelVersion": "3.1 Plus",
+      "provider": "alibaba",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "qwen-audio-3.1-tts-plus",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS"
+      ],
+      "capabilities": [
+        "TTS",
+        "MULTILINGUAL_TTS"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Alibaba Cloud Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://bailian.console.alibabacloud.com/?tab=app",
+        "https://www.alibabacloud.com/help/en/model-studio/qwen-audio-realtime-user-guides"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Region/access and billing quote are unverified; realtime models are separate.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen.image.edit": {
+      "modelId": "Qwen/Qwen-Image-Edit-2511",
+      "modelVersion": "2511",
+      "provider": "qwen",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Qwen/Qwen-Image-Edit-2511",
+      "modelCapabilities": [
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Qwen/Qwen-Image-Edit-2511"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Pin a template and quantization; compare masked image edit and SKU fidelity first.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen4.mlx": {
+      "modelId": "Qwen/Qwen4-35B-A3B",
+      "modelVersion": "4 35B-A3B",
+      "provider": "qwen",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-12-04",
+      "apiEndpoint": null,
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "capabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "EXPERIMENTAL",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Qwen/Qwen4-35B-A3B",
+        "https://huggingface.co/blog/qwen4"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Multimodal upstream; select an independently validated MLX VLM artifact. QA samples frames and does not certify ads.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "openai.image26.flare": {
+      "modelId": "gpt-image-2.6-flare",
+      "modelVersion": "2.6 flare",
+      "provider": "openai",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-11-04",
+      "apiEndpoint": "gpt-image-2.6-flare",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "text_input_million_tokens",
+          "priceUsd": 5,
+          "option": "standard",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare"
+        },
+        {
+          "unit": "image_input_million_tokens",
+          "priceUsd": 8,
+          "option": "standard",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare"
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "standard",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare"
+        }
+      ],
+      "license": "OpenAI API Business Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://developers.openai.com/api/docs/models/gpt-image-2.6-flare",
+        "https://developers.openai.com/api/docs/pricing",
+        "https://developers.openai.com/api/docs/changelog"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Direct Image API; estimate real token usage by size and quality. Keep fal quotes separate.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "openai.image26.sunburst": {
+      "modelId": "gpt-image-2.6-sunburst",
+      "modelVersion": "2.6 sunburst",
+      "provider": "openai",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-11-04",
+      "apiEndpoint": "gpt-image-2.6-sunburst",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "text_input_million_tokens",
+          "priceUsd": 5,
+          "option": "standard",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst"
+        },
+        {
+          "unit": "image_input_million_tokens",
+          "priceUsd": 8,
+          "option": "standard",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst"
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "standard",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst"
+        }
+      ],
+      "license": "OpenAI API Business Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst",
+        "https://developers.openai.com/api/docs/pricing",
+        "https://developers.openai.com/api/docs/changelog"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Direct Image API; estimate real token usage by size and quality. Keep fal quotes separate.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "google.veo31.fast": {
+      "modelId": "veo-3.1-fast-generate-001",
+      "modelVersion": "3.1 Fast (Google Cloud)",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2025-11-17",
+      "apiEndpoint": "veo-3.1-fast-generate-001",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "2160p"
+      ],
+      "supportedFrameRates": [
+        24
+      ],
+      "minDurationSec": 4,
+      "maxDurationSec": 8,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "provider_count",
+          "priceUsd": 0.1,
+          "option": "720p video+audio",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "provider_count",
+          "priceUsd": 0.12,
+          "option": "1080p video+audio",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "provider_count",
+          "priceUsd": 0.3,
+          "option": "2160p video+audio",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "provider_count",
+          "priceUsd": 0.08,
+          "option": "720p video only",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "provider_count",
+          "priceUsd": 0.1,
+          "option": "1080p video only",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "provider_count",
+          "priceUsd": 0.25,
+          "option": "2160p video only",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Google Cloud Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.cloud.google.com/gemini/platform/models/google-models",
+        "https://docs.cloud.google.com/gemini/platform/models/veo/3-1-generate",
+        "https://docs.cloud.google.com/gemini/platform/models/model-versions"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Cloud lifecycle lists Nov 17, 2025. Current variant constraints and rate dimension via quote. Developer preview ID and pricing separate.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "seedance25.volc": {
+      "modelId": "doubao-seedance-2-5-260628",
+      "modelVersion": "2.5",
+      "provider": "volcengine",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-07-31",
+      "apiEndpoint": "doubao-seedance-2-5-260628",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "TEXT_TO_VIDEO",
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": 30,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Volcengine Terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://seed.bytedance.com/en/blog/one-take-creation-flexible-referencing-introducing-seedance-2-5",
+        "https://docs.volcengine.com/docs/lake-ai-service/video-generation-enhanced-edition-basic-edition?lang=en",
+        "https://www.volcengine.com/product/doubao"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "30s is launch model maximum; exact API/region options and CNY token quote differ by inputs.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "local.lipsync": {
+      "modelId": "UNVERIFIED",
+      "modelVersion": null,
+      "provider": "unassigned",
+      "executionBackend": "LOCAL_HTTP",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "AUDIO_DRIVEN_LIPSYNC"
+      ],
+      "capabilities": [
+        "AUDIO_DRIVEN_LIPSYNC"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": null,
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.5"
+      ],
+      "verifiedAt": null,
+      "limitations": "Placeholder for local lip-sync adapter; no model selected or routable.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "mock.design": {
+      "modelId": "acs/mock",
+      "modelVersion": "design-fixture",
+      "provider": "acs",
+      "executionBackend": "MOCK",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": null,
+      "modelCapabilities": [],
+      "capabilities": [],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": null,
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [],
+      "verifiedAt": null,
+      "limitations": "Fixture only. Current runtime injects its own mock. Never eligible for production.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "kling.v3.std": {
+      "modelId": "fal-ai/kling-video/v3/standard/motion-control",
+      "modelVersion": "Kling V3 Standard",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "fal-ai/kling-video/v3/standard/motion-control",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "MOTION_TRANSFER"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "provider_video_second",
+          "priceUsd": 0.126,
+          "option": "standard",
+          "sourceUrl": "https://fal.ai/models/fal-ai/kling-video/v3/standard/motion-control"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "PROVIDER_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/kling-motion-control",
+        "https://fal.ai/models/fal-ai/kling-video/v3/standard/motion-control"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "kling.v3.pro": {
+      "modelId": "fal-ai/kling-video/v3/pro/motion-control",
+      "modelVersion": "Kling V3 Pro",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "fal-ai/kling-video/v3/pro/motion-control",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "MOTION_TRANSFER"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "provider_video_second",
+          "priceUsd": 0.168,
+          "option": "pro",
+          "sourceUrl": "https://fal.ai/models/fal-ai/kling-video/v3/pro/motion-control"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "PROVIDER_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/kling-motion-control",
+        "https://fal.ai/models/fal-ai/kling-video/v3/pro/motion-control"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "kling.v26.std": {
+      "modelId": "fal-ai/kling-video/v2.6/standard/motion-control",
+      "modelVersion": "Kling 2.6 Standard",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "fal-ai/kling-video/v2.6/standard/motion-control",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "MOTION_TRANSFER"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "PROVIDER_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/kling-motion-control"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "wan.replace": {
+      "modelId": "fal-ai/wan/v2.2-14b/animate/replace",
+      "modelVersion": "Wan2.2 Animate Replace",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "fal-ai/wan/v2.2-14b/animate/replace",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "CHARACTER_REPLACEMENT"
+      ],
+      "capabilities": [
+        "CHARACTER_REPLACEMENT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/models/fal-ai/wan/v2.2-14b/animate/replace"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "kling.v4.flash": {
+      "modelId": "kling/v4/flash/image-to-video",
+      "modelVersion": "Kling 4.0 Flash",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "kling/v4/flash/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p"
+      ],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.094,
+          "option": "720p",
+          "sourceUrl": "https://fal.ai/models/kling/v4/flash/image-to-video"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "PROVIDER_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/models/kling/v4/flash/image-to-video"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "kling.v4": {
+      "modelId": "kling/v4/image-to-video",
+      "modelVersion": "Kling 4.0",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "kling/v4/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "720p",
+        "1080p",
+        "2160p"
+      ],
+      "supportedFrameRates": [],
+      "minDurationSec": 3,
+      "maxDurationSec": 30,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "output_second",
+          "priceUsd": 0.157,
+          "option": "720p SDR",
+          "sourceUrl": "https://fal.ai/models/kling/v4/image-to-video"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.235,
+          "option": "1080p SDR",
+          "sourceUrl": "https://fal.ai/models/kling/v4/image-to-video"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.549,
+          "option": "2160p SDR",
+          "sourceUrl": "https://fal.ai/models/kling/v4/image-to-video"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.047,
+          "option": "1080p HDR surcharge",
+          "sourceUrl": "https://fal.ai/models/kling/v4/image-to-video"
+        },
+        {
+          "unit": "output_second",
+          "priceUsd": 0.078,
+          "option": "2160p HDR surcharge",
+          "sourceUrl": "https://fal.ai/models/kling/v4/image-to-video"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "PROVIDER_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/models/kling/v4/image-to-video",
+        "https://fal.ai/models/kling/v4/image-to-video/api"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "h3.max": {
+      "modelId": "minimax/h3-max/image-to-video",
+      "modelVersion": "H3 Max",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "minimax/h3-max/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/models/minimax/h3-max/image-to-video"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "wan3": {
+      "modelId": "alibaba/wan-3.0/image-to-video",
+      "modelVersion": "Wan 3.0",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "alibaba/wan-3.0/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "PROVIDER_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/wan-3"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "seedance25.flash": {
+      "modelId": "bytedance/seedance-2.5/flash/image-to-video",
+      "modelVersion": "Seedance 2.5 Flash",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "bytedance/seedance-2.5/flash/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "PROVIDER_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/models/bytedance/seedance-2.5/flash/image-to-video"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "seedance25.us": {
+      "modelId": "bytedance/seedance-2.5/us/image-to-video",
+      "modelVersion": "Seedance 2.5 US",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "bytedance/seedance-2.5/us/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "PROVIDER_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/models/bytedance/seedance-2.5/us/image-to-video"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "omni12": {
+      "modelId": "gemini-omni-1.2-flash",
+      "modelVersion": "1.2 Flash",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-11-05",
+      "apiEndpoint": "gemini-omni-1.2-flash",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": 3,
+      "maxDurationSec": 15,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1.5,
+          "option": "standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 9,
+          "option": "standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "video_output_million_tokens",
+          "priceUsd": 12,
+          "option": "standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/omni-1-2-flash"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Cloud interaction API 3–15s, video token billing; use account-specific supported tuples.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "runway.gen4turbo": {
+      "modelId": "gen4_turbo",
+      "modelVersion": "Runway Gen-4 Turbo",
+      "provider": "runway",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "gen4_turbo",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.dev.runwayml.com/guides/models/"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "runway.acttwo": {
+      "modelId": "act_two",
+      "modelVersion": "Runway Act-Two",
+      "provider": "runway",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "act_two",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "PERFORMANCE_TRANSFER"
+      ],
+      "capabilities": [
+        "PERFORMANCE_TRANSFER"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.dev.runwayml.com/guides/models/"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "h3.lipsync": {
+      "modelId": "minimax/h3-max/lip-sync/image-to-video",
+      "modelVersion": "H3 Max Lip Sync",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "minimax/h3-max/lip-sync/image-to-video",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "AUDIO_DRIVEN_LIPSYNC"
+      ],
+      "capabilities": [
+        "AUDIO_DRIVEN_LIPSYNC"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/models/minimax/h3-max/lip-sync/image-to-video"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gpt62.sol": {
+      "modelId": "gpt-6.2-sol",
+      "modelVersion": "GPT-6.2 Sol",
+      "provider": "openai",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-11-17",
+      "apiEndpoint": "gpt-6.2-sol",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 2,
+          "option": "standard/global where applicable",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 10,
+          "option": "standard/global where applicable",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+        "https://developers.openai.com/api/docs/changelog"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gpt62.astra": {
+      "modelId": "gpt-6.2-astra",
+      "modelVersion": "GPT-6.2 Astra",
+      "provider": "openai",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-11-17",
+      "apiEndpoint": "gpt-6.2-astra",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 8,
+          "option": "standard short context",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-astra"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 40,
+          "option": "standard short context",
+          "sourceUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-astra"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://developers.openai.com/api/docs/pricing?image-pricing-expanded=true&latest-pricing-expanded=true",
+        "https://developers.openai.com/api/docs/changelog",
+        "https://developers.openai.com/api/docs/models/gpt-6.2-astra"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gemini35.flashlite": {
+      "modelId": "gemini-3.5-flash-lite",
+      "modelVersion": "Gemini 3.5 Flash-Lite",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "gemini-3.5-flash-lite",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gemini35.flash": {
+      "modelId": "gemini-3.5-flash",
+      "modelVersion": "Gemini 3.5 Flash",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "gemini-3.5-flash",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "capabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-flash"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "nb3": {
+      "modelId": "gemini-nano-banana-3",
+      "modelVersion": "3",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-12-08",
+      "apiEndpoint": "gemini-nano-banana-3",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "1K",
+        "2K",
+        "4K",
+        "8K"
+      ],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "image_output_1k_approx",
+          "priceUsd": 0.034,
+          "option": "1K example",
+          "sourceUrl": "https://cloud.google.com/blog/products/ai-machine-learning/announcing-nano-banana-3"
+        },
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1.5,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 7.5,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://cloud.google.com/blog/products/ai-machine-learning/announcing-nano-banana-3",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/nano-banana-3"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Cloud global; generation/edit, mask and aspect ratio options; compare token and SKU fidelity.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "nb21": {
+      "modelId": "gemini-nano-banana-2.1",
+      "modelVersion": "2.1",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-10-06",
+      "apiEndpoint": "gemini-nano-banana-2.1",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "1K",
+        "2K",
+        "4K"
+      ],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "image_output_1k_approx",
+          "priceUsd": 0.034,
+          "option": "1K example",
+          "sourceUrl": "https://cloud.google.com/blog/products/ai-machine-learning/announcing-nano-banana-3"
+        },
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1.5,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 7.5,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://cloud.google.com/blog/products/ai-machine-learning/announcing-nano-banana-3",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/nano-banana-2-1"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Cloud global; benchmark compatibility independently of NB3.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "nb2": {
+      "modelId": "gemini-3.1-flash-image",
+      "modelVersion": "2",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-05-28",
+      "apiEndpoint": "gemini-3.1-flash-image",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.5,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 3,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 60,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://blog.google/innovation-and-ai/technology/ai/nano-banana-2/",
+        "https://docs.cloud.google.com/gemini/platform/models/model-versions"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Preview announced February 26; registered Google Cloud GA May 28. Developer and Cloud tariffs differ.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "nb2lite": {
+      "modelId": "gemini-3.1-flash-lite-image",
+      "modelVersion": "2 Lite",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-06-23",
+      "apiEndpoint": "gemini-3.1-flash-lite-image",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.25,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 1.5,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/model-versions"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Cloud account availability and exact compatibility per tier.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gptimage26.flare.text-to-image": {
+      "modelId": "openai/gpt-image-2.6/flare/text-to-image",
+      "modelVersion": "GPT Image 2.6 Flare",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "openai/gpt-image-2.6/flare/text-to-image",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/gpt-image-2.6"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gptimage26.flare.edit": {
+      "modelId": "openai/gpt-image-2.6/flare/edit",
+      "modelVersion": "GPT Image 2.6 Flare",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "openai/gpt-image-2.6/flare/edit",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/gpt-image-2.6"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gptimage26.sunburst.text-to-image": {
+      "modelId": "openai/gpt-image-2.6/sunburst/text-to-image",
+      "modelVersion": "GPT Image 2.6 Sunburst",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "openai/gpt-image-2.6/sunburst/text-to-image",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/learn/tools/best-text-to-image-apis-2026"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gptimage26.sunburst.edit": {
+      "modelId": "openai/gpt-image-2.6/sunburst/edit",
+      "modelVersion": "GPT Image 2.6 Sunburst",
+      "provider": "fal",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "openai/gpt-image-2.6/sunburst/edit",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://fal.ai/learn/tools/best-text-to-image-apis-2026"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "eleven.v4": {
+      "modelId": "eleven_v4",
+      "modelVersion": "eleven_v4",
+      "provider": "elevenlabs",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-09-28",
+      "apiEndpoint": "eleven_v4",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TTS"
+      ],
+      "capabilities": [
+        "TTS"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "thousand_characters",
+          "priceUsd": 0.08,
+          "option": "API list",
+          "sourceUrl": "https://elevenlabs.io/pricing/api"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://elevenlabs.io/pricing/api",
+        "https://elevenlabs.io/docs/overview/models/",
+        "https://elevenlabs.io/blog/eleven-v4"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "eleven.v4turbo": {
+      "modelId": "eleven_v4_turbo",
+      "modelVersion": "eleven_v4_turbo",
+      "provider": "elevenlabs",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-09-28",
+      "apiEndpoint": "eleven_v4_turbo",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TTS"
+      ],
+      "capabilities": [
+        "TTS"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "thousand_characters",
+          "priceUsd": 0.04,
+          "option": "API list",
+          "sourceUrl": "https://elevenlabs.io/pricing/api"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://elevenlabs.io/pricing/api",
+        "https://elevenlabs.io/docs/overview/models/",
+        "https://elevenlabs.io/blog/eleven-v4"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "eleven.flash25": {
+      "modelId": "eleven_flash_v2_5",
+      "modelVersion": "eleven_flash_v2_5",
+      "provider": "elevenlabs",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "eleven_flash_v2_5",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TTS"
+      ],
+      "capabilities": [
+        "TTS"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "thousand_characters",
+          "priceUsd": 0.04,
+          "option": "API list",
+          "sourceUrl": "https://elevenlabs.io/pricing/api"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://elevenlabs.io/pricing/api",
+        "https://elevenlabs.io/docs/overview/models/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen35.9b": {
+      "modelId": "qwen3.5:9b",
+      "modelVersion": "3.5 9B",
+      "provider": "ollama",
+      "executionBackend": "OLLAMA",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Qwen/Qwen3.5-9B",
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": 7.6,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Qwen/Qwen3.5-9B",
+        "https://ollama.com/library/qwen3.5:9b"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Use Ollama tag qwen3.5:9b and freeze digest; cap context.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "qwen4": {
+      "modelId": "qwen4",
+      "modelVersion": "4 35B-A3B",
+      "provider": "ollama",
+      "executionBackend": "OLLAMA",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-12-04",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Qwen/Qwen4-35B-A3B",
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Qwen/Qwen4-35B-A3B"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Ollama package, context and VLM support require validation.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "flux2.klein4b": {
+      "modelId": "black-forest-labs/FLUX.2-klein-4B",
+      "modelVersion": "FLUX.2 Klein 4B",
+      "provider": "comfy",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-01-15",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Apache-2.0",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
+        "https://bfl.ai/blog/flux2-klein-towards-interactive-visual-intelligence"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "4B Apache-2.0; 9B has different terms. Upstream reports around 13 GB VRAM on GPU, not measured on M1.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "flux3.klein": {
+      "modelId": "black-forest-labs/flux-3-image-klein",
+      "modelVersion": "FLUX 3 Image Klein 5.6B",
+      "provider": "comfy",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-10-15",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/black-forest-labs/flux-3-image-klein",
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [
+        "2160p"
+      ],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "FLUX Kommunity License",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/black-forest-labs/flux-3-image-klein",
+        "https://bfl.ai/blog/flux-3-image-klein/",
+        "https://bfl.ai/blog/flux-3-image-klein?trk=article-ssr-frontend-pulse_little-text-block"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Newer weights, restricted license and MPS validation pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "whisper.local": {
+      "modelId": "mlx-community/whisper-turbo",
+      "modelVersion": "large-v3-turbo",
+      "provider": "mlx-whisper",
+      "executionBackend": "MLX_NATIVE",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/mlx-community/whisper-turbo",
+      "modelCapabilities": [
+        "STT"
+      ],
+      "capabilities": [
+        "STT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "MIT (OpenAI Whisper)",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/mlx-community/whisper-turbo",
+        "https://github.com/openai/whisper"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "MLX Whisper OpenAI conversion; word alignment and Korean accuracy need smoke test.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gemini4.hydrogen": {
+      "modelId": "gemini-4-hydrogen",
+      "modelVersion": "Gemini 4 Hydrogen",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-11-12",
+      "apiEndpoint": "gemini-4-hydrogen",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "capabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 2.7,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 13.5,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/4-hydrogen",
+        "https://docs.cloud.google.com/gemini/platform/models/model-versions"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gemini4.neon": {
+      "modelId": "gemini-4-neon",
+      "modelVersion": "Gemini 4 Neon",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "gemini-4-neon",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "capabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 5.4,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 27,
+          "option": "global standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/google-models"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gemini38.flash": {
+      "modelId": "gemini-3.8-flash",
+      "modelVersion": "Gemini 3.8 Flash",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-09-02",
+      "apiEndpoint": "gemini-3.8-flash",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "capabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.75,
+          "option": "global through 2026-12-31",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 3.75,
+          "option": "global through 2026-12-31",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 1.5,
+          "option": "global from 2027-01-01",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 7.5,
+          "option": "global from 2027-01-01",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/3-8-flash"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "claude.sonnet-5-5": {
+      "modelId": "claude-sonnet-5-5",
+      "modelVersion": "Claude Sonnet 5.5",
+      "provider": "anthropic",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-09-28",
+      "apiEndpoint": "claude-sonnet-5-5",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 2,
+          "option": "standard",
+          "sourceUrl": "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 10,
+          "option": "standard",
+          "sourceUrl": "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content",
+        "https://platform.claude.com/docs/en/release-notes/overview"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "claude.opus-5-5": {
+      "modelId": "claude-opus-5-5",
+      "modelVersion": "Claude Opus 5.5",
+      "provider": "anthropic",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-09-22",
+      "apiEndpoint": "claude-opus-5-5",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 4,
+          "option": "standard",
+          "sourceUrl": "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 20,
+          "option": "standard",
+          "sourceUrl": "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content",
+        "https://platform.claude.com/docs/en/release-notes/overview"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "claude.fable-5-2": {
+      "modelId": "claude-fable-5-2",
+      "modelVersion": "Claude Fable 5.2",
+      "provider": "anthropic",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "claude-fable-5-2",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 8,
+          "option": "standard",
+          "sourceUrl": "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 40,
+          "option": "standard",
+          "sourceUrl": "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "claude.haiku-5-5": {
+      "modelId": "claude-haiku-5-5",
+      "modelVersion": "Claude Haiku 5.5",
+      "provider": "anthropic",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "claude-haiku-5-5",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT"
+      ],
+      "capabilities": [
+        "SCRIPT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens_floor",
+          "priceUsd": 0.1,
+          "option": "from",
+          "sourceUrl": "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+        },
+        {
+          "unit": "output_million_tokens_floor",
+          "priceUsd": 0.5,
+          "option": "from",
+          "sourceUrl": "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://platform.claude.com/docs/en/models/overview?trk=feed_main-feed-card_feed-article-content"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gemini38.tts": {
+      "modelId": "gemini-3.8-flash-tts",
+      "modelVersion": "Gemini 3.8 Flash TTS",
+      "provider": "google-developer",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "gemini-3.8-flash-tts",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "TTS"
+      ],
+      "capabilities": [
+        "TTS"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://ai.google.dev/gemini-api/docs/pricing?sid=4323e669-367d-4e2f-b0be-2b51d68ae70f"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "runway.gen45": {
+      "modelId": "gen4.5",
+      "modelVersion": "Runway Gen-4.5",
+      "provider": "runway",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "gen4.5",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "capabilities": [
+        "IMAGE_TO_VIDEO"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.dev.runwayml.com/guides/models/"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "runway.aleph2": {
+      "modelId": "aleph2",
+      "modelVersion": "Runway Aleph 2.0",
+      "provider": "runway",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": null,
+      "apiEndpoint": "aleph2",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "VIDEO_EDIT"
+      ],
+      "capabilities": [
+        "VIDEO_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "UNVERIFIED",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://docs.dev.runwayml.com/guides/models/"
+      ],
+      "verifiedAt": null,
+      "limitations": "Account, region, exact inputs and measured quality pending.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "nb.original": {
+      "modelId": "gemini-2.5-flash-image",
+      "modelVersion": "2.5 Flash Image",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2025-10-02",
+      "apiEndpoint": "gemini-2.5-flash-image",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "capabilities": [
+        "IMAGE_GENERATE",
+        "IMAGE_EDIT"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 0.3,
+          "option": "standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "text_output_million_tokens",
+          "priceUsd": 2.5,
+          "option": "standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "image_output_million_tokens",
+          "priceUsd": 30,
+          "option": "standard",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=ko",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/2-5-flash-image",
+        "https://blog.google/products-and-platforms/products/gemini/updated-image-editing-model/",
+        "https://docs.cloud.google.com/gemini/platform/models/model-versions"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Original Nano Banana: announced August 26, 2025; Cloud GA October 2. Published retirement March 15, 2027.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gemini4.carbon": {
+      "modelId": "gemini-4-carbon",
+      "modelVersion": "4 Carbon",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-11-10",
+      "apiEndpoint": "gemini-4-carbon",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "capabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 7.2,
+          "option": "global standard from 2026-12-01",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 36,
+          "option": "global standard from 2026-12-01",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=en",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/4-carbon"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Frontier comparison. Structured result, multimodal inputs and cost must match validated adapter.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "gemini4.argon": {
+      "modelId": "gemini-4-argon",
+      "modelVersion": "4 Argon",
+      "provider": "google-cloud",
+      "executionBackend": "CLOUD_API",
+      "executionMode": "CLOUD",
+      "supportedPlatforms": [],
+      "supportedArchitectures": [],
+      "appleSilicon": "NOT_APPLICABLE",
+      "m1MaxStatus": "NOT_APPLICABLE",
+      "releasedAt": "2026-10-13",
+      "apiEndpoint": "gemini-4-argon",
+      "downloadUrl": null,
+      "modelCapabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "capabilities": [
+        "SCRIPT",
+        "QUALITY_CHECK"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [
+        {
+          "unit": "input_million_tokens",
+          "priceUsd": 7.2,
+          "option": "global standard from 2026-12-01",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        },
+        {
+          "unit": "output_million_tokens",
+          "priceUsd": 36,
+          "option": "global standard from 2026-12-01",
+          "sourceUrl": "https://cloud.google.com/model-garden/pricing?hl=en"
+        }
+      ],
+      "license": "Provider account terms",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://cloud.google.com/model-garden/pricing?hl=en",
+        "https://docs.cloud.google.com/gemini/platform/models/gemini/4-argon"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Frontier comparison. Structured result, multimodal inputs and cost must match validated adapter.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx25.comfy.motion": {
+      "modelId": "Lightricks/LTX-2.5",
+      "modelVersion": "2.5 Distilled 22B + Motion Transfer IC-LoRA",
+      "provider": "lightricks",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": null,
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Lightricks/LTX-2.5",
+      "modelCapabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION"
+      ],
+      "capabilities": [
+        "MOTION_TRANSFER",
+        "CHARACTER_ANIMATION"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "LTX-2.x Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "OFFICIAL_DOCS",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.5",
+        "https://github.com/Lightricks/ComfyUI-LTXVideo/tree/master/example_workflows/2.5",
+        "https://blog.comfy.org/p/ltx-25-day-0-support-in-comfyui",
+        "https://docs.ltx.io/open-source-model/reference/workflow-asset-compatibility/",
+        "https://docs.ltx.io/open-source-model/getting-started/system-requirements/"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Official dedicated graph: look still, driving video and motion caption. Not Union Control or sparse-track Motion Control. Apple/MPS and exact LoRA rights must pass.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    },
+    "ltx23.comfy.dubit": {
+      "modelId": "Lightricks/LTX-2.3",
+      "modelVersion": "2.3 Distilled 22B + Dub-It IC-LoRA",
+      "provider": "lightricks",
+      "executionBackend": "COMFY_UI",
+      "executionMode": "LOCAL",
+      "supportedPlatforms": [
+        "macOS"
+      ],
+      "supportedArchitectures": [
+        "arm64"
+      ],
+      "appleSilicon": "EXPERIMENTAL",
+      "m1MaxStatus": "UNVERIFIED",
+      "releasedAt": "2026-03-05",
+      "apiEndpoint": null,
+      "downloadUrl": "https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-DubIt",
+      "modelCapabilities": [
+        "AUDIO_DRIVEN_LIPSYNC"
+      ],
+      "capabilities": [
+        "AUDIO_DRIVEN_LIPSYNC"
+      ],
+      "supportedQuantizations": [],
+      "supportedResolutions": [],
+      "supportedFrameRates": [],
+      "minDurationSec": null,
+      "maxDurationSec": null,
+      "minimumMemoryGb": null,
+      "recommendedMemoryGb": null,
+      "estimatedPeakMemoryGb": null,
+      "downloadSizeGb": null,
+      "pricing": [],
+      "license": "LTX-2 Community",
+      "runtimeLicense": null,
+      "commercialUsePolicy": "UNVERIFIED",
+      "saasUsagePolicy": "UNVERIFIED",
+      "licenseVerificationStatus": "UNVERIFIED",
+      "availabilityStatus": "DISABLED",
+      "verificationStatus": "EXPERIMENTAL",
+      "benchmarkStatus": "NOT_RUN",
+      "sourceUrls": [
+        "https://huggingface.co/Lightricks/LTX-2.3",
+        "https://github.com/Lightricks/ComfyUI-LTXVideo/tree/master/example_workflows/2.3",
+        "https://docs.ltx.io/open-source-model/feature-guides/audio/dub-it-beta"
+      ],
+      "verifiedAt": "2026-12-12",
+      "limitations": "Dub-It beta takes source video and replacement speech. Verify 2.3 workflow, output speech identity, audio and MPS before routing.",
+      "fallbackModels": [],
+      "productionEnabled": false
+    }
+  },
+  "designRoutingCandidates": {
+    "SCRIPT": [
+      "qwen35.9b",
+      "qwen4",
+      "gpt62.sol",
+      "claude.sonnet-5-5"
+    ],
+    "QUALITY_CHECK": [
+      "qwen4.mlx",
+      "gemini38.flash",
+      "gemini4.hydrogen",
+      "gemini4.neon",
+      "gemini4.carbon",
+      "gemini4.argon"
+    ],
+    "IMAGE_GENERATE": [
+      "flux2.klein4b",
+      "nb3",
+      "nb21",
+      "openai.image26.flare",
+      "nb.original"
+    ],
+    "IMAGE_EDIT": [
+      "flux2.klein4b",
+      "qwen.image.edit",
+      "nb3",
+      "openai.image26.flare",
+      "nb.original"
+    ],
+    "TEXT_TO_VIDEO": [
+      "ltx25.mlx.q4",
+      "ltx25.mlx.q8",
+      "ltx25.comfy",
+      "wan22.ti2v.mps",
+      "ltx25.api.fast.t2v"
+    ],
+    "IMAGE_TO_VIDEO": [
+      "ltx25.mlx.q4",
+      "ltx25.mlx.q8",
+      "ltx23.mlx.q4",
+      "ltx25.comfy",
+      "ltx23.comfy",
+      "wan22.ti2v.mps",
+      "ltx23.api.fast",
+      "ltx25.api.fast",
+      "ltx25.api.pro",
+      "kling.v4.flash",
+      "kling.v4",
+      "omni12",
+      "google.veo31.fast",
+      "seedance25.volc"
+    ],
+    "AUDIO_TO_VIDEO": [
+      "ltx25.mlx.a2v",
+      "ltx25.comfy.a2v",
+      "ltx25.api.a2v",
+      "ltx25.api.a2v.pro",
+      "ltx23.api.a2v.pro"
+    ],
+    "MOTION_TRANSFER": [
+      "wan22.animate.mlx.move",
+      "wan22.animate.mps.move",
+      "wan.animate2.comfy",
+      "ltx25.comfy.motion",
+      "ltx25.comfy.pose",
+      "kling.v3.std"
+    ],
+    "CHARACTER_ANIMATION": [
+      "wan22.animate.mlx.move",
+      "wan.animate2.comfy",
+      "wan22.animate.mps.move",
+      "ltx25.comfy.motion"
+    ],
+    "CHARACTER_REPLACEMENT": [
+      "wan22.animate.mlx.mix",
+      "wan22.animate.mps.mix",
+      "wan22.animate.api.mix"
+    ],
+    "FACE_EXPRESSION_TRANSFER": [
+      "wan22.animate.mlx.move",
+      "wan.animate2.comfy"
+    ],
+    "BACKGROUND_PRESERVATION": [
+      "wan22.animate.mlx.mix",
+      "wan22.animate.mps.mix",
+      "wan22.animate.api.mix"
+    ],
+    "POSE_CONDITIONING": [
+      "wan22.animate.mlx.move",
+      "wan22.animate.mps.move",
+      "ltx25.comfy.pose"
+    ],
+    "TTS": [
+      "qwen.tts.1.7b.customvoice",
+      "qwen.tts.0.6b.customvoice",
+      "eleven.v4turbo",
+      "eleven.v4"
+    ],
+    "VOICE_DESIGN": [
+      "qwen.tts.1.7b.voicedesign"
+    ],
+    "VOICE_CLONE": [
+      "qwen.tts.1.7b.base",
+      "qwen.tts.0.6b.base"
+    ],
+    "AUDIO_DRIVEN_LIPSYNC": [
+      "ltx23.comfy.dubit"
+    ],
+    "STT": [
+      "whisper.local"
     ]
   }
 }

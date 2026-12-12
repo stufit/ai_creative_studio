@@ -145,5 +145,354 @@
       ],
       "when": "IF_PUBLISH"
     }
-  ]
+  ],
+  "designVersion": "2.1",
+  "design": {
+    "version": "2.1",
+    "kind": "DESIGN_MANIFEST_NOT_EXECUTABLE",
+    "semantics": "Conditions resolved per frozen project and scene manifest. SKIPPED is terminal and satisfies dependency only if compiler proved downstream input not required. Each scene expands exactly one primary media strategy; composite may follow generated background. Review gates are not retries. No automatic publish without approved publish request.",
+    "nodes": [
+      {
+        "key": "validate",
+        "dependsOn": [],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "rights",
+        "dependsOn": [
+          "validate"
+        ],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "product_snapshot",
+        "dependsOn": [
+          "rights"
+        ],
+        "when": "COMMERCIAL"
+      },
+      {
+        "key": "claims",
+        "dependsOn": [
+          "product_snapshot"
+        ],
+        "when": "COMMERCIAL"
+      },
+      {
+        "key": "plan",
+        "dependsOn": [
+          "rights",
+          "claims"
+        ],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "storyboard",
+        "dependsOn": [
+          "plan"
+        ],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "assets",
+        "dependsOn": [
+          "storyboard"
+        ],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "audio",
+        "dependsOn": [
+          "storyboard",
+          "rights"
+        ],
+        "when": "IF_AUDIO"
+      },
+      {
+        "key": "generate",
+        "dependsOn": [
+          "assets",
+          "audio"
+        ],
+        "when": "IF_GENERAL_VIDEO",
+        "routeCapabilities": [
+          [
+            "IMAGE_TO_VIDEO"
+          ],
+          [
+            "TEXT_TO_VIDEO"
+          ]
+        ]
+      },
+      {
+        "key": "motion",
+        "dependsOn": [
+          "assets",
+          "rights"
+        ],
+        "when": "IF_ANIMATION",
+        "routeCapabilities": [
+          [
+            "MOTION_TRANSFER",
+            "CHARACTER_ANIMATION"
+          ]
+        ]
+      },
+      {
+        "key": "replacement",
+        "dependsOn": [
+          "assets",
+          "rights"
+        ],
+        "when": "IF_REPLACEMENT",
+        "routeCapabilities": [
+          [
+            "CHARACTER_REPLACEMENT",
+            "BACKGROUND_PRESERVATION"
+          ]
+        ]
+      },
+      {
+        "key": "fit_audio",
+        "dependsOn": [
+          "audio"
+        ],
+        "when": "IF_APPROVED_TTS_TIMELINE"
+      },
+      {
+        "key": "audio_to_video",
+        "dependsOn": [
+          "assets",
+          "fit_audio",
+          "rights"
+        ],
+        "when": "IF_AUDIO_TO_VIDEO",
+        "routeCapabilities": [
+          [
+            "AUDIO_TO_VIDEO"
+          ]
+        ]
+      },
+      {
+        "key": "lipsync_source",
+        "dependsOn": [
+          "assets",
+          "fit_audio",
+          "rights"
+        ],
+        "when": "IF_LIPSYNC_SOURCE_GENERATION",
+        "routeCapabilities": [
+          [
+            "IMAGE_TO_VIDEO"
+          ]
+        ]
+      },
+      {
+        "key": "lipsync",
+        "dependsOn": [
+          "assets",
+          "lipsync_source",
+          "fit_audio",
+          "rights"
+        ],
+        "when": "IF_LIPSYNC",
+        "routeCapabilities": [
+          [
+            "AUDIO_DRIVEN_LIPSYNC"
+          ]
+        ]
+      },
+      {
+        "key": "composite",
+        "dependsOn": [
+          "assets",
+          "generate",
+          "motion",
+          "replacement",
+          "audio_to_video",
+          "lipsync"
+        ],
+        "when": "IF_COMPOSITE"
+      },
+      {
+        "key": "scene_qa",
+        "dependsOn": [
+          "assets",
+          "generate",
+          "motion",
+          "composite",
+          "audio",
+          "replacement",
+          "audio_to_video",
+          "lipsync"
+        ],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "render",
+        "dependsOn": [
+          "scene_qa"
+        ],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "final_qa",
+        "dependsOn": [
+          "render"
+        ],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "ad_qa",
+        "dependsOn": [
+          "final_qa",
+          "claims"
+        ],
+        "when": "COMMERCIAL"
+      },
+      {
+        "key": "approval",
+        "dependsOn": [
+          "final_qa",
+          "ad_qa"
+        ],
+        "when": "ALWAYS"
+      },
+      {
+        "key": "preflight",
+        "dependsOn": [
+          "approval"
+        ],
+        "when": "IF_PUBLISH"
+      },
+      {
+        "key": "publish",
+        "dependsOn": [
+          "preflight"
+        ],
+        "when": "IF_PUBLISH"
+      },
+      {
+        "key": "analytics",
+        "dependsOn": [
+          "publish"
+        ],
+        "when": "IF_PUBLISH"
+      }
+    ],
+    "exclusivePrimaryNodes": [
+      "generate",
+      "motion",
+      "replacement",
+      "audio_to_video",
+      "lipsync"
+    ],
+    "presets": {
+      "STORY": [
+        "validate",
+        "rights",
+        "plan",
+        "storyboard",
+        "assets",
+        "audio",
+        "generate",
+        "scene_qa",
+        "render",
+        "final_qa",
+        "approval"
+      ],
+      "PRODUCT_LOCKED": [
+        "validate",
+        "rights",
+        "product_snapshot",
+        "claims",
+        "plan",
+        "storyboard",
+        "assets",
+        "audio",
+        "generate",
+        "composite",
+        "scene_qa",
+        "render",
+        "final_qa",
+        "ad_qa",
+        "approval"
+      ],
+      "PRODUCT_STATIC": [
+        "validate",
+        "rights",
+        "product_snapshot",
+        "claims",
+        "plan",
+        "storyboard",
+        "assets",
+        "scene_qa",
+        "render",
+        "final_qa",
+        "ad_qa",
+        "approval"
+      ],
+      "DANCE_ANIMATION": [
+        "validate",
+        "rights",
+        "plan",
+        "storyboard",
+        "assets",
+        "motion",
+        "scene_qa",
+        "render",
+        "final_qa",
+        "approval"
+      ],
+      "DANCE_REPLACEMENT": [
+        "validate",
+        "rights",
+        "plan",
+        "storyboard",
+        "assets",
+        "replacement",
+        "scene_qa",
+        "render",
+        "final_qa",
+        "approval"
+      ],
+      "UGC_A2V": [
+        "validate",
+        "rights",
+        "product_snapshot",
+        "claims",
+        "plan",
+        "storyboard",
+        "assets",
+        "audio",
+        "fit_audio",
+        "audio_to_video",
+        "composite",
+        "scene_qa",
+        "render",
+        "final_qa",
+        "ad_qa",
+        "approval"
+      ],
+      "UGC_LIPSYNC": [
+        "validate",
+        "rights",
+        "product_snapshot",
+        "claims",
+        "plan",
+        "storyboard",
+        "assets",
+        "audio",
+        "fit_audio",
+        "lipsync_source",
+        "lipsync",
+        "composite",
+        "scene_qa",
+        "render",
+        "final_qa",
+        "ad_qa",
+        "approval"
+      ]
+    }
+  }
 }

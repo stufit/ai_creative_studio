@@ -477,5 +477,63 @@
         }
       }
     }
-  ]
+  ],
+  "$comment": "Future orchestration overlay keyed by project ID and scene ID. Current HTTP payload does not carry this overlay.",
+  "$defs": {
+    "routingPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy": {
+          "enum": [
+            "LOCAL_FIRST",
+            "COST_FIRST",
+            "QUALITY_FIRST",
+            "SPEED_FIRST",
+            "BALANCED",
+            "MANUAL"
+          ]
+        },
+        "scenes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sceneId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "policy": {
+                "enum": [
+                  "LOCAL_FIRST",
+                  "COST_FIRST",
+                  "QUALITY_FIRST",
+                  "SPEED_FIRST",
+                  "BALANCED",
+                  "MANUAL"
+                ]
+              },
+              "profileKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxCostKrw": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "sceneId",
+              "policy"
+            ]
+          },
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "policy"
+      ]
+    }
+  }
 }

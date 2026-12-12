@@ -12,7 +12,7 @@
       "visualDescription": "가상의 공방",
       "dialogue": "",
       "imagePrompt": "fictional miniature workshop, no real product",
-      "videoPrompt": "slow camera motion",
+      "videoPrompt": "Slow camera push through the fictional miniature workshop; keep the frame free of products, logos and readable claims.",
       "productAssetIds": [],
       "claimIds": [],
       "renderStrategy": "GENERATIVE",

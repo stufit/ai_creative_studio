@@ -1150,3 +1150,8 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 | `Role` | `OWNER` `OPERATOR` `CLIENT_REVIEWER` `VIEWER` | 워크스페이스 안에서의 역할. OWNER만 관리자 허가를 낼 수 있다. |
 | `StockStatus` | `IN_STOCK` `OUT_OF_STOCK` `UNKNOWN` | 판매 조건의 재고 상태. |
 | `Style` | `REALISTIC` `ANIMATION_3D` `ANIMATION_2D` `CINEMATIC` `MIXED` | 시각적 스타일. |
+
+
+## v2.1 추론 설계 연계
+
+이 문서의 물리 스키마는 현재 Prisma/SQL 기준이다. 모델 revision, Worker job ID, resource usage, 라우팅 결정 및 라이선스 evidence는 [v2.1 제안](../LOCAL_INFERENCE_DESIGN.md#저장소-변경-판단)에서 기존 작업·시도·원장·승인 기록에 연결한다. 이 변경에 따른 Prisma 또는 migration은 포함되지 않았다.

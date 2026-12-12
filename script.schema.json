@@ -142,5 +142,183 @@
     "schemaVersion": {
       "const": "2.0"
     }
+  },
+  "$comment": "Future compiled scene overlay keyed by scene ID; storyboard runtime fields remain the current v2.1 payload.",
+  "$defs": {
+    "sceneExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sceneId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requiredCapabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "AUDIO_DRIVEN_LIPSYNC",
+              "AUDIO_TO_VIDEO",
+              "BACKGROUND_PRESERVATION",
+              "CHARACTER_ANIMATION",
+              "CHARACTER_REPLACEMENT",
+              "EMOTIONAL_TTS",
+              "FACE_EXPRESSION_TRANSFER",
+              "FIXED_VOICE",
+              "IMAGE_EDIT",
+              "IMAGE_GENERATE",
+              "IMAGE_TO_VIDEO",
+              "MOTION_TRANSFER",
+              "MULTILINGUAL_TTS",
+              "PERFORMANCE_TRANSFER",
+              "POSE_CONDITIONING",
+              "QUALITY_CHECK",
+              "SCRIPT",
+              "STT",
+              "TEXT_TO_VIDEO",
+              "TTS",
+              "VIDEO_EDIT",
+              "VOICE_CLONE",
+              "VOICE_DESIGN"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "videoMode": {
+          "enum": [
+            "GENERAL",
+            "ANIMATION",
+            "REPLACEMENT",
+            "AUDIO_TO_VIDEO",
+            "LIPSYNC"
+          ]
+        },
+        "characterAssetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAssetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "maskAssetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "referenceImageAssetId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "voiceProfileId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "audioAssetId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "measuredDurationMs": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "timelinePolicy": {
+              "enum": [
+                "ADJUST_SCENE",
+                "REWRITE_AND_REGENERATE"
+              ]
+            }
+          },
+          "required": [
+            "voiceProfileId",
+            "timelinePolicy"
+          ]
+        }
+      },
+      "required": [
+        "sceneId",
+        "requiredCapabilities",
+        "videoMode"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "videoMode": {
+                "const": "ANIMATION"
+              }
+            },
+            "required": [
+              "videoMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "characterAssetId",
+              "sourceAssetId"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "videoMode": {
+                "const": "REPLACEMENT"
+              }
+            },
+            "required": [
+              "videoMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "characterAssetId",
+              "sourceAssetId",
+              "maskAssetId"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "videoMode": {
+                "const": "AUDIO_TO_VIDEO"
+              }
+            },
+            "required": [
+              "videoMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "referenceImageAssetId",
+              "audio"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "videoMode": {
+                "const": "LIPSYNC"
+              }
+            },
+            "required": [
+              "videoMode"
+            ]
+          },
+          "then": {
+            "required": [
+              "sourceAssetId",
+              "audio"
+            ]
+          }
+        }
+      ]
+    }
   }
 }

@@ -1,0 +1,544 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "v2.1 future local inference worker",
+  "$ref": "#/$defs/worker",
+  "$defs": {
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workerId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workerVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocolVersion": {
+          "const": "2.1"
+        },
+        "platform": {
+          "const": "macOS"
+        },
+        "architecture": {
+          "const": "arm64"
+        },
+        "hardwareProfileId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "device": {
+          "const": "Metal"
+        },
+        "executionBackends": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "MLX_NATIVE",
+              "COMFY_UI",
+              "OLLAMA",
+              "LOCAL_HTTP",
+              "LOCAL_CLI",
+              "MOCK"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "maxConcurrency": {
+          "const": 1
+        },
+        "status": {
+          "enum": [
+            "STARTING",
+            "READY",
+            "BUSY",
+            "DRAINING",
+            "UNHEALTHY",
+            "OFFLINE"
+          ]
+        },
+        "heartbeatAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "installedProfileKeys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "unifiedMemoryBytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "processResidentBytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "mlxPeakBytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "swapBytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "memoryPressure": {
+              "enum": [
+                "NORMAL",
+                "WARN",
+                "CRITICAL",
+                "UNKNOWN"
+              ]
+            },
+            "availableDiskBytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "required": [
+            "unifiedMemoryBytes",
+            "processResidentBytes",
+            "mlxPeakBytes",
+            "swapBytes",
+            "memoryPressure",
+            "availableDiskBytes"
+          ]
+        }
+      },
+      "required": [
+        "workerId",
+        "workerVersion",
+        "protocolVersion",
+        "platform",
+        "architecture",
+        "hardwareProfileId",
+        "device",
+        "executionBackends",
+        "maxConcurrency",
+        "status",
+        "heartbeatAt",
+        "installedProfileKeys",
+        "resources"
+      ]
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unifiedMemoryBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "processResidentBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "mlxPeakBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "swapBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "memoryPressure": {
+          "enum": [
+            "NORMAL",
+            "WARN",
+            "CRITICAL",
+            "UNKNOWN"
+          ]
+        },
+        "availableDiskBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "required": [
+        "unifiedMemoryBytes",
+        "processResidentBytes",
+        "mlxPeakBytes",
+        "swapBytes",
+        "memoryPressure",
+        "availableDiskBytes"
+      ]
+    },
+    "jobRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "attemptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileKey": {
+          "type": "string",
+          "minLength": 1
+        },
+        "capability": {
+          "enum": [
+            "AUDIO_DRIVEN_LIPSYNC",
+            "AUDIO_TO_VIDEO",
+            "BACKGROUND_PRESERVATION",
+            "CHARACTER_ANIMATION",
+            "CHARACTER_REPLACEMENT",
+            "EMOTIONAL_TTS",
+            "FACE_EXPRESSION_TRANSFER",
+            "FIXED_VOICE",
+            "IMAGE_EDIT",
+            "IMAGE_GENERATE",
+            "IMAGE_TO_VIDEO",
+            "MOTION_TRANSFER",
+            "MULTILINGUAL_TTS",
+            "PERFORMANCE_TRANSFER",
+            "POSE_CONDITIONING",
+            "QUALITY_CHECK",
+            "SCRIPT",
+            "STT",
+            "TEXT_TO_VIDEO",
+            "TTS",
+            "VIDEO_EDIT",
+            "VOICE_CLONE",
+            "VOICE_DESIGN"
+          ]
+        },
+        "requiredCapabilities": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "AUDIO_DRIVEN_LIPSYNC",
+              "AUDIO_TO_VIDEO",
+              "BACKGROUND_PRESERVATION",
+              "CHARACTER_ANIMATION",
+              "CHARACTER_REPLACEMENT",
+              "EMOTIONAL_TTS",
+              "FACE_EXPRESSION_TRANSFER",
+              "FIXED_VOICE",
+              "IMAGE_EDIT",
+              "IMAGE_GENERATE",
+              "IMAGE_TO_VIDEO",
+              "MOTION_TRANSFER",
+              "MULTILINGUAL_TTS",
+              "PERFORMANCE_TRANSFER",
+              "POSE_CONDITIONING",
+              "QUALITY_CHECK",
+              "SCRIPT",
+              "STT",
+              "TEXT_TO_VIDEO",
+              "TTS",
+              "VIDEO_EDIT",
+              "VOICE_CLONE",
+              "VOICE_DESIGN"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "executionMode": {
+          "enum": [
+            "LOCAL_ONLY",
+            "HYBRID"
+          ]
+        },
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "assetId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "role",
+              "assetId",
+              "sha256"
+            ]
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "fps": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "durationMs": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": []
+        },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "maxLength": 16000
+            },
+            "negativePrompt": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "language": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 32
+            },
+            "voiceProfileId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "motionCaption": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "profileRevision": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "attemptId",
+        "idempotencyKey",
+        "profileKey",
+        "capability",
+        "requiredCapabilities",
+        "executionMode",
+        "manifestSha256",
+        "inputs",
+        "output",
+        "parameters",
+        "profileRevision"
+      ]
+    },
+    "jobStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workerJobId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "QUEUED",
+            "LOADING",
+            "RUNNING",
+            "CANCEL_REQUESTED",
+            "CANCELLED",
+            "SUCCEEDED",
+            "FAILED",
+            "SUBMIT_UNKNOWN"
+          ]
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "objectKey": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_.-]+)+$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "contentType": {
+                "enum": [
+                  "video/mp4",
+                  "audio/wav",
+                  "image/png",
+                  "application/json"
+                ]
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "role",
+              "objectKey",
+              "sha256",
+              "contentType",
+              "bytes"
+            ]
+          }
+        },
+        "error": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "code",
+                "retryable",
+                "message"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "workerJobId",
+        "attemptId",
+        "status",
+        "progress",
+        "artifacts",
+        "error"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "SUCCEEDED"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "progress": {
+                "const": 1
+              },
+              "artifacts": {
+                "minItems": 1
+              },
+              "error": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "artifacts": {
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "FAILED",
+                  "SUBMIT_UNKNOWN"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "error": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

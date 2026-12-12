@@ -12,3 +12,5 @@
 **이유** ARCH §6.2, §8.2. 실제 49개 모델은 전부 비활성이므로 Phase 1에서 실행되는 것은 mock뿐이다.
 
 **결과** 금액 필드는 `upperBoundMinor` 대신 `upperBoundMicros`(ADR-0009). `submit()`이 수락 여부를 모르면 `SubmitUnknownError`를 던진다.
+
+v2.1 설계의 실행 프로필과 capability는 `executionProfiles` 및 `designRoutingCandidates`에 저장한다. 현재 로더는 호환 필드를 읽고 신규 프로필은 별도 스키마와 정적 검사로 검증한다. [레지스트리 계약](../../LOCAL_INFERENCE_DESIGN.md#프로필과-라우팅).

@@ -116,7 +116,7 @@
     }
   },
   "entertainment_drama": {
-    "schemaVersion": "2.0",
+    "schemaVersion": "2.1",
     "purpose": "ENTERTAINMENT",
     "format": "DRAMA",
     "style": "CINEMATIC",
