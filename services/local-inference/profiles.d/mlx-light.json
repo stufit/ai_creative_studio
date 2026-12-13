@@ -71,6 +71,33 @@
       "smokeStatus": "PASS"
     },
     {
+      "profileKey": "applevision.scenecheck",
+      "profileRevision": "2026-12-13.1",
+      "executionBackend": "LOCAL_CLI",
+      "capabilities": ["QUALITY_CHECK"],
+      "inputRoles": {"QUALITY_CHECK": ["video"]},
+      "supportedOutputs": [],
+      "venv": "mlx-text",
+      "runner": "apple_vision_scenecheck.py",
+      "modelDir": "apple-vision-productcheck",
+      "source": {
+        "repo": "services/local-inference/tools/productcheck/productcheck.swift",
+        "commit": null,
+        "packages": {"Vision": "macOS system framework (OCR, feature print, optical flow)"},
+        "python": "3.12.15",
+        "model": null
+      },
+      "options": {
+        "clipMaxStepDistance": 0.40,
+        "clipMaxReversal": 0.48,
+        "clipReversalWindow": 6,
+        "brands": ["SONY", "GOPRO", "INSTA360", "CANON", "NIKON", "SAMSUNG", "FUJIFILM", "PANASONIC", "XIAOMI", "HUAWEI", "APPLE", "IPHONE", "GOOGLE", "YOUTUBE", "NETFLIX", "DISNEY", "PIXAR", "MARVEL", "NINTENDO", "POKEMON", "LEGO", "COCACOLA", "PEPSI", "NIKE", "ADIDAS", "STARBUCKS", "MCDONALD", "BURGERKING", "AMAZON", "MICROSOFT", "TESLA", "TOYOTA", "HYUNDAI", "MERCEDES", "CHANEL", "GUCCI", "PRADA", "ROLEX", "INSTAGRAM", "TIKTOK", "FACEBOOK", "KAKAO", "NAVER", "COUPANG", "DJI", "LG", "KFC", "BMW", "KIA"]
+      },
+      "timeoutSec": 180,
+      "enabled": true,
+      "smokeStatus": "NOT_RUN"
+    },
+    {
       "profileKey": "qwen35.9b.mlx",
       "profileRevision": "2026-12-13.1",
       "executionBackend": "MLX_NATIVE",
