@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPLAINER, briefIssues, explainerSkeleton, forbiddenTermHits, readFill, retime } from '@acs/orchestrator';
+import { EXPLAINER, beatIssues, briefIssues, explainerSkeleton, forbiddenTermHits, readFill, retime } from '@acs/orchestrator';
 import type { ModelEntry } from '@acs/providers';
 import { DEMO, type Rig, createAndRun, example, nodeStatus, rig } from './helpers';
 
@@ -204,6 +204,17 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     expect(l2.state).toBe('FAILED');
     expect(l2.stateReasons[0]).toBe('SCENE_QA_UNAVAILABLE:s01');
     expect(calls(r2, 'IMAGE_TO_VIDEO')).toHaveLength(BEATS);
+  });
+
+  it('the proof brief: Qwen\'s faithful lines (2026-12-14) fit their beats; Korean picture descriptions are refused', () => {
+    const sk = explainerSkeleton(BRIEF, 25);
+    // Lines the real script model wrote for the capybara brief; 5.5 syllables/s rejected all five long ones.
+    const lines = ['카피바라는 현존하는 가장 큰 설치류입니다', '주로 풀과 수생식물을 뜯어 먹는 초식동물입니다', '보통 열 마리에서 스무 마리가 무리를 지어 삽니다',
+      '포식자를 피해 물속에서 최대 다섯 분 동안 숨을 참습니다', '새가 등에 앉아 피부의 기생충을 먹어도 대개 무심합니다', '온순한 초식동물이라 곁에 다른 동물이 있어도 무심한 편입니다'];
+    const visual = 'A capybara resting by a calm river at sunrise';
+    lines.forEach((narration, i) => expect(beatIssues(sk[i + 1]!, { narration, visual }, BRIEF)).toEqual([]));
+    expect(beatIssues(sk[1]!, { narration: lines[0]!, visual: '물가 풀을 갉아먹는 카피바라' }, BRIEF)).toEqual(['VISUAL_NOT_ENGLISH']);
+    expect(beatIssues(sk[1]!, { narration: lines[0]!, visual: 'capybaras swimming 挨 together' }, BRIEF)).toEqual(['VISUAL_NOT_ENGLISH']);
   });
 
   it('forbidden terms match across spacing, case and 초성; the brief rules are deterministic', () => {
