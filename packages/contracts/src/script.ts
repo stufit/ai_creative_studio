@@ -30,7 +30,7 @@ export const storyboardSchema = z.object({
   schemaVersion: z.literal('2.0'),
   title: z.string().min(1),
   durationMs: z.number().int().min(DURATION_SEC.min * 1000).max(DURATION_SEC.max * 1000),
-  scenes: z.array(sceneSchema).min(1).max(10),
+  scenes: z.array(sceneSchema).min(1).max(20),
 }).strict();
 
 export type Scene = z.infer<typeof sceneSchema>;

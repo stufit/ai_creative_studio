@@ -3,7 +3,7 @@ import {
   DURATION_SEC, DomainError, EXECUTION_MODES, FORMATS, type Issue, PURPOSES, type ProjectRequest, STYLES,
   isCommercial, parseProjectRequest,
 } from '@acs/contracts';
-import { type Actor, InMemoryQueue } from '@acs/orchestrator';
+import { type Actor, InMemoryQueue, adRecipe } from '@acs/orchestrator';
 import { isSupported } from '@acs/workflows';
 import { OPERATORS, type PlatformContext, READERS, fail, oneOf } from '../context';
 import { notify } from '../notifications/notify';
@@ -11,7 +11,7 @@ import type { ConceptDraft } from '../store/platform-store';
 import { type CreateOptions, type ProductOption, catalogFor } from './catalog-adapter';
 
 /** Render modes the wizard offers for product ads (same list as GET /v1/support-matrix). */
-export const OFFERED_RENDER_MODES = ['LOCKED_COMPOSITE', 'STATIC_MOTION'] as const;
+export const OFFERED_RENDER_MODES = ['LOCKED_COMPOSITE', 'STATIC_MOTION', 'APPROVED_GENERATIVE'] as const;
 export const CONCEPT_COUNT = 3;
 export const CONCEPT_MODEL_REF = 'mock:concept-planner-v1';
 
@@ -61,9 +61,18 @@ export async function buildRequest(ctx: PlatformContext, actor: Actor, raw: unkn
     const destinationId = optStr(inp.destinationId) ?? o.destinations.find((d) => d.verified)?.id;
     if (!destinationId || !o.destinations.some((d) => d.id === destinationId)) issues.push({ path: 'input.destinationId', message: 'no verified destination' });
     const productRenderMode = oneOf(inp.productRenderMode ?? 'LOCKED_COMPOSITE', OFFERED_RENDER_MODES, 'input.productRenderMode');
+    // APPROVED_GENERATIVE is offered only as an ad recipe; the recipe fixes the length and offers its TTS voices.
+    const recipeId = optStr(inp.adRecipeId), recipe = adRecipe(recipeId);
+    const voiceProfileId = optStr(inp.voiceProfileId);
+    if (productRenderMode === 'APPROVED_GENERATIVE' && !recipe) issues.push({ path: 'input.adRecipeId', message: recipeId ? 'unknown ad recipe' : 'required for APPROVED_GENERATIVE' });
+    if (recipe && productRenderMode !== 'APPROVED_GENERATIVE') issues.push({ path: 'input.adRecipeId', message: 'an ad recipe needs productRenderMode APPROVED_GENERATIVE' });
+    if (recipe && durationSec !== recipe.durationSec) issues.push({ path: 'durationSec', message: `the ad recipe lasts ${recipe.durationSec} s` });
+    if (recipe && voiceProfileId && !recipe.voice.voices.includes(voiceProfileId)) issues.push({ path: 'input.voiceProfileId', message: 'not a voice of this recipe' });
+    const presenterType = recipe ? oneOf(inp.presenterType ?? 'FICTIONAL_AI', ['FICTIONAL_AI', 'CONSENTED_ACTOR', 'VOICE_ONLY'] as const, 'input.presenterType') : undefined;
     Object.assign(input, {
       productId: product.productId, productVersionId: product.productVersionId, variantId, brandVersionId: product.brandVersionId,
       campaignId, claimIds: [...new Set(claimIds)], rightsRecordId: product.rightsRecordId, destinationId, productRenderMode,
+      ...(recipe && { adRecipeId: recipe.id, voiceProfileId: voiceProfileId ?? recipe.voice.voiceProfileId, presenterType }),
     });
   }
   if (format === 'DANCE') {
@@ -115,6 +124,8 @@ const ANGLES: Record<string, { angle: string; hook: string; beats: Beat[] }[]> =
 
 /** Script, estimate and request of concept `position` (1..3). Pure: same inputs → same concept. */
 export function mockConcept(request: ProjectRequest, position: number, claims: { id: string; text: string }[]): { script: ConceptScript; estimate: ConceptEstimate; request: ProjectRequest } {
+  const recipe = adRecipe(request.input.adRecipeId);
+  if (recipe) return recipeConcept(request, recipe, claims);
   const set = ANGLES[request.format] ?? ANGLES.PRODUCT_SHOWCASE!;
   const a = set[(position - 1) % set.length]!;
   const total = a.beats.reduce((s, b) => s + b[2], 0);
@@ -145,13 +156,34 @@ export function mockConcept(request: ProjectRequest, position: number, claims: {
   };
 }
 
+/** A recipe ad has one fixed concept: its scenes and lines (every concept slot shows the same recipe). */
+function recipeConcept(request: ProjectRequest, recipe: NonNullable<ReturnType<typeof adRecipe>>, claims: { id: string; text: string }[]): { script: ConceptScript; estimate: ConceptEstimate; request: ProjectRequest } {
+  const scenes = recipe.scenes.map((s): SceneSketch => ({
+    fromSec: s.startMs / 1000, toSec: (s.startMs + s.durationMs) / 1000, label: s.line.caption || s.line.tts, purpose: s.purpose, product: true, locked: false,
+    claimIds: claims.filter((c) => c.text === s.claimText).map((c) => c.id),
+  }));
+  const shots = recipe.shots.filter((x) => x.kind === 'clip').length;
+  return {
+    script: {
+      title: recipe.title, angle: '광고 레시피', hook: recipe.scenes[0]!.line.caption, scenes,
+      notes: [
+        `레시피 ${recipe.id}: 샷 ${recipe.shots.length}개(영상 ${shots}개), 120 BPM 비트 편집, 단어 자막, 배경음악·효과음 합성.`,
+        '제품은 등록 사진을 편집한 키프레임으로 생성하고(APPROVED_GENERATIVE), 키프레임마다 등록 원본과 비교 검사합니다.',
+        `내레이션: ${recipe.profiles.tts} / ${request.input.voiceProfileId ?? recipe.voice.voiceProfileId}`,
+      ],
+    },
+    estimate: { conceptCostKrw: 0, budgetReservedAtConcept: false, videoCostKrw: request.executionMode === 'LOCAL_ONLY' ? 0 : null, minutes: 90, productScenes: scenes.length, maxCostKrw: request.maxCostKrw, executionMode: request.executionMode },
+    request,
+  };
+}
+
 export function conceptView(d: ConceptDraft) {
   const r = d.requestJson as unknown as ProjectRequest;
   return {
     id: d.id, groupId: d.groupId, position: d.position, purpose: d.purpose, format: d.format, style: d.style, state: d.state,
     selectedProjectId: d.selectedProjectId, automationRuleId: d.automationRuleId, productVersionId: d.productVersionId, campaignId: d.campaignId,
     script: d.scriptJson as unknown as ConceptScript, estimate: d.estimateJson as unknown as ConceptEstimate, modelRef: d.modelRef,
-    request: { executionMode: r.executionMode, durationSec: r.durationSec, maxCostKrw: r.maxCostKrw, productRenderMode: r.input.productRenderMode ?? null, topic: r.input.topic },
+    request: { executionMode: r.executionMode, durationSec: r.durationSec, maxCostKrw: r.maxCostKrw, productRenderMode: r.input.productRenderMode ?? null, topic: r.input.topic, adRecipeId: r.input.adRecipeId ?? null, voiceProfileId: r.input.voiceProfileId ?? null },
     createdBy: d.createdBy, createdAt: d.createdAt.toISOString(), updatedAt: d.updatedAt.toISOString(),
   };
 }

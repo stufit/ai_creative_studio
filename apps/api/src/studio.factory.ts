@@ -206,6 +206,8 @@ export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQu
     outDir: renderDir!,
     ffmpegPath: env.FFMPEG_PATH,
     ffprobePath: env.FFPROBE_PATH,
+    // Optional caption font (e.g. a Noto Sans KR variable font); the system font list is used when unset.
+    ...(env.ACS_RENDER_FONT_FILE ? { fonts: { fontFile: env.ACS_RENDER_FONT_FILE, ...(env.ACS_RENDER_FONT_FAMILY ? { family: env.ACS_RENDER_FONT_FAMILY } : {}) } } : {}),
   }) : renderDir ? new MockRenderer({ video: mockVideoWriter({ dir: renderDir, ffmpegPath: env.FFMPEG_PATH }) }) : undefined;
   return new Studio({
     registry, providers, store, persistence, queue, now, renderer,

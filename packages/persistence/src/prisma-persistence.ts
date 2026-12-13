@@ -373,7 +373,7 @@ export class PrismaPersistence implements Persistence {
         id: pv.id, workspaceId: w, productId: pv.productId, source: pv.product.source, name: pv.name, category: pv.category,
         brandVersionId: pv.brandVersionId, rightsRecordId: pv.rightsId, attributes: (pv.attributesJson ?? {}) as Record<string, string>,
         // Composite inputs only: never a provider reference image, and an own photo only as its approved cutout (platform web §2.2, W06-B).
-        variants: [...pv.productVariants].sort((a, b) => a.sku.localeCompare(b.sku)).map((v) => ({ id: v.id, sku: v.sku, assetIds: v.productAssets.filter(compositeInput).map((pa) => pa.assetId).sort() })),
+        variants: [...pv.productVariants].sort((a, b) => a.sku.localeCompare(b.sku)).map((v) => ({ id: v.id, sku: v.sku, assetIds: v.productAssets.filter(compositeInput).map((pa) => pa.assetId).sort(), referenceImages: referenceImages(v.productAssets) })),
       });
     }
     for (const c of claims) s.claims.push({ workspaceId: w, claimId: c.id, approvedText: c.approvedText, status: c.status, expiresAt: iso(c.expiresAt), variantIds: c.variantId ? [c.variantId] : null, productVersionId: c.productVersionId });
@@ -450,6 +450,11 @@ export class PrismaPersistence implements Persistence {
 }
 
 /** LICENSED images are usable as registered; OWN_PHOTO only once a person approved the derived cutout; PROVIDER_REFERENCE never. */
+/** Registered originals (own photos and licensed images, not derivatives, never provider references) with their angle: the edit sources of ad recipes. */
+export const referenceImages = (pas: readonly { assetId: string; angle: string; origin: string; parentAssetId: string | null }[]): { assetId: string; angle: string }[] =>
+  pas.filter((pa) => pa.parentAssetId === null && (pa.origin === 'OWN_PHOTO' || pa.origin === 'LICENSED'))
+    .map((pa) => ({ assetId: pa.assetId, angle: pa.angle })).sort((a, b) => a.assetId.localeCompare(b.assetId));
+
 export const compositeInput = (pa: { origin: string; approvedAt: Date | null }): boolean =>
   pa.origin === 'LICENSED' || (pa.origin === 'OWN_PHOTO' && pa.approvedAt !== null);
 

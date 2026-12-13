@@ -106,12 +106,16 @@ export function requiredDisclosures(p: { purpose: Purpose; format: Format; prese
 const FAKE_ENDORSEMENT = [/직접\s*(써|사용해|먹어|발라)\s*(봤|보니|본)/, /내돈내산/, /(전문가|의사|약사|피부과)\s*(가|도|들이)?\s*(추천|인증|보증)/, /실제\s*(후기|리뷰)/, /최저가/, /100\s*%\s*(효과|만족)/];
 
 export interface CompositeEvidence { sceneId: string; productAssetId: string; sourceSha256: string }
+/** APPROVED_GENERATIVE: one keyframe product check (generated still vs. the registered photo it was edited from). */
+export interface GenerativeProductCheck { sceneId: string; shotId: string; productAssetId: string; referenceSha256: string; passed: boolean }
 export interface AdComplianceInput {
   storyboard: Storyboard;
   productRenderMode: string;
   /** assetId → sha256 of the registered original. */
   registeredProductAssets: Record<string, string>;
   composites: CompositeEvidence[];
+  /** APPROVED_GENERATIVE only: every shot that pictures the product, with its keyframe product check. */
+  generativeProductChecks?: GenerativeProductCheck[];
   renderedDisclosureCodes: string[];
   requiredDisclosureCodes: string[];
   approvedClaimTexts: string[];
@@ -186,18 +190,21 @@ export const PACKSHOT_RULE = { minVideoSec: 20, minMs: 3000, maxMs: 5000 } as co
  * Commerce design §4: the video ends on the real product (packshot) with the CTA. The last scene must be the CTA, show a
  * registered product asset and not be generated; from 20 s on it lasts 3–5 s.
  */
-export function adPackshotIssues(storyboard: Storyboard, durationSec: number): string[] {
+export function adPackshotIssues(storyboard: Storyboard, durationSec: number, productRenderMode?: string): string[] {
   const last = storyboard.scenes[storyboard.scenes.length - 1];
   if (!last) return ['PACKSHOT_CTA_MISSING'];
   const fails: string[] = [];
-  if (last.purpose !== 'CTA' || last.renderStrategy === 'GENERATIVE' || last.productAssetIds.length === 0) fails.push(`PACKSHOT_CTA_MISSING:${last.sceneId}`);
+  // APPROVED_GENERATIVE draws the product with the image model in every shot, the packshot included; it is bound to the
+  // registered photos and passes the keyframe product check instead (generativeProductChecks in adCompliance).
+  const generatedPackshotAllowed = productRenderMode === 'APPROVED_GENERATIVE';
+  if (last.purpose !== 'CTA' || (last.renderStrategy === 'GENERATIVE' && !generatedPackshotAllowed) || last.productAssetIds.length === 0) fails.push(`PACKSHOT_CTA_MISSING:${last.sceneId}`);
   if (durationSec >= PACKSHOT_RULE.minVideoSec && (last.durationMs < PACKSHOT_RULE.minMs || last.durationMs > PACKSHOT_RULE.maxMs)) fails.push(`PACKSHOT_DURATION:${last.sceneId}`);
   return fails;
 }
 
 export function adCompliance(i: AdComplianceInput): AdComplianceReport {
   const fails = new Set([...adProductGenerationIssues(i.storyboard, i.productRenderMode), ...adScriptIssues(i.storyboard, i.approvedClaimTexts),
-    ...adPackshotIssues(i.storyboard, i.storyboard.durationMs / 1000)]);
+    ...adPackshotIssues(i.storyboard, i.storyboard.durationMs / 1000, i.productRenderMode)]);
   for (const s of i.storyboard.scenes) {
     const showsProduct = s.productAssetIds.length > 0;
     if (showsProduct && s.renderStrategy !== 'GENERATIVE') {
@@ -206,6 +213,15 @@ export function adCompliance(i: AdComplianceInput): AdComplianceReport {
         // A12: the composited source must be byte-identical to the registered original.
         if (!ev) fails.add(`PRODUCT_EVIDENCE_MISSING:${s.sceneId}`);
         else if (ev.sourceSha256 !== i.registeredProductAssets[a]) fails.add(`PRODUCT_HASH_MISMATCH:${s.sceneId}`);
+      }
+    }
+    if (showsProduct && s.renderStrategy === 'GENERATIVE' && i.productRenderMode === 'APPROVED_GENERATIVE') {
+      // Commerce design §4: a generated product shot needs a passed check against the registered original of each photo it uses.
+      const checks = (i.generativeProductChecks ?? []).filter((c) => c.sceneId === s.sceneId);
+      if (!checks.length) fails.add(`PRODUCT_CHECK_MISSING:${s.sceneId}`);
+      for (const c of checks) {
+        if (!s.productAssetIds.includes(c.productAssetId) || c.referenceSha256 !== i.registeredProductAssets[c.productAssetId]) fails.add(`PRODUCT_HASH_MISMATCH:${s.sceneId}`);
+        if (!c.passed) fails.add(`PRODUCT_CHECK_FAILED:${s.sceneId}`);
       }
     }
   }

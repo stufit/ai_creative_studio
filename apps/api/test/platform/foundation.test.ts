@@ -38,7 +38,12 @@ describe('platform foundation: store, flags, support matrix', () => {
     expect(m.status).toBe(200);
     expect(m.body.combos).toEqual(expect.arrayContaining([{ purpose: 'OWN_PRODUCT', format: 'PRODUCT_SHOWCASE' }, { purpose: 'ENTERTAINMENT', format: 'DANCE' }]));
     expect(m.body.combos.some((c: { purpose: string }) => c.purpose === 'CLIENT_AD' || c.purpose === 'AFFILIATE')).toBe(false);
-    expect(m.body.productRenderModes).toEqual(['LOCKED_COMPOSITE', 'STATIC_MOTION']);
+    expect(m.body.productRenderModes).toEqual(['LOCKED_COMPOSITE', 'STATIC_MOTION', 'APPROVED_GENERATIVE']);
+    // APPROVED_GENERATIVE is offered only through a code-defined ad recipe, with its TTS voices.
+    expect(m.body.adRecipes).toEqual([expect.objectContaining({
+      id: 'osmo-pocket4-concept1', durationSec: 30, productViews: ['BACK', 'THREE_QUARTER', 'SIDE', 'FRONT'], tts: 'supertonic3.ko', defaultVoice: 'F4',
+      claimTexts: ['본체 앞면의 화면', '짐벌에 달린 카메라'],
+    })]);
     expect(m.body.features).toMatchObject({ clientAd: false, partnersApi: false, landingPublic: false });
     expect((await t.http().put('/v1/platform/settings').set('Cookie', op).send({ landing: { enabled: true } })).status).toBe(403);
     const owner = await t.login('owner@demo.local');

@@ -8,27 +8,30 @@ import s from './create.module.css';
 /** Answers shared by the wizard (W05) and the rule form (W13). */
 export interface RequestDraft {
   purpose: string; format: string; style: string; executionMode: string; durationSec: number; maxCostKrw: number; topic: string;
-  productVersionId: string; variantId: string; claimIds: string[]; productRenderMode: string;
+  productVersionId: string; variantId: string; claimIds: string[]; productRenderMode: string; adRecipeId: string; voiceProfileId: string;
   characterAssetId: string; motionAssetId: string; audioAssetId: string; motionOperation: string;
 }
 export const EMPTY_DRAFT: RequestDraft = {
   purpose: '', format: '', style: '', executionMode: 'LOCAL_ONLY', durationSec: 30, maxCostKrw: 0, topic: '',
-  productVersionId: '', variantId: '', claimIds: [], productRenderMode: 'LOCKED_COMPOSITE',
+  productVersionId: '', variantId: '', claimIds: [], productRenderMode: 'LOCKED_COMPOSITE', adRecipeId: '', voiceProfileId: '',
   characterAssetId: '', motionAssetId: '', audioAssetId: '', motionOperation: 'TRANSFER',
 };
 export const isCommercialPurpose = (p: string) => p === 'OWN_PRODUCT' || p === 'AFFILIATE' || p === 'CLIENT_AD';
-export const RENDER_MODE_LABEL: Record<string, string> = { LOCKED_COMPOSITE: '잠금 합성 (제품 픽셀 고정)', STATIC_MOTION: '정적 모션 (촬영 사진 패닝·줌)' };
+export const RENDER_MODE_LABEL: Record<string, string> = { LOCKED_COMPOSITE: '잠금 합성 (제품 픽셀 고정)', STATIC_MOTION: '정적 모션 (촬영 사진 패닝·줌)',
+  APPROVED_GENERATIVE: '승인된 생성형 (등록 사진 기반 생성 + 키프레임 검수)',
+};
 
 export function toRequest(d: RequestDraft): ConceptRequest {
   const input: ConceptRequest['input'] = {};
   if (isCommercialPurpose(d.purpose)) Object.assign(input, { productVersionId: d.productVersionId || undefined, variantId: d.variantId || undefined, claimIds: d.claimIds, productRenderMode: d.productRenderMode });
+  if (isCommercialPurpose(d.purpose) && d.productRenderMode === 'APPROVED_GENERATIVE') Object.assign(input, { adRecipeId: d.adRecipeId || undefined, voiceProfileId: d.voiceProfileId || undefined });
   if (d.format === 'DANCE') Object.assign(input, { characterAssetId: d.characterAssetId || undefined, motionAssetId: d.motionAssetId || undefined, motionOperation: d.motionOperation, audioAssetId: d.audioAssetId || undefined });
   return { purpose: d.purpose, format: d.format, style: d.style, executionMode: d.executionMode, durationSec: d.durationSec, maxCostKrw: d.maxCostKrw, topic: d.topic, input };
 }
 export function fromInput(base: Pick<RequestDraft, 'purpose' | 'format' | 'style' | 'executionMode' | 'durationSec' | 'maxCostKrw' | 'topic'>, input: ConceptRequest['input']): RequestDraft {
   return {
     ...EMPTY_DRAFT, ...base, productVersionId: input.productVersionId ?? '', variantId: input.variantId ?? '', claimIds: input.claimIds ?? [],
-    productRenderMode: input.productRenderMode ?? 'LOCKED_COMPOSITE', characterAssetId: input.characterAssetId ?? '', motionAssetId: input.motionAssetId ?? '',
+    productRenderMode: input.productRenderMode ?? 'LOCKED_COMPOSITE', adRecipeId: input.adRecipeId ?? '', voiceProfileId: input.voiceProfileId ?? '', characterAssetId: input.characterAssetId ?? '', motionAssetId: input.motionAssetId ?? '',
     audioAssetId: input.audioAssetId ?? '', motionOperation: input.motionOperation ?? 'TRANSFER',
   };
 }
@@ -123,6 +126,30 @@ export function SubjectFields({ matrix, options, d, set, issues }: { matrix: Sup
             <Select label="제품 표현 방식" value={d.productRenderMode} onChange={(e) => set({ productRenderMode: e.target.value })} error={issueFor(issues, 'input.productRenderMode')}>
               {matrix.productRenderModes.map((m) => <option key={m} value={m}>{RENDER_MODE_LABEL[m] ?? m}</option>)}
             </Select>
+            {d.productRenderMode === 'APPROVED_GENERATIVE' && (() => {
+              const recipes = matrix.adRecipes ?? [];
+              const recipe = recipes.find((r) => r.id === d.adRecipeId);
+              return (
+                <>
+                  <Select label="광고 레시피" value={d.adRecipeId} error={issueFor(issues, 'input.adRecipeId')}
+                    onChange={(e) => { const r = recipes.find((x) => x.id === e.target.value); set({ adRecipeId: e.target.value, voiceProfileId: r?.defaultVoice ?? '', ...(r ? { durationSec: r.durationSec } : {}) }); }}>
+                    <option value="">선택</option>
+                    {recipes.map((r) => <option key={r.id} value={r.id}>{r.title} ({r.durationSec}초)</option>)}
+                  </Select>
+                  {recipe && (
+                    <>
+                      <Select label={`내레이션 음성 (${recipe.tts})`} value={d.voiceProfileId} onChange={(e) => set({ voiceProfileId: e.target.value })} error={issueFor(issues, 'input.voiceProfileId')}>
+                        {recipe.voices.map((v) => <option key={v} value={v}>{v}{v === recipe.defaultVoice ? ' (기본)' : ''}</option>)}
+                      </Select>
+                      <p className={s.hint}>
+                        등록 사진 {recipe.productViews.length}장이 필요합니다(순서: {recipe.productViews.join(', ')}). 필요한 승인 주장: {recipe.claimTexts.join(' / ') || '없음'}.
+                        출력에는 AI 생성 표시와 가상 인물 안내가 들어갑니다.
+                      </p>
+                    </>
+                  )}
+                </>
+              );
+            })()}
             {(issueFor(issues, 'input.campaignId') || issueFor(issues, 'input.destinationId')) && (
               <Alert tone="warning">{issueFor(issues, 'input.campaignId') ?? issueFor(issues, 'input.destinationId')}</Alert>
             )}

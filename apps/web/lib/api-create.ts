@@ -8,9 +8,16 @@ export interface SupportMatrix {
   styles: string[];
   executionModes: string[];
   productRenderModes: string[];
+  /** Code-defined ad recipes; APPROVED_GENERATIVE is offered only through one. */
+  adRecipes?: AdRecipeOption[];
   durationSec: { min: number; max: number };
   conceptCount: number;
   features: { affiliateVideos: boolean; clientAd: boolean; [k: string]: unknown };
+}
+
+export interface AdRecipeOption {
+  id: string; title: string; durationSec: number; language: string; productViews: string[]; claimTexts: string[];
+  tts: string; voices: string[]; defaultVoice: string;
 }
 
 export interface ProductOption {
@@ -33,6 +40,7 @@ export interface ConceptRequest {
   optimizationGoal?: string; allowCloudFallback?: boolean;
   input: {
     productVersionId?: string; variantId?: string; claimIds?: string[]; campaignId?: string; destinationId?: string; productRenderMode?: string;
+    adRecipeId?: string; voiceProfileId?: string; presenterType?: string;
     characterAssetId?: string; motionAssetId?: string; motionOperation?: string; audioAssetId?: string;
   };
 }
@@ -44,7 +52,7 @@ export interface Concept {
   script: { title: string; angle: string; hook: string; scenes: ConceptScene[]; notes: string[] };
   estimate: { conceptCostKrw: number; budgetReservedAtConcept: boolean; videoCostKrw: number | null; minutes: number; productScenes: number; maxCostKrw: number; executionMode: string };
   modelRef: string;
-  request: { executionMode: string; durationSec: number; maxCostKrw: number; productRenderMode: string | null; topic: string };
+  request: { executionMode: string; durationSec: number; maxCostKrw: number; productRenderMode: string | null; topic: string; adRecipeId?: string | null; voiceProfileId?: string | null };
   createdBy: string; createdAt: string; updatedAt: string;
 }
 export interface SelectResult { projectId: string; conceptDraftId: string; duplicate: boolean; state: string }
