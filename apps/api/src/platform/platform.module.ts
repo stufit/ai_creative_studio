@@ -8,11 +8,12 @@ import * as growth from './growth';
 import * as ops from './ops';
 import * as publish from './publish';
 import * as review from './review';
+import * as topics from './topics';
 import { PlatformSettingsController } from './settings.controller';
 import { memoryPlatformStore, prismaPlatformStore } from './store/platform-store';
 
 /** Platform web feature modules (docs/PLATFORM_WEB_DESIGN.md §10). Each feature owns its folder and its index.ts. */
-const FEATURES = [ops, create, review, publish, catalog, growth];
+const FEATURES = [ops, create, review, publish, catalog, growth, topics];
 
 export const PLATFORM_CONTROLLERS: Type<unknown>[] = [PlatformSettingsController, ...FEATURES.flatMap((f) => f.CONTROLLERS)];
 export const PLATFORM_PROVIDERS: Provider[] = [

@@ -1,3 +1,11 @@
+# 트렌드 주제 인박스: YouTube 첫 단계 (2026-12-14)
+
+- ADR-0014의 가장 작은 조각을 YouTube Data API v3 단일 소스로 구현했다. 인기 차트(KR, 전체·카테고리 11개)와 search.list 검증, 결정적 클러스터, 게이트 1·2(`topic-gate/yt-1`), 점수(`topic-weights/1`), 로컬 Qwen 각도 생성을 붙였다. 할당량은 호출마다 세고 일일 2,024 units 예산 안에서 멈춘다. 자세한 내용은 [트렌드 주제 인박스](docs/TREND_TOPICS_YOUTUBE.md).
+- 테이블: `trend_runs`, `trend_observations`, `topic_candidates`, `topic_candidate_members`, `topic_angles`, `topic_decisions`(불변 트리거), `topic_blocklist`, `topic_briefs`(본문·해시 고정 트리거). API는 `/v1/topics`, `/v1/topic-briefs`, `/v1/trend-sources`, 웹은 `/topics`(W17) 주제 인박스다.
+- 승인하면 `topic-brief/v1` 브리프를 고정하고 NARRATED_EXPLAINER 인계 기록을 `WAITING_FORMAT`으로 남긴다. 형식이 develop에 없어 claim은 `FORMAT_NOT_READY`를 돌려주며, 여기서 멈춘다.
+- 워커에 매일 수집 BullMQ 반복 작업을 추가했다. 기본은 꺼져 있고 `ACS_TREND_COLLECT=on`과 `ACS_TREND_COLLECT_CRON`으로 켠다.
+- 실제 실행 결과: 영상 600개, 클러스터 353개에서 쓸 만한 후보 21개(DIRECT 8개)가 나왔고 거의 전부 동물 주제였다. YouTube만으로는 카테고리 다양성이 부족하다.
+
 # 설명형 쇼츠 개방 (2026-12-13)
 
 - 실행 매트릭스에 `ENTERTAINMENT × WHAT_IF`(변형 `NARRATED_EXPLAINER`)를 연다(소유자 결정 2026-12-13, ADR-0014 결정 5, TT-09). 입력은 주제 브리프 `topic-brief/v1`(`project.input.topicBrief`, WHAT_IF에서 필수·그 외 금지, `project.schema.json` 추가형 변경)이다. 20–30초(기본 25초): 훅 질문 0–2초, 비트 4–7개, 결론, CTA "매일 상식, 팔로우하고 받아 보세요!".
