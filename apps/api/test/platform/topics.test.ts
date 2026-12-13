@@ -199,12 +199,12 @@ describe('angles: structured input, strict output', () => {
 });
 
 describe('brief topic-brief/v1', () => {
-  it('is hashed canonically and changes hash on any edit; the explainer format is not open yet', () => {
+  it('is hashed canonically and changes hash on any edit; the explainer format is open', () => {
     const b = buildBrief({ candidateId: 'c', angleId: 'a', policyVersion: 'p', category: 'HISTORY', path: 'DIRECT', title: 't', hook: 'h', hints: ['1', '2', '3', '4', '5'], forbiddenTerms: [], sources: ['https://www.youtube.com/watch?v=x'] });
     expect(b).toMatchObject({ schema: 'topic-brief/v1', variant: 'NARRATED_EXPLAINER', factCheckRequired: true, beats: expect.arrayContaining([{ purpose: 'HOOK', intent: 'QUESTION', hint: '1' }]) });
     expect(briefHash(b)).toBe(briefHash(JSON.parse(JSON.stringify(b))));
     expect(briefHash({ ...b, hook: 'h2' })).not.toBe(briefHash(b));
-    expect(explainerFormatReady()).toBe(false);
+    expect(explainerFormatReady()).toBe(true);
   });
 });
 

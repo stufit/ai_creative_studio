@@ -218,24 +218,6 @@ export async function listBriefs(ctx: PlatformContext, actor: Actor, q: { state?
   return { formatReady: explainerFormatReady(), consumer: BRIEF_CONSUMER, briefs: (await ctx.store.topicBriefs.find(actor.workspaceId, where, { orderBy: 'createdAt', desc: true, limit: 100 })).map(briefView) };
 }
 
-/**
- * Called by the explainer format when it starts a project from a brief: one brief → one project, at most
- * DAILY.generations per KST day, and only once the format is open in the execution matrix.
- */
-export async function claimBrief(ctx: PlatformContext, actor: Actor, id: string, projectId: string) {
-  await ctx.requireRole(actor, OPERATORS);
-  if (!explainerFormatReady()) throw new DomainError('UNSUPPORTED', 'NARRATED_EXPLAINER 형식이 아직 열리지 않았습니다.', [], 'FORMAT_NOT_READY');
-  const ws = actor.workspaceId, now = ctx.now();
-  return inTx(ctx, async (store) => {
-    const b = await store.topicBriefs.get(ws, id);
-    if (!b) throw new DomainError('NOT_FOUND', 'Not found');
-    if (b.handoffState === 'CONSUMED') throw new DomainError('CONFLICT', 'Brief already consumed', [], 'ALREADY_CONSUMED');
-    const today = (await store.topicBriefs.find(ws, { handoffState: 'CONSUMED' })).filter((x) => x.consumedAt && kstDay(x.consumedAt) === kstDay(now)).length;
-    if (today >= DAILY.generations) throw new DomainError('BUDGET', `오늘 생성 상한(${DAILY.generations}편)에 도달했습니다.`, [], 'DAILY_GENERATION_CAP');
-    return briefView(await store.topicBriefs.update(ws, id, { handoffState: 'CONSUMED', projectId, consumedAt: now }));
-  });
-}
-
 /** Source status for Settings > trend sources (key state only, never the value). */
 export async function trendSources(ctx: PlatformContext, actor: Actor, env: NodeJS.ProcessEnv = process.env) {
   await ctx.requireRole(actor, READERS);

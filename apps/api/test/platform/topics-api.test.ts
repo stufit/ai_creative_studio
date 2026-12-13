@@ -30,7 +30,7 @@ describe('topic inbox API', () => {
   it('lists today\'s gated candidates for any member; rejected tab gives counts by code and never adult labels', async () => {
     const list = await t.http().get('/v1/topics').set('Cookie', viewer);
     expect(list.status).toBe(200);
-    expect(list.body).toMatchObject({ formatReady: false, limits: { inbox: 10, approvals: 3, generations: 2 }, policyVersion: 'topic-gate/yt-1' });
+    expect(list.body).toMatchObject({ formatReady: true, limits: { inbox: 10, approvals: 3, generations: 2 }, policyVersion: 'topic-gate/yt-1' });
     const labels = list.body.items.map((i: Item) => i.label.split(' · ')[0]);
     expect(labels).toEqual(expect.arrayContaining(['카피바라', '블랙홀', '붕어빵', '펭귄']));
     expect(list.body.items.every((i: Item) => ['PASS', 'ABSTRACT_ONLY'].includes(i.gateState))).toBe(true);
@@ -41,12 +41,12 @@ describe('topic inbox API', () => {
     expect((await t.http().get('/v1/topics?tab=nope').set('Cookie', viewer)).status).toBe(422);
   });
 
-  it('approve: viewer 403, brief frozen with hash and WAITING_FORMAT hand-off, second approve 409', async () => {
+  it('approve: viewer 403, brief frozen with hash and READY_FOR_FORMAT hand-off (the explainer format is open), second approve 409', async () => {
     const c = await byLabel('카피바라');
     expect((await approve(viewer, c)).status).toBe(403);
     const r = await approve(op, c);
     expect(r.status).toBe(200);
-    expect(r.body.brief).toMatchObject({ schema: 'topic-brief/v1', handoffState: 'WAITING_FORMAT', consumer: 'ENTERTAINMENT/WHAT_IF/NARRATED_EXPLAINER' });
+    expect(r.body.brief).toMatchObject({ schema: 'topic-brief/v1', handoffState: 'READY_FOR_FORMAT', consumer: 'ENTERTAINMENT/WHAT_IF/NARRATED_EXPLAINER' });
     expect(r.body.brief.briefHash).toMatch(/^[0-9a-f]{64}$/);
     expect(r.body.brief.brief).toMatchObject({ category: 'NATURE_ANIMAL', path: 'DIRECT', durationSec: 25, beats: expect.any(Array) });
     expect(r.body.brief.brief.factCheckSources[0]).toMatch(/^https:\/\/www\.youtube\.com\/watch/);
@@ -78,7 +78,7 @@ describe('topic inbox API', () => {
     expect(yes.body.brief.brief.forbiddenTerms).toEqual(expect.arrayContaining(['가상쇼']));
   });
 
-  it('daily approval cap → 429; expired → 409; decisions are immutable; the hand-off refuses claims until the format is open', async () => {
+  it('daily approval cap → 429; expired → 409; decisions are immutable; a claim without sources is refused', async () => {
     const c = await byLabel('붕어빵');
     const capped = await approve(op, c);
     expect(capped.status).toBe(429);
@@ -97,7 +97,7 @@ describe('topic inbox API', () => {
 
     const claim = await t.http().post(`/v1/topic-briefs/${brief.id}/claim`).set('Cookie', op).send({ projectId: 'p1' });
     expect(claim.status).toBe(422);
-    expect(claim.body.reason).toBe('FORMAT_NOT_READY');
+    expect(claim.body.issues).toEqual(expect.arrayContaining([{ path: 'projectId', message: 'unknown field' }, expect.objectContaining({ path: 'sources' })]));
   });
 
   it('dismiss needs a listed reason; block and hold classification are OWNER only', async () => {
