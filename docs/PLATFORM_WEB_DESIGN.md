@@ -244,6 +244,12 @@ API 표기: **[있음]** main의 `apps/api` 라우트(README §6) · **[WIP]** `
 - **동작**: 칸 사이 드래그는 **불가**(상태는 서버 전이로만 바뀐다). 카드 메뉴: 열기, 취소 요청(`CANCEL_REQUESTED` 표시, 실제 취소 확인 전 "취소됨" 표시 금지), 차단 사유 해결 화면으로 이동.
 - **갱신**: SSE 또는 5초 polling. 추측 표시 금지(ARCH §9.3).
 - **API**: [WIP] `GET /projects` · [신규] `POST /projects/:id/cancel`(ARCH §9.3에 제안만 있고 main 미구현), `GET /board`, `GET /workers/local/queue`(워커 `/v1` 인벤토리·작업 목록을 API가 중계, loopback 워커를 브라우저에 직접 노출하지 않음), `GET /events`(SSE).
+- **원격 GPU 워커 배치**([ADR-0013](adr/0013-remote-gpu-worker.md), RW-09): GPU 큐 패널을 "GPU 워커" 패널로 바꾼다. 서버가 Mac에 직접 닿지 않으므로 패널은 `workers`·`remote_jobs` 행만 읽는다.
+  - 워커 배지: `ONLINE`(초록, "대기 중") / `BUSY`(파랑, "작업 중: 모델·장면·단계·경과") / `DRAINING`("새 작업 받지 않음") / `OFFLINE`(회색, "마지막 연결 n분 전") / `REVOKED`. 상태는 heartbeat 기준이며 추측 표시는 하지 않는다.
+  - 대기열: `QUEUED` 원격 작업 수와 순번, 가장 오래 기다린 작업의 큐 기한까지 남은 시간. OFFLINE이면 "Mac이 연결되면 자동으로 시작합니다" 문구를 쓰고, 오류처럼 보이지 않게 한다.
+  - 카드의 실행 위치 "로컬"은 "Mac(워커 이름)"으로 표시한다. 단계(`STAGING/LOADING/RUNNING/UPLOADING`)와 업로드 진행률을 보여 준다.
+  - 재배달(`deliveryCount`>0)은 카드에 "Mac 재연결 후 다시 실행"으로 표시한다. 취소 요청은 Mac이 신호를 확인하기 전까지 "취소 요청됨"으로 둔다.
+  - API: [신규] `GET /workers`(목록·상태·인벤토리 요약), `GET /workers/:id`, `GET /workers/queue`(기존 `GET /workers/local/queue` 대체).
 
 ### 5.5 W05 생성 위저드 (와이어프레임 `wizard.html`)
 
@@ -363,14 +369,18 @@ API 표기: **[있음]** main의 `apps/api` 라우트(README §6) · **[WIP]** `
 | 토큰 만료 | 채널 OAuth 만료 임박·실패 | W10 | 웹 + 푸시 |
 | 예산 | 일·월 상한 80%/100% | 비용 | 웹 |
 | 허가 요청 | 유료 호출·외부 전환 필요 | W08/프로젝트 | 웹 + 푸시 |
+| GPU 워커 오프라인 | 원격 작업이 `QUEUED`인데 워커가 10분 넘게 `OFFLINE`. 워커·대기 묶음당 1건(dedupe), 다시 `ONLINE`이 되면 자동 해소 | W04 GPU 워커 패널 | 웹 + 푸시 |
+| GPU 워커 복귀 | 오프라인 알림 뒤 `ONLINE` 복귀(대기 작업 시작) | W04 | 웹 |
+| 워커 자격 증명 | 토큰 만료 14일 전, 폐기, 알 수 없는 워커의 인증 실패 반복 | W16 워커 관리 | 웹 + 푸시 |
 
-- 동작: 읽음, 일괄 읽음, 종류별 끄기(실패·권리 만료·토큰 만료는 끌 수 없음).
+- 동작: 읽음, 일괄 읽음, 종류별 끄기(실패·권리 만료·토큰 만료·워커 자격 증명은 끌 수 없음). 큐 기한을 넘긴 작업은 `FAILED/WORKER_QUEUE_TIMEOUT`이 되어 "실패·차단" 알림으로 나간다.
 - **API**: [신규] `GET /notifications`, `POST /notifications/read`, `PUT /notification-settings`, `POST /push-subscriptions`.
 
 ### 5.15 W15 비용 / W16 설정 > 기능 상태
 
 - 비용: 프로젝트별 예약/정산/해제(ADR-0009), 일·월 상한(P1-OPS 후 활성), 로컬 작업 시간. [있음] `GET /projects/:id/costs` · [WIP] cost API · [신규] `GET /costs/summary`.
 - 기능 상태: 지원 매트릭스, 로컬 워커 연결·모델 목록, 파트너스 API 활성 여부, 게시 어댑터 활성 여부. 운영 화면에서 숨긴 기능의 이유를 여기서만 설명한다. [있음] `GET /health` · [신규] `GET /support-matrix`, `GET /workers/local`.
+- 워커 관리(W16 하위, OWNER 전용, [ADR-0013](adr/0013-remote-gpu-worker.md) §5): 워커 추가 시 일회용 등록 코드를 한 번만 보여 준다(10분, 재표시 없음). 워커별로 상태, 마지막 heartbeat, 에이전트·프로토콜 버전, 설치 프로필·digest, 여유 메모리·디스크를 보여 준다. 동작은 드레인(새 작업 중단), 토큰 회전(겹침 24시간), 즉시 폐기(확인 문구, 진행 중 작업은 큐로 복귀)다. 큐 기한 기본값도 여기서 바꾼다. 토큰 원문은 어디에도 다시 표시하지 않는다. [신규] `POST /workers`(등록 코드 발급), `POST /workers/:id/rotate`, `POST /workers/:id/drain`, `POST /workers/:id/revoke`, `PUT /workers/settings`.
 
 ## 6. 핵심 흐름
 
@@ -638,3 +648,4 @@ UPDATE는 결과 필드(attempt·render·cost·state)만 허용, 원문·작성�
 | D8 | 외부 제작 영상(EXTERNAL) 성과를 수동 입력할지, 채널 API로 조회만 할지 | 채널 연결된 플랫폼은 API 조회, 나머지는 null |
 | D9 | 웹 푸시 외 알림 채널(이메일·텔레그램 등) | 웹 푸시만 |
 | D10 | 시안 키프레임(로컬 FLUX) 생성을 기본으로 할지 — GPU 시간이 든다 | 기본 끔, 시안 카드에서 개별 생성 |
+| D11 | GPU 워커 오프라인 알림을 몇 분 뒤에 보낼지, 푸시까지 보낼지([ADR-0013](adr/0013-remote-gpu-worker.md)) | 대기 작업이 있을 때만, 10분 뒤, 웹 + 푸시 |
