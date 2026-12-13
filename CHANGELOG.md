@@ -1,3 +1,11 @@
+# 트렌드 주제 인박스: YouTube 첫 단계 (2026-12-14)
+
+- ADR-0014의 가장 작은 조각을 YouTube Data API v3 단일 소스로 구현했다. 인기 차트(KR, 전체·카테고리 11개)와 search.list 검증, 결정적 클러스터, 게이트 1·2(`topic-gate/yt-1`), 점수(`topic-weights/1`), 로컬 Qwen 각도 생성을 붙였다. 할당량은 호출마다 세고 일일 2,024 units 예산 안에서 멈춘다. 자세한 내용은 [트렌드 주제 인박스](docs/TREND_TOPICS_YOUTUBE.md).
+- 테이블: `trend_runs`, `trend_observations`, `topic_candidates`, `topic_candidate_members`, `topic_angles`, `topic_decisions`(불변 트리거), `topic_blocklist`, `topic_briefs`(본문·해시 고정 트리거). API는 `/v1/topics`, `/v1/topic-briefs`, `/v1/trend-sources`, 웹은 `/topics`(W17) 주제 인박스다.
+- 승인하면 `topic-brief/v1` 브리프를 고정하고 NARRATED_EXPLAINER 인계 기록을 `WAITING_FORMAT`으로 남긴다. 형식이 develop에 없어 claim은 `FORMAT_NOT_READY`를 돌려주며, 여기서 멈춘다.
+- 워커에 매일 수집 BullMQ 반복 작업을 추가했다. 기본은 꺼져 있고 `ACS_TREND_COLLECT=on`과 `ACS_TREND_COLLECT_CRON`으로 켠다.
+- 실제 실행 결과: 영상 600개, 클러스터 353개에서 쓸 만한 후보 21개(DIRECT 8개)가 나왔고 거의 전부 동물 주제였다. YouTube만으로는 카테고리 다양성이 부족하다.
+
 # 원격 GPU 워커 설계 (2026-12-13)
 
 - [ADR-0013](docs/adr/0013-remote-gpu-worker.md)(제안): 웹·API·DB·큐·게시는 소유자 Oracle Cloud 서버에서, 모델 추론과 FFmpeg 렌더는 소유자 Mac에서 돌린다. Mac은 인바운드 포트 없이 아웃바운드 HTTPS로 작업을 lease한다(PostgreSQL `remote_jobs`, lease 60초, renew 20초, fencing, 멱등 키, 15분 재회수). Tailscale·WireGuard로 현재 HTTP 어댑터를 재사용하는 안은 임시 시연용으로만 남겼다.

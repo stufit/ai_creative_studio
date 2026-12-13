@@ -1,0 +1,141 @@
+# 트렌드 주제 인박스: YouTube 단일 소스 첫 단계
+
+ADR-0014(트렌드 주제 발굴, 아직 develop에 없는 PR #6)의 가장 작은 동작 조각이다. 소스는 YouTube Data API v3 하나뿐이다. 이 문서는 무엇이 구현됐고, 실제 실행에서 무엇이 나왔고, 어디서 멈추는지를 적는다.
+
+## 흐름
+
+1. **수집** (`apps/api/src/platform/topics/youtube.ts`, `collect.ts`)
+   - `videos.list chart=mostPopular regionCode=KR`: 전체 차트 1회와 카테고리 차트 11개(1, 2, 15, 17, 20, 22, 23, 24, 25, 26, 28), 차트당 최대 50개. 19·27은 KR에서 404라 뺐다.
+   - 후보 검증: `search.list`(publishedAfter 7일, 쇼츠 길이, 조회수순, safeSearch strict, 25건) 다음에 `videos.list`로 통계를 가져온다.
+   - 제목, 채널, 카테고리, 조회수, 게시 시각, 시간당 조회수(속도 대용치)를 KST 시 버킷별 `trend_observations`에 저장한다.
+   - 호출 전에 예산을 확인하고, 실패한 호출도 단위를 센다. 실행마다 `trend_runs.units_spent`와 `calls_json`에 남긴다.
+   - 일일 예산은 2,024 units이고 태평양 시간 날짜 기준이다. 검증 검색은 실행당 최대 15회(1,500 units)다.
+   - 호스트는 허용 목록, 리디렉트 거부, 20초 타임아웃, 10MB 상한을 둔다. API 키는 오류와 로그에 들어가지 않는다.
+2. **정규화·클러스터** (`cluster.ts`)
+   - 결정적 방식이다. 제목만 쓰고, NFKC 소문자로 바꾸고, 자모·괄호·해시를 지우고, 조사를 떼고, 동의어를 정규화한다.
+   - 키워드는 채널 2곳 이상에 나와야 남는다. 허용 카테고리 단어는 예외다. 전체 영상의 15%를 넘는 키워드는 버린다.
+   - Jaccard ≥ 0.5 또는 포함도 ≥ 0.67이면 클러스터를 합친다. 클러스터 키는 키워드 해시다.
+3. **게이트 1** (`gates.ts`, `policy.ts` `topic-gate/yt-1`)
+   - 기본은 허용 목록이다. 거부 어휘 9개 코드와 차트 기반 코드(음악·게임 차트는 COPYRIGHTED_MEDIA 확정, 인물·블로그 차트는 REAL_PERSON, 뉴스는 NEWS_SOURCE)를 본다.
+   - 추상화 어휘(작품·인물·브랜드), 차단 목록, 카테고리 판정도 본다. 카테고리는 라벨 키워드가 허용 어휘와 맞아야만 정한다.
+   - 결과는 PASS(DIRECT), ABSTRACT_ONLY(ABSTRACTED), HOLD(UNCLASSIFIED), REJECTED, NOISE 가운데 하나다.
+   - 허용 단어가 아닌 키워드와 구성 영상의 채널명은 금지어가 된다.
+4. **점수** (`score.ts`, `topic-weights/1`)
+   - `100×(0.25 속도 + 0.15 강도 + 0.10 교차소스 + 0.20 형식적합 + 0.20 쇼츠적합 + 0.10 신선도) − 40×위험`
+   - 소스가 하나라서 교차소스는 0이다. 형식적합은 소유자가 정한 카테고리 가중치다. 모르는 값은 0으로 채우지 않고 비워 둔다.
+5. **각도** (`angles.ts`)
+   - 로컬 Qwen3.5 9B(MLX 러너, 네트워크 차단)를 쓴다. 입력은 구조화된 필드(라벨 키워드, 카테고리, 금지어)뿐이다. 채널명이나 검수 모델 자유 텍스트는 넣지 않는다.
+   - 출력은 고정 JSON 스키마를 엄격하게 파싱한다. 제목, 훅, 비트 힌트 5개, 쇼츠 적합 enum이다. 비트의 목적은 형식 골격이 정한다.
+   - 각도는 게이트 2(거부 어휘, 금지어, 차단 목록)를 거친다. 실패하면 REJECTED_BY_CHECK가 되고 코드만 남는다.
+   - 병합 제안은 아직 모델에 맡기지 않았다(후속 작업).
+6. **인박스와 결정** (`topics.service.ts`, `topics.controller.ts`, 웹 `/topics`)
+   - 오늘 후보 10개를 근거 링크, 카테고리, 점수 내역, 경로 배지(DIRECT / 주제만), 각도와 함께 보여 준다.
+   - 탭: 오늘 / 보류 / 거부(사유 코드별 개수) / 지난 후보.
+   - 승인·제외·차단 결정은 `topic_decisions`에 남고, 트리거가 UPDATE·DELETE를 막는다. 제외는 사유 코드가 필요하다. 차단은 OWNER만 할 수 있다.
+   - ABSTRACTED 승인은 OWNER와 `confirmAbstract`가 있어야 한다. 하루 승인 3건 상한이 있다. HOLD 후보는 OWNER가 카테고리를 지정해 풀 수 있다.
+7. **브리프와 인계** (`brief.ts`)
+   - 승인하면 `topic-brief/v1` 브리프를 `topic_briefs`에 고정한다. 내용은 각도, 훅, 비트, 금지어, 근거 링크, 사실 확인 필요 여부, AI 고지이고 sha256 해시를 함께 저장한다.
+   - 소비자는 `ENTERTAINMENT/WHAT_IF/NARRATED_EXPLAINER`이다.
+
+## 인계 지점 (여기서 멈춘다)
+
+NARRATED_EXPLAINER 형식은 develop에 없다. 다른 작업 공간(feat-narrated-explainer)에서 만들고 있다. 그래서 이 조각은 다음 지점에서 멈춘다.
+
+- 승인된 브리프는 `handoff_state = WAITING_FORMAT`로 저장된다.
+- 형식이 브리프를 가져가는 입구는 `POST /v1/topic-briefs/:id/claim` 하나다. 지금은 `isSupported('ENTERTAINMENT','WHAT_IF')`가 false라서 422 `FORMAT_NOT_READY`를 돌려준다.
+- 형식이 열리면 claim이 하루 생성 2건 상한을 확인한다. 그다음 `CONSUMED`와 `project_id`를 기록한다. 이 필드들만 바뀔 수 있고 브리프 본문과 해시는 트리거로 고정된다.
+- 형식 쪽에서 할 일은 두 가지다. `topic-brief/v1`을 읽어 대본 입력으로 쓰고, `factCheckRequired`인 브리프는 최종 승인 전에 사람이 사실을 확인하게 한다.
+
+## 스케줄
+
+- 워커 `apps/worker/src/trend-job.ts`: BullMQ 큐 `acs-trend-collect`, 반복 작업 `trend-collect-daily`.
+- 기본은 꺼져 있다. `ACS_TREND_COLLECT=on`일 때만 등록하고, 꺼져 있으면 기존 스케줄을 지운다.
+- 주기는 `ACS_TREND_COLLECT_CRON`으로 바꾼다. 기본값 `45 9 * * *`이고 Asia/Seoul 기준이다. 대상은 `ACS_TREND_WORKSPACE_IDS`로 정한다.
+- 키는 `ACS_YOUTUBE_TREND_API_KEY`에서 읽는다. 각도 생성은 `ACS_TOPIC_ANGLE_PYTHON`과 `ACS_TOPIC_ANGLE_MODEL_DIR`이 있을 때만 붙는다.
+- 수동 실행: `scripts/trend-collect.mts --workspace <id> [--angles] [--max-validations N] [--report <저장소 밖 경로>]`, 또는 웹의 OWNER 전용 `POST /v1/trend-sources/youtube/collect`.
+- 보존 기간: 관측과 후보 근거는 30일 뒤 삭제하고, 제목·채널명은 7일 뒤 지운다.
+
+## 실제 실행 결과 (2026-12-14 KST, 태평양 날짜 2026-12-13)
+
+사용한 할당량은 1,553 units로 예산 2,024 안이다.
+
+| 실행 | units |
+| --- | --- |
+| 키 확인 | 8 |
+| 수집만 한 실행(튜닝 전) | 15 |
+| 전체 실행(검증 검색 15회) | 1,530 |
+
+전체 실행은 영상 600개, 클러스터 353개를 만들었다.
+
+| 게이트 결과 | 개수 |
+| --- | --- |
+| REJECTED | 304 |
+| HOLD | 28 |
+| PASS | 8 |
+| ABSTRACT_ONLY | 13 |
+
+사용할 수 있는 후보는 21개다(직접 8개).
+
+거부 사유 코드별 개수는 다음과 같다. 후보 하나에 코드가 여러 개 붙을 수 있다.
+
+| 코드 | 개수 |
+| --- | --- |
+| COPYRIGHTED_MEDIA | 218 |
+| REAL_PERSON | 88 |
+| UNCLASSIFIED (HOLD) | 28 |
+| NEWS_SOURCE | 23 |
+| LIVE_EVENT_FOOTAGE | 10 |
+| POLITICS_ELECTION | 10 |
+| REAL_PERSON_PRIVATE_LIFE | 8 |
+| BRAND_IP | 7 |
+| DEFAMATION_RISK | 6 |
+| TRAGEDY_DISASTER | 5 |
+| MEDICAL_CLAIM | 1 |
+
+상위 10개는 다음과 같다. 각도는 로컬 Qwen이 만들었고 10개에 138초가 걸렸다.
+
+| # | 라벨 | 점수 | 경로 | 첫 각도 |
+| --- | --- | --- | --- | --- |
+| 1 | 고양이 | 86.9 | DIRECT | 고양이, 이렇게 숨 쉬나요? |
+| 2 | 동물 | 86.2 | DIRECT | 생존을 위해 자르는 귀와 꼬리 (사실관계 의심) |
+| 3 | 호랑이 | 83.7 | DIRECT | 호랑이, 사실은 귀신인가? |
+| 4 | 나무 · 판다 | 83.3 | DIRECT | 판다의 검은 눈 패드는 왜? |
+| 5 | 상어 | 82.9 | DIRECT | 상어가 정말로 육식을 하는가? |
+| 6 | 물고기 | 76.4 | ABSTRACTED | 물고기는 잠을 잘까? |
+| 7 | 펭귄 | 76.3 | ABSTRACTED | 펭귄, 왜 귀엽지? |
+| 8 | 컴퓨터 | 71.8 | DIRECT | 컴퓨터는 생각할까? |
+| 9 | 새끼 | 66.7 | DIRECT | (각도 JSON 실패, ANGLES_PENDING) |
+| 10 | 강아지 | 66.6 | DIRECT | (각도 JSON 실패, ANGLES_PENDING) |
+
+각도 하나는 게이트 2에서 TRAGEDY_DISASTER로 걸렸다.
+
+### YouTube만으로 얻을 수 있는 것
+
+- 하루 쓸 만한 후보는 약 20개이고, 그중 바로 쓸 수 있는 DIRECT는 8개 안팎이다. 하루 인박스 10개는 채우지만 다양성이 없다. 거의 전부 동물(NATURE_ANIMAL)이다.
+- 2025-07 이후 KR 전체 인기 차트는 음악과 게임이 대부분이다. 이번 실행에서도 50개 중 47개였고 게이트 1에서 거의 다 거부된다.
+- HISTORY, SCIENCE, LANGUAGE, HERITAGE_PLACE 같은 정보 카테고리는 인기 차트에 거의 나오지 않는다. 인물·방송 클립이 대부분이다.
+- 각도 품질은 보통이고 사실이 틀린 것도 있다. 사람의 사실 확인이 꼭 필요하다.
+
+## ADR-0014 작업 상태 (이 조각 기준)
+
+| 작업 | 상태 | 비고 |
+| --- | --- | --- |
+| TT-01 데이터 모델 | 부분 | `trend_sources` 대신 `trend_runs`를 쓴다. `concept_drafts`·`projects` FK는 아직 없다. |
+| TT-02~04 다른 소스 | 안 함 | YouTube만 한다. |
+| TT-05 정규화·클러스터 | 부분 | 결정적 클러스터만 있다. 모델 병합 제안이나 엔티티 연결(Wikidata)은 없다. |
+| TT-06 게이트 1 | 부분 | 어휘와 차트 기반이다. 엔티티 검사가 없어 인물 이름은 차트·어휘로만 거른다. |
+| TT-07 각도 생성 | 부분 | 인라인 로컬 러너를 쓴다. `remote_jobs` TOPIC_ANGLE이 아니다. |
+| TT-08 점수 | YouTube 부분 완료 | 교차소스는 0이고, 전날 대비 속도는 없다. |
+| TT-09 형식 연결 | 안 함 | NARRATED_EXPLAINER 작업 공간 몫이다. claim 엔드포인트가 입구다. |
+| TT-10 브리프 | 브리프와 해시까지 | 프로젝트 생성은 없다. |
+| TT-11 인박스 웹 | 부분 | 설정 화면, 정책 재판정 버튼은 없다. |
+| TT-13 스케줄 | 부분 | BullMQ 반복 작업이 기본으로 꺼져 있다. 실제 Redis에서는 돌려 보지 않았다. |
+
+## 후속 작업
+
+- 소스를 늘린다(ADR-0014의 다른 소스). YouTube만으로는 카테고리 다양성이 없다.
+- 인물·작품 판정을 위한 엔티티 게이트(Wikidata)를 만든다.
+- 정책 버전이 바뀌면 READY 후보를 다시 판정한다. 모델 병합 제안도 붙인다.
+- 전날 관측과 비교해 실제 속도를 구한다. 지금은 시간당 조회수 대용치다.
+- 각도 품질을 높이고 사실 확인 흐름을 만든다. 카테고리 가중치와 차단 목록 설정 화면을 만든다.
+- 운영 켜기: `ACS_STORE=prisma`, `ACS_TREND_COLLECT=on`, 워크스페이스 ID와 키 설정.
