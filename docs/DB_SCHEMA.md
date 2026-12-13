@@ -4,13 +4,13 @@
 > 고치려면 원본 파일을 수정한 뒤 `pnpm --filter @acs/db docs:comments <이름>`(COMMENT ON 마이그레이션 생성) → `pnpm db:migrate` → `pnpm --filter @acs/db docs:md` 순으로 실행한다.
 > 같은 설명이 `COMMENT ON`으로 DB에 들어 있어 DataGrip 등에서도 그대로 보인다.
 
-대상: PostgreSQL 17 · 테이블 58개 · enum 42개 · 컬럼 691개
+대상: PostgreSQL 17 · 테이블 66개 · enum 51개 · 컬럼 799개
 
 ## 1. 읽는 법
 
 | 표시 | 뜻 |
 |---|---|
-| **사용 중** (26개) | 지금 런타임이 읽고 쓴다 |
+| **사용 중** (34개) | 지금 런타임이 읽고 쓴다 |
 | **읽기 전용** (15개) | 지금 런타임이 읽기만 한다. 데이터는 데모 시드로 넣으며 등록 API는 다음 단계(P1-PRODUCT-API)에서 만든다 |
 | **미사용(예약)** (17개) | 스키마만 있고 아직 어떤 코드도 쓰지 않는다 |
 | PK / FK → 테이블 / UQ | 기본 키 / 외래 키와 그 대상 / 유일 제약에 포함 |
@@ -174,6 +174,21 @@ erDiagram
 | [`landing_items`](#landing_items) | 사용 중 | 랜딩 페이지의 상품 카드 |
 | [`platform_settings`](#platform_settings) | 사용 중 | 워크스페이스별 기능 설정(파트너스 API·영상별 귀속·랜딩 공개·게시 어댑터 등) |
 
+### 트렌드 주제 발굴
+
+ADR-0014 첫 단계(YouTube Data API 단일 소스). 수집 → 정규화·클러스터 → 게이트 1·2 → 점수 → 주제 인박스(W17) → 승인 시 대본 브리프. YouTube API 데이터는 30일 뒤 삭제, 근거 제목은 7일 뒤 지운다.
+
+| 테이블 | 상태 | 설명 |
+|---|---|---|
+| [`trend_runs`](#trend_runs) | 사용 중 | 트렌드 수집 1회의 기록 |
+| [`trend_observations`](#trend_observations) | 사용 중 | 소스에서 본 관측 1건(YouTube 영상 1개, 시간 버킷 단위) |
+| [`topic_candidates`](#topic_candidates) | 사용 중 | 주제 후보(클러스터 1개, KST 날짜별 1행) |
+| [`topic_candidate_members`](#topic_candidate_members) | 사용 중 | 후보를 이루는 관측(근거 추적) |
+| [`topic_angles`](#topic_angles) | 사용 중 | 후보의 각도(로컬 모델이 고정 스키마로 채움, 후보당 최대 3개) |
+| [`topic_decisions`](#topic_decisions) | 사용 중 | 주제에 대한 사람의 결정(승인·제외·차단·카테고리 지정) |
+| [`topic_blocklist`](#topic_blocklist) | 사용 중 | 워크스페이스 차단 목록 |
+| [`topic_briefs`](#topic_briefs) | 사용 중 | 승인 시 고정한 대본 브리프(topic-brief/v1)와 설명형 형식(NARRATED_EXPLAINER)으로의 인계 기록 |
+
 ## 4. 테이블 상세
 
 ### users
@@ -257,7 +272,7 @@ erDiagram
 | `subject_type` | text |  |  |  | 권리의 대상 종류(예: 인물, 제품 이미지, 음원). 자유 텍스트. |
 | `subject_ref` | text | O |  |  | 대상을 가리키는 외부 식별자나 메모. |
 | `permission_status` | RightsStatus |  | `'PENDING'` |  | 검토 상태. APPROVED만 사용 가능하다. PENDING / REJECTED / EXPIRED면 프로젝트가 BLOCKED_RIGHTS로 멈춘다. |
-| `allowed_platforms` | text[] | O |  |  | 게시가 허용된 플랫폼 목록. 런타임 이름으로 저장한다(YOUTUBE_SHORTS, INSTAGRAM_REELS). |
+| `allowed_platforms` | text[] | O |  |  | 게시가 허용된 플랫폼 목록. 런타임 이름으로 저장한다(YOUTUBE_SHORTS, INSTAGRAM_REELS, TIKTOK, OTHER). 승인·게시 시 프로젝트가 쓰는 모든 권리 기록이 채널의 플랫폼을 포함해야 한다. |
 | `commercial_allowed` | boolean |  | `false` |  | 상업적(광고·제휴) 사용 허용 여부. 상업 목적 프로젝트는 true여야 한다. |
 | `generative_transform_allowed` | boolean |  | `false` |  | 대상을 생성형 AI로 변형·합성해도 되는지 여부. |
 | `external_transfer_allowed` | boolean |  | `false` |  | 대상을 외부(클라우드) AI API로 전송해도 되는지 여부. false면 클라우드 모델을 쓸 수 없다. |
@@ -267,6 +282,8 @@ erDiagram
 | `revoked_at` | timestamptz | O |  |  | 권리가 철회된 시각. 값이 있으면 상태와 관계없이 사용할 수 없다. |
 | `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  | 행이 처음 저장된 시각(UTC). |
 | `reviewer_id` | uuid | O |  | FK → users | 검토한 사용자(users.id). |
+
+- **CHECK**: `rights_records_allowed_platforms_check` — `((allowed_platforms <@ ARRAY['YOUTUBE_SHORTS', 'INSTAGRAM_REELS', 'TIKTOK', 'OTHER']))`
 
 ### assets
 
@@ -1501,6 +1518,201 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 
 - **유일 제약**: (`workspace_id`)
 
+### trend_runs
+
+**사용 중** · 트렌드 주제 발굴
+
+트렌드 수집 1회의 기록. 호출별 할당량 사용량(units)과 게이트 결과 개수를 남긴다. 같은 태평양 시간 날짜의 합으로 일일 예산(2,024 units)을 지킨다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK |  |
+| `workspace_id` | uuid |  |  | FK → workspaces |  |
+| `source_key` | text |  |  |  |  |
+| `trigger` | text |  |  |  |  |
+| `state` | TrendRunState |  | `'RUNNING'` |  |  |
+| `policy_version` | text |  |  |  |  |
+| `quota_day` | text |  |  |  |  |
+| `units_spent` | integer |  | `0` |  |  |
+| `calls_json` | jsonb |  |  |  |  |
+| `counts_json` | jsonb |  |  |  |  |
+| `error_code` | text | O |  |  |  |
+| `started_at` | timestamptz |  |  |  |  |
+| `finished_at` | timestamptz | O |  |  |  |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
+| `updated_at` | timestamptz |  |  |  |  |
+
+### trend_observations
+
+**사용 중** · 트렌드 주제 발굴
+
+소스에서 본 관측 1건(YouTube 영상 1개, 시간 버킷 단위). 추가 전용이며 30일 뒤 삭제한다(YouTube 개발자 정책).
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK |  |
+| `workspace_id` | uuid |  |  | FK → workspaces, UQ |  |
+| `run_id` | uuid | O |  |  |  |
+| `source_key` | text |  |  | UQ |  |
+| `external_key` | text |  |  | UQ |  |
+| `region` | text |  |  |  |  |
+| `language` | text | O |  |  |  |
+| `signal` | integer | O |  |  |  |
+| `signal_unit` | text |  |  |  |  |
+| `observed_bucket` | text |  |  | UQ |  |
+| `observed_at` | timestamptz |  |  |  |  |
+| `evidence_json` | jsonb |  |  |  |  |
+| `payload_hash` | text |  |  |  |  |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
+
+- **유일 제약**: (`workspace_id`, `source_key`, `external_key`, `observed_bucket`)
+
+### topic_candidates
+
+**사용 중** · 트렌드 주제 발굴
+
+주제 후보(클러스터 1개, KST 날짜별 1행). 게이트 상태·사유 코드·점수·근거 링크를 가진다. 48시간 안에 승인되지 않으면 EXPIRED.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK |  |
+| `workspace_id` | uuid |  |  | FK → workspaces, UQ |  |
+| `day` | text |  |  | UQ |  |
+| `cluster_key` | text |  |  | UQ |  |
+| `label` | text |  |  |  |  |
+| `keywords` | text[] | O |  |  |  |
+| `category` | TopicCategory | O |  |  |  |
+| `path` | TopicPath | O |  |  |  |
+| `gate_state` | TopicGateState |  |  |  |  |
+| `gate_codes` | text[] | O |  |  |  |
+| `policy_version` | text |  |  |  |  |
+| `first_seen_at` | timestamptz |  |  |  |  |
+| `last_seen_at` | timestamptz |  |  |  |  |
+| `signal_strength` | double precision | O |  |  |  |
+| `velocity` | double precision | O |  |  |  |
+| `source_keys` | text[] | O |  |  |  |
+| `score` | double precision | O |  |  |  |
+| `score_json` | jsonb |  |  |  |  |
+| `evidence_json` | jsonb |  |  |  |  |
+| `validation_json` | jsonb | O |  |  |  |
+| `forbidden_terms` | text[] | O |  |  |  |
+| `state` | TopicCandidateState |  | `'NEW'` |  |  |
+| `expires_at` | timestamptz |  |  |  |  |
+| `version` | integer |  | `1` |  |  |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
+| `updated_at` | timestamptz |  |  |  |  |
+
+- **유일 제약**: (`workspace_id`, `cluster_key`, `day`)
+
+### topic_candidate_members
+
+**사용 중** · 트렌드 주제 발굴
+
+후보를 이루는 관측(근거 추적). 관측이 30일 뒤 삭제되면 observation_id만 비고 영상 ID는 남는다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK |  |
+| `workspace_id` | uuid |  |  | FK → workspaces |  |
+| `candidate_id` | uuid |  |  | FK → topic_candidates, UQ |  |
+| `observation_id` | uuid | O |  | FK → trend_observations |  |
+| `external_key` | text |  |  | UQ |  |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
+
+- **유일 제약**: (`candidate_id`, `external_key`)
+
+### topic_angles
+
+**사용 중** · 트렌드 주제 발굴
+
+후보의 각도(로컬 모델이 고정 스키마로 채움, 후보당 최대 3개). 게이트 2에 걸린 각도는 REJECTED_BY_CHECK와 코드만 의미가 있다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK |  |
+| `workspace_id` | uuid |  |  | FK → workspaces |  |
+| `candidate_id` | uuid |  |  | FK → topic_candidates, UQ |  |
+| `position` | integer |  |  | UQ |  |
+| `format` | text |  |  |  |  |
+| `duration_sec` | integer |  |  |  |  |
+| `title` | text |  |  |  |  |
+| `hook` | text |  |  |  |  |
+| `beats_json` | jsonb |  |  |  |  |
+| `shortability` | text | O |  |  |  |
+| `forbidden_terms` | text[] | O |  |  |  |
+| `check_codes` | text[] | O |  |  |  |
+| `model_ref` | text |  |  |  |  |
+| `state` | TopicAngleState |  | `'DRAFT'` |  |  |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
+| `updated_at` | timestamptz |  |  |  |  |
+
+- **유일 제약**: (`candidate_id`, `position`)
+
+### topic_decisions
+
+**사용 중** · 트렌드 주제 발굴
+
+주제에 대한 사람의 결정(승인·제외·차단·카테고리 지정). 불변: 트리거가 UPDATE·DELETE를 거부한다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK |  |
+| `workspace_id` | uuid |  |  | FK → workspaces |  |
+| `candidate_id` | uuid |  |  | FK → topic_candidates |  |
+| `angle_id` | uuid | O |  |  |  |
+| `actor_id` | text |  |  |  |  |
+| `action` | TopicDecisionAction |  |  |  |  |
+| `reason_code` | text | O |  |  |  |
+| `note` | text | O |  |  |  |
+| `policy_version` | text |  |  |  |  |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
+
+- **트리거**: `topic_decisions_no_delete`, `topic_decisions_no_update` — UPDATE/DELETE를 거부한다
+
+### topic_blocklist
+
+**사용 중** · 트렌드 주제 발굴
+
+워크스페이스 차단 목록. 게이트 1·2가 읽는다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK |  |
+| `workspace_id` | uuid |  |  | FK → workspaces, UQ |  |
+| `kind` | TopicBlockKind |  |  | UQ |  |
+| `value` | text |  |  | UQ |  |
+| `reason` | text | O |  |  |  |
+| `created_by` | text |  |  |  |  |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
+
+- **유일 제약**: (`workspace_id`, `kind`, `value`)
+
+### topic_briefs
+
+**사용 중** · 트렌드 주제 발굴
+
+승인 시 고정한 대본 브리프(topic-brief/v1)와 설명형 형식(NARRATED_EXPLAINER)으로의 인계 기록. 후보당 1개. 브리프 본문·해시는 트리거로 고정되고 인계 필드만 바뀐다.
+
+| 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
+|---|---|---|---|---|---|
+| `id` | uuid |  |  | PK |  |
+| `workspace_id` | uuid |  |  | FK → workspaces |  |
+| `candidate_id` | uuid |  |  | FK → topic_candidates, UQ |  |
+| `angle_id` | uuid |  |  |  |  |
+| `decision_id` | uuid |  |  |  |  |
+| `schema` | text |  |  |  |  |
+| `brief_json` | jsonb |  |  |  |  |
+| `brief_hash` | text |  |  |  |  |
+| `consumer` | text |  |  |  |  |
+| `handoff_state` | TopicHandoffState |  |  |  |  |
+| `project_id` | uuid | O |  |  |  |
+| `consumed_at` | timestamptz | O |  |  |  |
+| `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
+| `updated_at` | timestamptz |  |  |  |  |
+
+- **유일 제약**: (`candidate_id`)
+- **트리거**: `topic_briefs_frozen`, `topic_briefs_no_delete` — UPDATE/DELETE를 거부한다
+
 ## 5. Enum
 
 | Enum | 값 | 설명 |
@@ -1546,4 +1758,13 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 | `SceneFeedbackState` | `REJECTED_BY_POLICY` `QUEUED` `DONE` `FAILED` | 장면 피드백 처리 상태. |
 | `StockStatus` | `IN_STOCK` `OUT_OF_STOCK` `UNKNOWN` | 판매 조건의 재고 상태. |
 | `Style` | `REALISTIC` `ANIMATION_3D` `ANIMATION_2D` `CINEMATIC` `MIXED` | 시각적 스타일. |
+| `TopicAngleState` | `DRAFT` `SELECTED` `REJECTED_BY_CHECK` |  |
+| `TopicBlockKind` | `TERM` `CATEGORY` |  |
+| `TopicCandidateState` | `NEW` `ANGLES_PENDING` `READY` `APPROVED` `DISMISSED` `EXPIRED` |  |
+| `TopicCategory` | `HISTORY` `SCIENCE` `NATURE_ANIMAL` `LANGUAGE` `SEASON_CULTURE` `MYTH_FOLKLORE` `HERITAGE_PLACE` `FOOD` `TECH_EXPLAINER` `SPORTS_SCIENCE` |  |
+| `TopicDecisionAction` | `APPROVE` `DISMISS` `BLOCK` `CLASSIFY` |  |
+| `TopicGateState` | `PASS` `ABSTRACT_ONLY` `HOLD` `REJECTED` `NOISE` |  |
+| `TopicHandoffState` | `WAITING_FORMAT` `READY_FOR_FORMAT` `CONSUMED` |  |
+| `TopicPath` | `DIRECT` `ABSTRACTED` |  |
 | `TrackingLinkStatus` | `ACTIVE` `EXPIRED` `DISABLED` `SOLD_OUT` | 추적 링크 상태. |
+| `TrendRunState` | `RUNNING` `SUCCEEDED` `PARTIAL` `FAILED` |  |

@@ -401,6 +401,14 @@ model Workspace {
   adComplianceReports   AdComplianceReport[]
   clientReviews         ClientReview[]
   clickEvents           ClickEvent[]
+  trendRuns             TrendRun[]
+  trendObservations     TrendObservation[]
+  topicCandidates       TopicCandidate[]
+  topicCandidateMembers TopicCandidateMember[]
+  topicAngles           TopicAngle[]
+  topicDecisions        TopicDecision[]
+  topicBlocklist        TopicBlock[]
+  topicBriefs           TopicBrief[]
   commerceReportImports CommerceReportImport[]
   revenueEvents         RevenueEvent[]
   experimentAssignments ExperimentAssignment[]
@@ -1830,4 +1838,258 @@ model PlatformSetting {
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("platform_settings")
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Trend topic discovery (ADR-0014, first slice: YouTube Data API only). Observations are API data under the YouTube
+// developer policies: deleted after 30 days, evidence titles cleared after 7 days. topic_decisions is immutable.
+
+enum TrendRunState {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum TopicCategory {
+  HISTORY
+  SCIENCE
+  NATURE_ANIMAL
+  LANGUAGE
+  SEASON_CULTURE
+  MYTH_FOLKLORE
+  HERITAGE_PLACE
+  FOOD
+  TECH_EXPLAINER
+  SPORTS_SCIENCE
+}
+
+enum TopicPath {
+  DIRECT
+  ABSTRACTED
+}
+
+enum TopicGateState {
+  PASS
+  ABSTRACT_ONLY
+  HOLD
+  REJECTED
+  NOISE
+}
+
+enum TopicCandidateState {
+  NEW
+  ANGLES_PENDING
+  READY
+  APPROVED
+  DISMISSED
+  EXPIRED
+}
+
+enum TopicAngleState {
+  DRAFT
+  SELECTED
+  REJECTED_BY_CHECK
+}
+
+enum TopicDecisionAction {
+  APPROVE
+  DISMISS
+  BLOCK
+  CLASSIFY
+}
+
+enum TopicBlockKind {
+  TERM
+  CATEGORY
+}
+
+enum TopicHandoffState {
+  WAITING_FORMAT
+  READY_FOR_FORMAT
+  CONSUMED
+}
+
+model TrendRun {
+  id            String        @id @default(uuid()) @db.Uuid
+  workspaceId   String        @map("workspace_id") @db.Uuid
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  sourceKey     String        @map("source_key")
+  trigger       String
+  state         TrendRunState @default(RUNNING)
+  policyVersion String        @map("policy_version")
+  quotaDay      String        @map("quota_day")
+  unitsSpent    Int           @default(0) @map("units_spent")
+  callsJson     Json          @map("calls_json")
+  countsJson    Json          @map("counts_json")
+  errorCode     String?       @map("error_code")
+  startedAt     DateTime      @map("started_at") @db.Timestamptz(6)
+  finishedAt    DateTime?     @map("finished_at") @db.Timestamptz(6)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, sourceKey, quotaDay])
+  @@map("trend_runs")
+}
+
+model TrendObservation {
+  id             String                 @id @default(uuid()) @db.Uuid
+  workspaceId    String                 @map("workspace_id") @db.Uuid
+  workspace      Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  runId          String?                @map("run_id") @db.Uuid
+  sourceKey      String                 @map("source_key")
+  externalKey    String                 @map("external_key")
+  region         String
+  language       String?
+  signal         Int?
+  signalUnit     String                 @map("signal_unit")
+  observedBucket String                 @map("observed_bucket")
+  observedAt     DateTime               @map("observed_at") @db.Timestamptz(6)
+  evidenceJson   Json                   @map("evidence_json")
+  payloadHash    String                 @map("payload_hash")
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  members        TopicCandidateMember[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, sourceKey, externalKey, observedBucket])
+  @@index([workspaceId, observedAt])
+  @@map("trend_observations")
+}
+
+model TopicCandidate {
+  id             String                 @id @default(uuid()) @db.Uuid
+  workspaceId    String                 @map("workspace_id") @db.Uuid
+  workspace      Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  day            String
+  clusterKey     String                 @map("cluster_key")
+  label          String
+  keywords       String[]
+  category       TopicCategory?
+  path           TopicPath?
+  gateState      TopicGateState         @map("gate_state")
+  gateCodes      String[]               @map("gate_codes")
+  policyVersion  String                 @map("policy_version")
+  firstSeenAt    DateTime               @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt     DateTime               @map("last_seen_at") @db.Timestamptz(6)
+  signalStrength Float?                 @map("signal_strength")
+  velocity       Float?
+  sourceKeys     String[]               @map("source_keys")
+  score          Float?
+  scoreJson      Json                   @map("score_json")
+  evidenceJson   Json                   @map("evidence_json")
+  validationJson Json?                  @map("validation_json")
+  forbiddenTerms String[]               @map("forbidden_terms")
+  state          TopicCandidateState    @default(NEW)
+  expiresAt      DateTime               @map("expires_at") @db.Timestamptz(6)
+  version        Int                    @default(1)
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  members        TopicCandidateMember[]
+  angles         TopicAngle[]
+  decisions      TopicDecision[]
+  briefs         TopicBrief[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, clusterKey, day])
+  @@index([workspaceId, day, gateState])
+  @@map("topic_candidates")
+}
+
+model TopicCandidateMember {
+  id            String            @id @default(uuid()) @db.Uuid
+  workspaceId   String            @map("workspace_id") @db.Uuid
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  candidateId   String            @map("candidate_id") @db.Uuid
+  candidate     TopicCandidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  observationId String?           @map("observation_id") @db.Uuid
+  observation   TrendObservation? @relation(fields: [observationId], references: [id], onDelete: SetNull)
+  externalKey   String            @map("external_key")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([candidateId, externalKey])
+  @@map("topic_candidate_members")
+}
+
+model TopicAngle {
+  id             String          @id @default(uuid()) @db.Uuid
+  workspaceId    String          @map("workspace_id") @db.Uuid
+  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  candidateId    String          @map("candidate_id") @db.Uuid
+  candidate      TopicCandidate  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  position       Int
+  format         String
+  durationSec    Int             @map("duration_sec")
+  title          String
+  hook           String
+  beatsJson      Json            @map("beats_json")
+  shortability   String?
+  forbiddenTerms String[]        @map("forbidden_terms")
+  checkCodes     String[]        @map("check_codes")
+  modelRef       String          @map("model_ref")
+  state          TopicAngleState @default(DRAFT)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@unique([candidateId, position])
+  @@map("topic_angles")
+}
+
+model TopicDecision {
+  id            String              @id @default(uuid()) @db.Uuid
+  workspaceId   String              @map("workspace_id") @db.Uuid
+  workspace     Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  candidateId   String              @map("candidate_id") @db.Uuid
+  candidate     TopicCandidate      @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  angleId       String?             @map("angle_id") @db.Uuid
+  actorId       String              @map("actor_id")
+  action        TopicDecisionAction
+  reasonCode    String?             @map("reason_code")
+  note          String?
+  policyVersion String              @map("policy_version")
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt])
+  @@map("topic_decisions")
+}
+
+model TopicBlock {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @map("workspace_id") @db.Uuid
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  kind        TopicBlockKind
+  value       String
+  reason      String?
+  createdBy   String         @map("created_by")
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, kind, value])
+  @@map("topic_blocklist")
+}
+
+model TopicBrief {
+  id           String            @id @default(uuid()) @db.Uuid
+  workspaceId  String            @map("workspace_id") @db.Uuid
+  workspace    Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  candidateId  String            @map("candidate_id") @db.Uuid
+  candidate    TopicCandidate    @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  angleId      String            @map("angle_id") @db.Uuid
+  decisionId   String            @map("decision_id") @db.Uuid
+  schema       String
+  briefJson    Json              @map("brief_json")
+  briefHash    String            @map("brief_hash")
+  consumer     String
+  handoffState TopicHandoffState @map("handoff_state")
+  projectId    String?           @map("project_id") @db.Uuid
+  consumedAt   DateTime?         @map("consumed_at") @db.Timestamptz(6)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([workspaceId, id])
+  @@unique([candidateId])
+  @@index([workspaceId, handoffState])
+  @@map("topic_briefs")
 }
