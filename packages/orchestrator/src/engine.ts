@@ -10,7 +10,7 @@ import {
 } from '@acs/compliance';
 import { type FxSnapshot, type ModelRegistry, type MockScriptOptions, LOCAL_WORKER_PROVIDER_KEY, assertExternalCallAllowed, route, usdMicrosToKrw } from '@acs/providers';
 import {
-  AD_RUBRIC, DELIVERY_SPEC, KEYFRAME_PRODUCT_CHECKS, MOTION_RUBRIC, SCENE_VISUAL_CHECKS, adSceneRubric, frameToleranceMs, keyframeProductIssues, meanQaScore, sceneVisualIssues, scoreRubric, technicalIssues,
+  AD_RUBRIC, DELIVERY_SPEC, KEYFRAME_PRODUCT_CHECKS, MOTION_RUBRIC, SCENE_VISUAL_CHECKS, adSceneRubric, frameToleranceMs, keyframeProductIssues, meanQaScore, recipeClipIssues, sceneVisualIssues, scoreRubric, technicalIssues,
 } from '@acs/quality';
 import { BEAT_EDIT_VERSION, type BeatEdit, type Renderer, buildEditSpec, lockedComposite } from '@acs/render';
 import { type PlanNode, type WorkflowTemplate, compilePlan, conditionHolds, isSupported, nextNode } from '@acs/workflows';
@@ -824,11 +824,14 @@ export class Engine {
   }
 
   /**
-   * Recipe scene QA: every clip shot is checked like a scene clip, sampling only the part of the clip the edit uses
-   * (sampleEndMs). Stills were checked at generation (keyframe product check); a held frame counts with its source clip.
-   * A scene passes when all its clip shots pass. Failures follow the project rule: one retry batch, only failed shots are
-   * regenerated (next recipe seed, the fixed repair lines of the allowed codes), passing shots, lines and captions are kept,
-   * and an unreadable answer stops the project instead of regenerating.
+   * Recipe scene QA. The hard gate is deterministic (recipe.profiles.productCheck, clip mode): on the part of each clip
+   * shot the edit uses (sampleEndMs), the product is present on sampled frames with no foreign brand and the shot's
+   * marks read, and there is no jump cut or sustained motion reversal (RECIPE_CLIP_CHECKS). Qwen (recipe.profiles.quality)
+   * runs afterwards on the same clip only as a logged hookStory note: it never gates, and an unavailable note is recorded
+   * as null. Stills were checked at generation; a held frame counts with its source clip. A scene passes when all its
+   * clip shots pass. Failures follow the project rule: one retry batch, only failed shots are regenerated (next recipe
+   * seed, the fixed repair lines of the allowed codes), passing shots, lines and captions are kept, and an unavailable
+   * check stops the project (SCENE_QA_UNAVAILABLE) instead of regenerating.
    */
   private async recipeSceneQa(p: ProjectRecord, recipe: AdRecipe): Promise<void> {
     const failedShots: { st: SceneState; shot: RecipeShot; ss: RecipeShotState }[] = [];
@@ -843,16 +846,22 @@ export class Engine {
         const product = viewAsset(shot.view!, this.recipeViews(p))!;
         const heldLater = recipe.shots.some((x) => x.kind === 'frame' && x.fromShot === shot.shotId);
         const sampleEndMs = heldLater ? shot.video!.durationMs : Math.min(shot.video!.durationMs, Math.round(shot.durationMs / (shot.stretch ?? 1)));
-        const rubric = adSceneRubric({ hasProductReference: true, hasClaims: s.claimIds.length > 0, isCta: s.purpose === 'CTA' });
         const roles = { [ss.media.sha256]: 'video', [product]: 'product_reference' };
-        const a = await this.call(p, { nodeKey: 'scene_qa', sceneId: s.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [ss.media.sha256],
-          providerPrompt: this.sceneQaPrompt(p, s, rubric, true, { expectedMotion: shot.video!.prompt }), inputRoles: roles, localInputAssetIds: Object.keys(roles),
-          options: { rubric: 'AD', sceneId: s.sceneId, shotId: shot.shotId, sampleEndMs }, generationNo: st.generationNo, modelKey: recipe.profiles.quality });
-        const j = (a.json ?? {}) as { hardFails?: string[]; rubric?: Record<string, number> };
-        const hardFails = Array.isArray(j.hardFails) && j.hardFails.every((code) => typeof code === 'string' && code.trim()) ? j.hardFails : ['QA_INVALID_RESPONSE'];
-        const r = scoreRubric(rubric, j.rubric ?? {}, hardFails);
-        if (!hardFails.length && r.score === null) hardFails.push('QA_INVALID_RESPONSE');
-        ss.qa = { passed: hardFails.length === 0 && r.score !== null, score: r.score, hardFails };
+        const unavailable = [`SCENE_QA_UNAVAILABLE:${shot.shotId}`];
+        let a: Artifact;
+        try {
+          a = await this.call(p, { nodeKey: 'scene_qa', sceneId: s.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [ss.media.sha256, product],
+            inputRoles: roles, localInputAssetIds: Object.keys(roles),
+            options: { rubric: 'AD_CLIP', sceneId: s.sceneId, shotId: shot.shotId, sampleEndMs, requiredMarks: shot.keyframe!.marks ?? [] },
+            generationNo: st.generationNo, modelKey: recipe.profiles.productCheck });
+        } catch (e) {
+          if (e instanceof Halt && e.state === 'BLOCKED_UNSUPPORTED' && e.reasons[0] === 'NO_RUNNABLE_MODEL:QUALITY_CHECK') throw new Halt('FAILED', [...unavailable, ...e.reasons.slice(1)]);
+          throw e;
+        }
+        const j = (a.json ?? {}) as { hardFails?: unknown };
+        if (!Array.isArray(j.hardFails) || !j.hardFails.every((c) => typeof c === 'string')) throw new Halt('FAILED', unavailable);
+        const hardFails = recipeClipIssues(j.hardFails as string[]);
+        ss.qa = { passed: hardFails.length === 0, score: null, hardFails, modelKey: a.modelKey, hookStory: await this.hookStoryNote(p, s, st, shot, ss, product, sampleEndMs, recipe) };
         if (!ss.qa.passed) failedShots.push({ st, shot, ss });
       }
     }
@@ -861,21 +870,10 @@ export class Engine {
       const st = p.scenes[s.sceneId]!;
       const shots = recipe.shots.filter((x) => x.sceneId === s.sceneId).flatMap((x) => (x.kind === 'clip' ? [x] : x.kind === 'frame' ? recipe.shots.filter((y) => y.shotId === x.fromShot) : []));
       const states = shots.map((x) => p.scenes[x.sceneId]!.shots![x.shotId]!);
-      const scores = states.map((x) => x.qa?.score).filter((x): x is number => typeof x === 'number');
       const hardFails = [...new Set(states.flatMap((x) => x.qa?.hardFails ?? []))];
-      st.qa = { passed: states.every((x) => x.qa?.passed), score: scores.length ? meanQaScore(scores) : null, hardFails };
+      st.qa = { passed: states.every((x) => x.qa?.passed), score: null, hardFails };
     }
-    if (!failedShots.length) {
-      const scored = Object.values(p.scenes).filter((scene) => scene.qa?.score != null);
-      const mean = meanQaScore(scored.map((scene) => scene.qa!.score!));
-      if ((mean ?? AD_RUBRIC.passScore) >= AD_RUBRIC.passScore) return;
-      for (const scene of scored.filter((x) => x.qa!.score! < AD_RUBRIC.passScore)) {
-        for (const shot of recipe.shots.filter((x) => x.sceneId === scene.sceneId && x.kind === 'clip')) failedShots.push({ st: scene, shot, ss: scene.shots![shot.shotId]! });
-      }
-      if (!failedShots.length) throw new Halt('FAILED', [`SCENE_QA_SCORE:${mean}<${AD_RUBRIC.passScore}`]);
-    }
-    const invalid = failedShots.filter((f) => f.ss.qa?.hardFails.includes('QA_INVALID_RESPONSE'));
-    if (invalid.length) throw new Halt('FAILED', invalid.map((f) => `SCENE_QA_UNAVAILABLE:${f.shot.shotId}`));
+    if (!failedShots.length) return;
     if (p.qaRetries >= MAX_QA_RETRIES_PER_PROJECT) throw new Halt('FAILED', failedShots.map((f) => `SCENE_QA_FAILED:${f.shot.shotId}:${f.ss.qa?.hardFails.join('+') || f.ss.qa?.score}`));
     p.qaRetries += 1;
     for (const st of new Set(failedShots.map((f) => f.st))) {
@@ -896,6 +894,25 @@ export class Engine {
     this.setState(p, 'GENERATING', ['QA_RETRY']);
     this.reopen(p, ['generate', 'scene_qa']);
     p.plan!.nodes.find((n) => n.key === 'scene_qa')!.status = 'PENDING';
+  }
+
+  /**
+   * Logged note only: the Qwen scene QA's hookStory score for a recipe clip. Never a gate, never read back into a prompt;
+   * a missing model or an unreadable answer is recorded as null.
+   */
+  private async hookStoryNote(p: ProjectRecord, s: Storyboard['scenes'][number], st: SceneState, shot: RecipeShot, ss: RecipeShotState, product: string, sampleEndMs: number, recipe: AdRecipe): Promise<number | null> {
+    const rubric = adSceneRubric({ hasProductReference: true, hasClaims: s.claimIds.length > 0, isCta: s.purpose === 'CTA' });
+    const roles = { [ss.media!.sha256]: 'video', [product]: 'product_reference' };
+    try {
+      const a = await this.call(p, { nodeKey: 'scene_qa', sceneId: s.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [ss.media!.sha256],
+        providerPrompt: this.sceneQaPrompt(p, s, rubric, true, { expectedMotion: shot.video!.prompt }), inputRoles: roles, localInputAssetIds: Object.keys(roles),
+        options: { rubric: 'AD', sceneId: s.sceneId, shotId: shot.shotId, sampleEndMs }, generationNo: st.generationNo, modelKey: recipe.profiles.quality });
+      const v = (a.json as { rubric?: Record<string, unknown> } | undefined)?.rubric?.hookStory;
+      return typeof v === 'number' && v >= 0 && v <= 5 ? v : null;
+    } catch (e) {
+      if (e instanceof Halt && e.state === 'BLOCKED_UNSUPPORTED') return null;
+      throw e;
+    }
   }
 
   /** The scene QA instruction (fixed text + scene data as JSON context). */
@@ -1008,7 +1025,9 @@ export class Engine {
     const pass = isCommercial(p.request.purpose) ? AD_RUBRIC.passScore : MOTION_RUBRIC.passScore;
     // Fully deterministic renders (STATIC_MOTION) have no model-scored scene; they pass on the technical gate and go to human review.
     const scored = Object.values(p.scenes).some((s) => !s.composite);
-    p.finalQa = { technical, score, passed: technical.length === 0 && (scored ? score !== null && score >= pass : true) };
+    // Recipe ads are gated by the deterministic scene checks (no model score): every scene must have passed them.
+    const recipeGate = this.recipeOf(p) ? Object.values(p.scenes).every((s) => s.qa?.passed) : null;
+    p.finalQa = { technical, score, passed: technical.length === 0 && (recipeGate ?? (scored ? score !== null && score >= pass : true)) };
     if (technical.length) throw new Halt('FAILED', technical.map((t) => `FINAL_QA:${t}`));
     if (!p.finalQa.passed) throw new Halt('FAILED', [`FINAL_QA_SCORE:${score}<${pass}`]);
   }

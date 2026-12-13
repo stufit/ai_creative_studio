@@ -135,9 +135,9 @@ describe('ad recipe (APPROVED_GENERATIVE)', () => {
     let fail = true;
     const r = recipeRig({
       quality: (req) => {
-        if (req.options.rubric !== 'AD' || req.options.shotId !== target.shotId || !fail) return undefined;
+        if (req.options.rubric !== 'AD_CLIP' || req.options.shotId !== target.shotId || !fail) return undefined;
         fail = false;
-        return { hardFails: ['MOTION_DISCONTINUITY'], rubric: { productAccuracy: 5, claimDisclosure: 5, hookStory: 5, mediaQuality: 1, cta: 5 } };
+        return { hardFails: ['MOTION_DISCONTINUITY'], rubric: { productAccuracy: 5, motionContinuity: 0 } };
       },
     });
     const p = await createAndRun(r, recipeAd());
@@ -154,6 +154,45 @@ describe('ad recipe (APPROVED_GENERATIVE)', () => {
     const retry = videos.filter((c) => c.options.shotId === target.shotId)[1]!;
     expect(retry.prompt).toContain(target.video!.prompt);
     expect(retry.prompt).toContain('Regenerate only this shot');
+  });
+
+  it('scene QA gates on the deterministic clip check; the Qwen answer is only a hookStory note', async () => {
+    const r = recipeRig({
+      quality: (req) => req.options.rubric === 'AD'
+        ? { hardFails: ['PRODUCT_IDENTITY_CHANGED', 'free text from the VLM'], rubric: { productAccuracy: 0, hookStory: 3, mediaQuality: 0, claimDisclosure: 0, cta: 0 } }
+        : undefined,
+    });
+    const p = await createAndRun(r, recipeAd());
+    const live = await r.studio.getProject(DEMO.operator, p.id) as any;
+    expect(live.state, JSON.stringify(live.stateReasons)).toBe('REVIEW_REQUIRED');
+    expect(live.qaRetries).toBe(0);
+    const clipChecks = calls(r, 'QUALITY_CHECK').filter((c) => c.options.rubric === 'AD_CLIP');
+    const clips = R.shots.filter((s) => s.kind === 'clip');
+    expect(clipChecks.map((c) => c.options.shotId)).toEqual(clips.map((s) => s.shotId));
+    expect(clipChecks.every((c) => c.modelKey === R.profiles.productCheck && c.prompt === undefined && typeof c.options.sampleEndMs === 'number')).toBe(true);
+    for (const c of clipChecks) expect(c.options.requiredMarks).toEqual(clips.find((s) => s.shotId === c.options.shotId)!.keyframe!.marks ?? []);
+    const shotQa = clips.map((s) => live.scenes[s.sceneId].shots[s.shotId].qa);
+    expect(shotQa.every((q: any) => q.passed && q.hookStory === 3 && q.modelKey === R.profiles.productCheck)).toBe(true);
+    expect(calls(r, 'IMAGE_TO_VIDEO')).toHaveLength(clips.length);
+    expect(r.providers['mock-local']!.submits.some((s) => String(s.prompt).includes('free text'))).toBe(false);
+  });
+
+  it('an unavailable clip check ends FAILED SCENE_QA_UNAVAILABLE without regenerating anything', async () => {
+    const r = recipeRig({ quality: (req) => (req.options.rubric === 'AD_CLIP' ? { verdict: 'fine' } : undefined) });
+    const p = await createAndRun(r, recipeAd());
+    const live = await r.studio.getProject(DEMO.operator, p.id) as any;
+    expect(live.state).toBe('FAILED');
+    expect(live.stateReasons[0]).toMatch(/^SCENE_QA_UNAVAILABLE:/);
+    expect(calls(r, 'IMAGE_TO_VIDEO')).toHaveLength(R.shots.filter((s) => s.kind === 'clip').length);
+  });
+
+  it('an unreadable Qwen note is logged as null and does not stop the project', async () => {
+    const r = recipeRig({ quality: (req) => (req.options.rubric === 'AD' ? { verdict: 'fine' } : undefined) });
+    const p = await createAndRun(r, recipeAd());
+    const live = await r.studio.getProject(DEMO.operator, p.id) as any;
+    expect(live.state, JSON.stringify(live.stateReasons)).toBe('REVIEW_REQUIRED');
+    const first = R.shots.find((s) => s.kind === 'clip')!;
+    expect(live.scenes[first.sceneId].shots[first.shotId].qa.hookStory).toBeNull();
   });
 
   it('a line whose STT round trip differs is replaced by the next seed', async () => {

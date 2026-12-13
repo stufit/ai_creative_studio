@@ -42,7 +42,7 @@
     },
     {
       "profileKey": "applevision.productcheck",
-      "profileRevision": "2026-12-13.1",
+      "profileRevision": "2026-12-13.2",
       "executionBackend": "LOCAL_CLI",
       "capabilities": ["QUALITY_CHECK"],
       "inputRoles": {"QUALITY_CHECK": ["video", "product_reference"]},
@@ -60,6 +60,10 @@
       "options": {
         "maxFullDistance": 1.05,
         "markMaxEdits": 1,
+        "clipMarkMinFrames": 3,
+        "clipMaxStepDistance": 0.40,
+        "clipMaxReversal": 0.48,
+        "clipReversalWindow": 6,
         "foreignBrands": ["SONY", "GOPRO", "INSTA360", "CANON", "NIKON", "SAMSUNG", "FUJIFILM", "PANASONIC", "XIAOMI", "HUAWEI", "ZHIYUN", "FEIYU", "AKASO", "APPLE", "IPHONE"]
       },
       "timeoutSec": 180,

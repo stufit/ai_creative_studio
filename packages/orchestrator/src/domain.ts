@@ -53,7 +53,8 @@ export interface RecipeShotState {
   keyframe?: MediaRef;
   keyframeCheck?: { seed: number; passed: boolean; codes: string[]; referenceAssetId: string; referenceSha256: string; modelKey?: string };
   media?: MediaRef;
-  qa?: { passed: boolean; score: number | null; hardFails: string[] };
+  /** modelKey: the deterministic check that gated; hookStory: Qwen's logged note (never a gate, null when unavailable). */
+  qa?: { passed: boolean; score: number | null; hardFails: string[]; modelKey?: string; hookStory?: number | null };
 }
 export interface ProjectRecord {
   id: string; workspaceId: string; createdBy: string; request: ProjectRequest; state: ProjectState; stateReasons: string[]; version: number;
