@@ -1519,7 +1519,7 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 | `DestinationKind` | `PROFILE` `LANDING` `SHOP_TAG` `CLIENT_HANDOFF` `DESCRIPTION_URL` | CTA 목적지의 종류. DESCRIPTION_URL은 클릭할 수 없어 사용이 거부된다. |
 | `ExecutionLocation` | `LOCAL` `CLOUD` | 모델 실행 위치. LOCAL(로컬 GPU) / CLOUD(외부 API). |
 | `ExecutionMode` | `LOCAL_ONLY` `CLOUD_ONLY` `HYBRID` | AI 실행 위치 정책. LOCAL_ONLY / CLOUD_ONLY / HYBRID. |
-| `Format` | `DRAMA` `COMEDY` `DANCE` `UGC` `MINIATURE` `PRODUCT_SHOWCASE` `SITCOM` `WHAT_IF` | 제작 형식. 목적·스타일과 독립적으로 고른다. 현재 실행 가능한 조합은 OWN_PRODUCT×PRODUCT_SHOWCASE, OWN_PRODUCT×MINIATURE, ENTERTAINMENT×DANCE다. |
+| `Format` | `DRAMA` `COMEDY` `DANCE` `UGC` `MINIATURE` `PRODUCT_SHOWCASE` `SITCOM` `WHAT_IF` | 제작 형식. 목적·스타일과 독립적으로 고른다. 현재 실행 가능한 조합은 OWN_PRODUCT×PRODUCT_SHOWCASE, OWN_PRODUCT×MINIATURE, ENTERTAINMENT×DANCE, ENTERTAINMENT×WHAT_IF(설명형 `NARRATED_EXPLAINER`, `input.topicBrief` 필수)다. |
 | `ImportStatus` | `DRY_RUN` `COMMITTED` `REJECTED` | 수익 보고서 가져오기의 상태. |
 | `InfoSource` | `PARTNERS_API` `MANUAL` | 상품 정보 출처. PARTNERS_API / MANUAL. 스크래핑은 없다. |
 | `JobState` | `QUEUED` `RUNNING` `SUCCEEDED` `FAILED` `CANCELED` `BLOCKED` `SKIPPED` | 논리적 생성 요청의 상태. 런타임은 QUEUED / SUCCEEDED / FAILED만 쓴다. |

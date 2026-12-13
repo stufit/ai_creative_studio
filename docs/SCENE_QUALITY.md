@@ -1,6 +1,6 @@
 # 장면 품질과 부분 재생성
 
-자동 제작의 `plan → generate / motion → scene_qa → render` 흐름에 적용한다. 현재 실행 가능한 프로젝트는 예능 댄스 쇼츠와 자사 제품 쇼케이스·미니어처 광고다. 새 제작 형식의 지원 여부는 실행 매트릭스에서 관리한다.
+자동 제작의 `plan → generate / motion → scene_qa → render` 흐름에 적용한다. 현재 실행 가능한 프로젝트는 예능 댄스 쇼츠, 설명형 쇼츠(`ENTERTAINMENT × WHAT_IF`, `NARRATED_EXPLAINER`)와 자사 제품 쇼케이스·미니어처 광고다. 새 제작 형식의 지원 여부는 실행 매트릭스에서 관리한다.
 
 ## 생성 지시와 시각 QA
 
@@ -118,6 +118,26 @@ Qwen 3.5 9B 시각 QA는 사람이 통과시킨 키프레임 15장을 전부(프
 - 버린 클립 s08·s12a·s13(kf13_g 시드 42)과 kf13 시드 43~46 후보는 모두 통과한다. 이야기 때문에 버렸거나 육안으로 제품이 안정된 클립이다.
 
 측정 원자료와 대조군 영상은 `~/AIStudio/cache/v2-ad/clipcheck`, `~/AIStudio/cache/v2-ad/sceneqa/ctl`에 있다(저장소에 넣지 않는다).
+
+### 설명형 쇼츠 (ENTERTAINMENT × WHAT_IF, NARRATED_EXPLAINER)
+
+입력은 사람이 승인한 주제 브리프 `topic-brief/v1`(`project.input.topicBrief`, `packages/contracts/src/topic-brief.ts`)다. 엔진 코드는 `packages/orchestrator/src/explainer`에 있다.
+
+- **골격**: 엔진이 정한다(`explainerSkeleton`). 브리프 비트 순서는 훅 → 사실·반전 4–7개 → 결론이고, CTA는 엔진이 붙인다. 훅 0–2초(화면에 질문), CTA 2.5초(고정 문구 "매일 상식, 팔로우하고 받아 보세요!"), 나머지는 비트에 고르게 나눈다. 길이는 20–30초, 기본 25초다.
+- **대본**: `qwen35.9b.mlx`가 비트마다 `narration`(한국어 한 줄)과 `visual`(영어 그림 설명) 두 칸만 채운다(`explainerFillPrompt`). 프롬프트에는 브리프의 구조화 필드만 데이터로 들어가고 출처 URL·제목은 들어가지 않는다. 비트별 검사(`beatIssues`): 음절 상한(비트 길이 × 7.5음절/초; 실측 8.7음절/초 아래. 처음 둔 5.5는 실기 첫 실행에서 힌트를 그대로 옮긴 20–26음절 줄을 모두 막았다), 주제 게이트(TOPIC_GATE), 브리프 금지어(정규화·초성 포함), 그림 설명의 글자·로고·실존 인물 요청과 비영어(`VISUAL_NOT_ENGLISH`; 같은 실행에서 Qwen이 그림 설명을 한국어로 썼다). 실패한 비트만 고정 수정 문장(`SCRIPT_REPAIR`)으로 한 번 더 채우고, 통과한 비트는 유지한다. 그래도 실패하면 `BLOCKED_POLICY`(`EXPLAINER_SCRIPT:<장면>:<코드>`)다.
+- **음성**: Supertonic 3(`supertonic3.ko`, F4, 속도 1.3). 줄마다 Whisper(`whisper.local`)로 되받아 CER 0.1 이하만 받는다(시드 0–5). 받은 테이크 길이로 장면을 다시 나눈다(`retime`, 총 길이 유지, 훅 2.0–3.5초). 어느 줄이 슬롯에 들어가지 않으면 그림을 만들기 전에 실패한다.
+- **그림**: 비트마다 FLUX(`flux2.klein4b.mlx`, 704×1280) 키프레임을 고정 일러스트 템플릿으로 만든다(제품 참조 없음, 실존 인물·로고·글자 없음). 키프레임은 결정적 검사(`applevision.scenecheck`, 아래)로 `FOREIGN_TEXT`를 보고, 실패하면 다음 시드(7, 107, 207)로 바꾼다. 통과한 키프레임에서 LTX Q8(`ltx25.mlx.q8`, 704×1280, 24fps, ≤5초) 클립을 만든다. 슬롯이 5초보다 길면 최대 1.6배 늦추거나 마지막 부분을 잡는다.
+- **장면 QA**: 클립은 결정적 검사로만 본다. 코드는 `MOTION_DISCONTINUITY`(점프 컷, 지속 역방향 흐름; 광고 클립 검사와 같은 기준 0.40 / 0.48)와 `FOREIGN_TEXT`(브랜드 목록 또는 브리프 금지어 중 영문 항목이 OCR로 읽힘)다. 제품 검사는 적용하지 않는다. 검수 모델 자유 텍스트는 없다.
+- **재생성**: 실패 클립만 한 묶음으로 다시 만든다(프로젝트당 1회, `MAX_QA_RETRIES_PER_PROJECT`). 수정 지시는 허용 코드의 고정 문장만 쓴다. `FOREIGN_TEXT`면 키프레임부터 다시 만든다. 통과한 장면, 대사·음성·자막은 다시 호출하지 않는다.
+- **켄 번스 대체**: 재시도 뒤에도 실패한 비트는 그 비트의 (검사를 통과한) 키프레임 정지 화면에 줌 이동을 걸어 쓴다. 장면 상태에 `fallback {kind: KEN_BURNS, codes, clipSha256, generationNo}`를 남기고 감사 이벤트 `scene.ken_burns_fallback`을 기록하며, 검수 화면의 대사·출처 카드와 체크리스트("정지 화면 대체")에 표시한다. 검사 응답을 판정할 수 없으면 대체하지 않고 `SCENE_QA_UNAVAILABLE:<장면>`으로 실패한다.
+- **편집**: 비트 편집(`EditSpec.beat`), 훅 자막 태그, 단어 자막, 컷마다 whoosh, 결론 ding, CTA pop, BGM `lofi-up-sting-120`(gain 0.2), AI 생성 고지.
+- **검수·승인**: 검수 화면은 줄마다 그 비트의 출처 링크, 클립/켄 번스 여부, 실패 코드를 보여준다. `HISTORY`·`MYTH_FOLKLORE` 브리프는 "사실 확인함" 체크 없이 승인할 수 없다(409 `FACT_CHECK_REQUIRED`). 브리프 해시(`topicBriefHash`)는 승인 바인딩 스냅샷에 들어간다.
+
+ADR-0014(브랜치 `stufit/docs-trend-topics`)의 초안은 "정지 키프레임 패닝·줌 기본, LTX는 빈 장소 샷 1개 이하"였다. 이번 구현은 작업 지시대로 비트마다 LTX 클립을 만들고 검사 실패 시에만 켄 번스로 대체한다. 카테고리별 `keyframeSource=MANUAL_UPLOAD`(Flow 수동 업로드)는 아직 없다.
+
+#### 설명형 장면 검사 (`applevision.scenecheck`)
+
+광고 제품 검사와 같은 컴파일 도구(`tools/productcheck`)를 쓰고 제품 측정은 무시한다(`runners/apple_vision_scenecheck.py`). 정지 이미지는 OCR만, 클립은 `[0, sampleEndMs)` 프레임 5장 OCR과 1/12초 간격 특징 거리·광류를 본다. 브랜드 목록은 프로필 `options.brands`, 브리프 금지어는 `parameters.forbiddenText`(영문·숫자가 있는 항목 최대 8개)로 받는다. 3자 이하 용어는 OCR 단어 단위로만 맞춘다("LG"가 "ALGEBRA"에 걸리지 않게). 실측(M1 Max, 2026-12-13): 정지 0.75초·RSS 79 MB, 3초 클립 7.6초·RSS 245 MB.
 
 ## 자동 재생성
 

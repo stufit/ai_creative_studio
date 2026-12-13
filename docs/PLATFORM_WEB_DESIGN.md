@@ -51,7 +51,7 @@
 
 ### 1.3 지원 범위 표시 원칙
 
-현재 실행 매트릭스에서 실행 가능한 조합은 `OWN_PRODUCT × PRODUCT_SHOWCASE`, `OWN_PRODUCT × MINIATURE`, `ENTERTAINMENT × DANCE`다(DB_SCHEMA `Format` enum 설명). 위저드와 자동화 규칙은 **서버가 돌려준 지원 조합만** 선택지로 보여준다. `AFFILIATE`는 P1-AFFILIATE·P1-FORMATS가 통과한 뒤 메뉴에서 열린다. 그전까지 상품 등록(제휴 상품)과 추적 링크 화면은 열리지만 "제휴 광고 만들기" 버튼은 보이지 않는다. 미지원 조합을 회색 비활성으로 보여주지도 않는다(설명이 필요하면 설정 > 기능 상태 페이지 한 곳에만 표시).
+현재 실행 매트릭스에서 실행 가능한 조합은 `OWN_PRODUCT × PRODUCT_SHOWCASE`, `OWN_PRODUCT × MINIATURE`, `ENTERTAINMENT × DANCE`, `ENTERTAINMENT × WHAT_IF`(설명형 쇼츠 `NARRATED_EXPLAINER`, 2026-12-13 개방)다(DB_SCHEMA `Format` enum 설명). 설명형 쇼츠는 위저드 ③단계에서 주제 브리프(`topic-brief/v1`: 분류, 제목, 훅, 비트별 힌트·출처 번호, 출처, 금지어, 음성; JSON 붙여넣기 가능)를 입력하고, 시안은 브리프 비트로 고정된 1종이다. 검수 화면에는 "대사와 출처" 카드(줄별 출처 링크, 클립/켄 번스 대체 표시)가 붙고, 역사·신화 분류는 "사실 확인함" 체크가 있어야 승인된다(없으면 409 `FACT_CHECK_REQUIRED`). 위저드와 자동화 규칙은 **서버가 돌려준 지원 조합만** 선택지로 보여준다. `AFFILIATE`는 P1-AFFILIATE·P1-FORMATS가 통과한 뒤 메뉴에서 열린다. 그전까지 상품 등록(제휴 상품)과 추적 링크 화면은 열리지만 "제휴 광고 만들기" 버튼은 보이지 않는다. 미지원 조합을 회색 비활성으로 보여주지도 않는다(설명이 필요하면 설정 > 기능 상태 페이지 한 곳에만 표시).
 
 ## 2. 핵심 개념
 

@@ -95,7 +95,7 @@
       },
       "timeoutSec": 180,
       "enabled": true,
-      "smokeStatus": "NOT_RUN"
+      "smokeStatus": "PASS"
     },
     {
       "profileKey": "qwen35.9b.mlx",

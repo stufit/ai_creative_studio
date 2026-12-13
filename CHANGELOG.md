@@ -1,3 +1,12 @@
+# 설명형 쇼츠 개방 (2026-12-13)
+
+- 실행 매트릭스에 `ENTERTAINMENT × WHAT_IF`(변형 `NARRATED_EXPLAINER`)를 연다(소유자 결정 2026-12-13, ADR-0014 결정 5, TT-09). 입력은 주제 브리프 `topic-brief/v1`(`project.input.topicBrief`, WHAT_IF에서 필수·그 외 금지, `project.schema.json` 추가형 변경)이다. 20–30초(기본 25초): 훅 질문 0–2초, 비트 4–7개, 결론, CTA "매일 상식, 팔로우하고 받아 보세요!".
+- 대본은 Qwen 3.5 9B가 비트별 내레이션·그림 설명 두 칸만 채운다. 음절 상한, 주제 게이트, 브리프 금지어, 실패 비트만 고정 수정 문장으로 1회 재시도. 출처는 프롬프트에 들어가지 않고 검수 화면에만 나온다.
+- 그림은 비트마다 로컬 FLUX 키프레임(704×1280, 일러스트, 제품·실존 인물·로고 없음) → LTX Q8 클립. 결정적 검사 `applevision.scenecheck`(새 프로필·런너, `parameters.forbiddenText` 추가)로 `FOREIGN_TEXT`·`MOTION_DISCONTINUITY`를 본다. 실패 클립은 프로젝트당 한 묶음 재생성 뒤에도 실패하면 키프레임 켄 번스로 대체하고 그 사실을 기록·표시한다.
+- 음성 Supertonic 3 F4(속도 1.3) + Whisper CER 검사, 테이크 길이로 재배분. BGM·효과음·단어 자막·AI 생성 고지.
+- 웹: 위저드 ③단계 브리프 편집기(JSON 붙여넣기), 시안 1종 고정. 검수 화면 "대사와 출처" 카드, 역사·신화 분류는 "사실 확인함" 없이 승인 불가(409 `FACT_CHECK_REQUIRED`).
+- 아직 없음: 카테고리별 수동 Flow 키프레임 업로드(`keyframeSource`), 브리프 저장·ID 참조(TT-10), 트렌드 인박스 연결. ADR-0014의 "정지 키프레임 기본, LTX 1샷 이하" 초안과 달리 비트마다 LTX를 쓰고 실패 시에만 켄 번스로 대체한다(작업 지시).
+
 # 원격 GPU 워커 설계 (2026-12-13)
 
 - [ADR-0013](docs/adr/0013-remote-gpu-worker.md)(제안): 웹·API·DB·큐·게시는 소유자 Oracle Cloud 서버에서, 모델 추론과 FFmpeg 렌더는 소유자 Mac에서 돌린다. Mac은 인바운드 포트 없이 아웃바운드 HTTPS로 작업을 lease한다(PostgreSQL `remote_jobs`, lease 60초, renew 20초, fencing, 멱등 키, 15분 재회수). Tailscale·WireGuard로 현재 HTTP 어댑터를 재사용하는 안은 임시 시연용으로만 남겼다.
