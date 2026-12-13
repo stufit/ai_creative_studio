@@ -6,6 +6,12 @@
  *
  *   node scripts/explainer-flow.mjs --base http://127.0.0.1:3110 [--brief project.examples.json#entertainment_explainer]
  *     [--out .data/explainer-flow] [--wait-min 120] [--email operator@demo.local]
+ *
+ * Inbox mode (topic inbox → claim with sources → project): 주제 인박스 → 각도 승인 → (선택) 출처가 뒷받침하지 않는 제작
+ * 요청이 거부되는지 → 출처·발췌를 붙인 제작 요청 → 제작 보드 → REVIEW_REQUIRED → 검수 재생.
+ *
+ *   node scripts/explainer-flow.mjs --base http://127.0.0.1:3210 --inbox 호랑이 --angle "호랑이 눈, 무엇이 달라?"
+ *     --claim .data/inbox-run/claim-tiger.json [--unbacked .data/inbox-run/claim-tiger-unbacked.json]
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,11 +29,15 @@ const chrome = opt('chrome', '/Applications/Google Chrome.app/Contents/MacOS/Goo
 const port = Number(opt('port', '9335'));
 const waitMin = Number(opt('wait-min', '120'));
 const [briefFile, briefKey] = opt('brief', 'project.examples.json#entertainment_explainer').split('#');
+const inboxLabel = opt('inbox', null);
+const angleTitle = opt('angle', null);
+const claimFile = opt('claim', null);
+const unbackedFile = opt('unbacked', null);
 const until = null;
 const headful = flag('headful');
 mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const brief = (() => { const j = JSON.parse(readFileSync(resolve(briefFile), 'utf8')); return briefKey ? j[briefKey].input.topicBrief : j; })();
+const brief = inboxLabel ? null : (() => { const j = JSON.parse(readFileSync(resolve(briefFile), 'utf8')); return briefKey ? j[briefKey].input.topicBrief : j; })();
 const t0all = Date.now();
 
 // ------------------------------------------------------------------ chrome + CDP
@@ -248,7 +258,47 @@ await step('1 login', [], async () => {
   S.me = true;
 });
 
-await step('2 새 영상: 엔터 × 만약에 + 브리프', ['me'], async () => {
+if (inboxLabel) {
+  const pasteClaim = async (file) => {
+    if (!(await inPage(() => !!document.querySelector('[role=dialog] details[open]')))) await click('JSON으로 붙여넣기', { selector: 'summary' });
+    await fill('제작 요청 JSON 붙여넣기', readFileSync(resolve(file), 'utf8'));
+    await click('JSON 적용');
+  };
+  await step('2 주제 인박스: 각도 승인', ['me'], async () => {
+    await go('/topics');
+    await waitText(inboxLabel);
+    await shot('inbox');
+    await click('이 각도로 승인', { near: angleTitle ?? inboxLabel });
+    await waitText('제작은 출처·발췌를 붙인 뒤');
+    await click('승인', { selector: '[role=dialog] button' });
+    await waitText('출처 붙여 설명형으로 제작');
+    await shot('inbox-approved');
+    S.approved = true;
+  });
+  await step('3 출처 붙여 제작 요청 → 제작 시작', ['approved'], async () => {
+    await click('출처 붙여 설명형으로 제작');
+    await waitText('출처 확인 후 제작 시작');
+    await shot('claim-sheet');
+    let refused = null;
+    if (unbackedFile) {
+      await pasteClaim(unbackedFile);
+      await click('출처 확인 후 제작 시작');
+      await waitText('아무것도 만들지 않았습니다');
+      refused = await inPage(() => [...document.querySelectorAll('[role=dialog] li')].map((x) => x.innerText).join(' | '));
+      await shot('claim-refused');
+    }
+    await pasteClaim(claimFile);
+    await shot('claim-filled');
+    await click('출처 확인 후 제작 시작');
+    const p = await waitUrl(/^\/board\?highlight=/, 60000);
+    S.projectId = decodeURIComponent(p.split('highlight=')[1]);
+    S.startedAt = Date.now();
+    writeFileSync(join(out, 'project-id.txt'), S.projectId);
+    return `${S.projectId}${refused ? ` (refused first: ${refused})` : ''}`;
+  });
+}
+
+if (!inboxLabel) await step('2 새 영상: 엔터 × 만약에 + 브리프', ['me'], async () => {
   await go('/new');
   // Right after a dev-server start the first click can land before hydration: click until the radio is checked.
   await waitFor('purpose selected', async () => {
@@ -277,7 +327,7 @@ await step('2 새 영상: 엔터 × 만약에 + 브리프', ['me'], async () => 
   S.concepts = true;
 });
 
-await step('3 시안 선택 → 제작 시작', ['concepts'], async () => {
+if (!inboxLabel) await step('3 시안 선택 → 제작 시작', ['concepts'], async () => {
   await click('이 시안으로 영상 만들기', { near: '시안 A' });
   await waitText('예산 예약하고 생성 시작');
   await click('예산 예약하고 생성 시작');
