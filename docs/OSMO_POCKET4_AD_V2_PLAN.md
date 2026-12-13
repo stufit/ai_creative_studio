@@ -10,8 +10,10 @@
 | A. 시나리오 3안과 추천 | 이 문서. 소유자 선택 대기 |
 | 이미지 | **소유자가 Google Flow(Nano Banana)에서 제작**. 실제 상품 사진을 참조로 붙인다. 샷별 프롬프트는 아래에 있다 |
 | B. 영상화 | Flow 이미지가 도착하면 로컬 **LTX 2.5 Q8, 704×1280** i2v로 샷당 2–3초 클립을 만든다. cutout 애니메이션 시험은 소유자 결정으로 중단했다 |
-| C. 음성 | 진행 중(아래 C절) |
-| D. 편집 문법 | 아래 D절 |
+| E. 로컬 vs Veo 격차 시험 | 완료(E절). 회전·들어 올림 샷은 로컬에서 형태·로고가 무너짐 |
+| F. Veo 공급자 조사 | 완료(F절). Vertex Veo 3.1 GA가 후보, 키·가입 없음 |
+| C. 음성 | 보류(소유자 지시). Qwen3-TTS 0.6B·1.7B 원본 샘플만 생성, VoiceDesign·Supertonic 3 모델은 내려받아 둠 |
+| D. 편집 문법 | 보류 |
 
 이미지 파일은 `~/AIStudio/assets/products/osmo-pocket-4/flow/`에 샷 번호로 넣는다(`s01.png`, `s02.png` …). 같은 샷의 다른 버전은 `s01_b.png`처럼 붙인다. 9:16 세로, 가능하면 1080×1920 이상. LTX 입력은 704×1280으로 맞춘다(가운데 기준 크롭·축소, EXIF 제거).
 
@@ -27,16 +29,17 @@
 
 ## 공통: Flow 프롬프트 규칙
 
-- 참조 사진: `~/AIStudio/assets/products/osmo-pocket-4/originals/`
-  - `photo-1.jpg` 앞면(본체 아래 **dji** 로고, 사선 무늬 그립)
-  - `photo-2.jpg` 비스듬한 앞면(화면, 버튼)
-  - `photo-3.jpg` 옆면(**POCKET 4** 세로 글자, 화면, 빨간 녹화 버튼)
-  - `photo-4.jpg` 화면 정면(조이스틱, 빨간 버튼, 주황 스트랩 구슬)
-- **OSMO 글자는 사진에서 확인되지 않는다**(photo-3 아래쪽에 작은 글자가 있으나 판독 불가). Flow에 OSMO 로고를 새로 그리게 하지 않는다. 상품 이름은 자막으로만 쓴다.
+- 참조 사진(2026-12-13 소유자 교체본): `~/AIStudio/assets/products/osmo-pocket-4/originals-v2/`. 이전 `originals/`는 v1 기록용으로만 남긴다.
+  - `photo-1.jpg` **뒷면**: 사선 무늬 그립, 아래쪽 **dji** 로고, 주황 스트랩 구슬
+  - `photo-2.jpg` 비스듬한 앞면: 화면, 조이스틱, 빨간 녹화 버튼
+  - `photo-3.jpg` 옆면: 세로 **POCKET 4**(4는 주황), 앞 아래 패널의 **OSMO**
+  - `photo-4.jpg` 정면: 화면, 조이스틱, 빨간 버튼, OSMO 패널
+- dji 로고는 뒷면(그립 쪽)에, 화면·버튼·OSMO는 앞면에 있다. 첫 판(v1 문서)은 dji 면을 "앞면"으로 적었는데, 이번 사진으로 뒷면임을 확인해 프롬프트를 고쳤다.
+- OSMO 글자는 새 사진(photo-3·photo-4)에서 보인다. Flow 이미지에 나와도 되지만, 참조 사진 위치(앞 아래 패널) 그대로여야 한다. 상품 이름 전체(DJI Osmo Pocket 4)는 자막으로 쓴다.
 - **짐벌 머리 색**: 사진에서 푸른빛이 도는 것은 촬영 때 모니터 조명이 비친 결과로 보인다(v1 기록). 프롬프트는 "matte black / dark graphite"로 썼다. 실제 색이 다르면 소유자가 이 부분만 고친다.
 - 손·사람은 얼굴이 작게 나오거나 화면 밖에 있게 했다. LTX 3초 클립에서 얼굴과 걷는 사람은 형태가 자주 흔들렸다(v1 10·14회차). 물, 거울, 젖은 바닥, 촘촘한 숲·군중도 피했다(SCENE_QUALITY.md).
 - 모든 프롬프트 끝에 아래 문장이 이미 들어 있다(복사해서 그대로 붙여 넣으면 된다):
-  > Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+  > Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 
 ## 공통: LTX Q8 클립 계획과 예상 시간
 
@@ -59,7 +62,7 @@
 
 | 샷 | 시간 | 화면 | 내레이션(한국어 구어) | 화면 문구(단어 단위 자막) | 소리 | 상품 노출 |
 |---|---|---|---|---|---|---|
-| s01 | 0.0–1.5 | 책상 위 포켓4 클로즈업. 짐벌 머리가 카메라 쪽으로 천천히 돈다 | "잠깐, 얘 방금 나 쳐다봤어?" | **얘 방금 나 쳐다봄** | 서보 "위잉" + 정적 | 앞면, 정지 → 머리 회전 |
+| s01 | 0.0–1.5 | 책상 위 포켓4 클로즈업. 짐벌 머리가 카메라 쪽으로 천천히 돈다 | "잠깐, 얘 방금 나 쳐다봤어?" | **얘 방금 나 쳐다봄** | 서보 "위잉" + 정적 | 뒷면(dji), 정지 → 머리 회전 |
 | s02 | 1.5–3.5 | 침대에 누운 내 발과 이불(흐림), 앞쪽 책상에 포켓4 선명 | "토요일 두 시, 나는 누워 있고" | 토요일 2시 / 계획: 없음 | lo-fi | 전경, 옆면 |
 | s03 | 3.5–5.5 | 포켓4 머리가 창문 쪽을 보고 있음, 햇살 | "얘는 자꾸 창밖을 봐" | …창밖 보는 중 | 새소리 약하게 | 머리 회전 |
 | s04 | 5.5–7.5 | 1인칭, 내 손이 책상 위 포켓4를 집어 듦 | "알았어, 알았어, 나간다고" | 알았어 알았어 | 집는 소리 "탁" | 손에 쥠 |
@@ -71,7 +74,7 @@
 | s10 | 18.0–20.0 | 밤, 집 책상, 포켓4가 서 있고 스탠드 불빛 | "집에 와서 보니까" | 집에 와서 보니까 | 음악 낮아짐 | 정지, 측면 조명 |
 | s11 | 20.0–22.5 | 포켓4 화면 클로즈업, 화면에 노을 장면(밝게) | "오늘 하루가 영화 한 편이네" | **오늘 = 영화 한 편** | 필름 "찰칵" | 앞면 화면 |
 | s12 | 22.5–25.0 | 다시 침대의 나(흐림), 책상 위 포켓4가 또 나를 봄 | "…설마 내일도 나가자고?" | 내일도…? | 서보 "위잉" + "띠링" | 머리 회전 |
-| s13 | 25.0–27.5 | 패키지 없는 히어로샷, 짙은 배경, 림라이트, 앞면 dji 로고 | "한 손에 쥐는 짐벌 카메라, 오즈모 포켓4" | DJI Osmo Pocket 4 / 한 손에 쥐는 짐벌 카메라 | 로고 스팅 | 앞면(claim 2개) |
+| s13 | 25.0–27.5 | 패키지 없는 히어로샷, 짙은 배경, 림라이트, 정면(화면·OSMO) | "한 손에 쥐는 짐벌 카메라, 오즈모 포켓4" | DJI Osmo Pocket 4 / 한 손에 쥐는 짐벌 카메라 | 로고 스팅 | 앞면(claim 2개) |
 | s14 | 27.5–30.0 | s13 마지막 프레임에서 천천히 줌 인 + CTA 버튼 | "자세한 건 프로필에서!" | 자세한 정보는 프로필에서 확인하세요 | 엔딩 | 앞면, 정지 |
 
 내레이션은 약 120음절이다. 30초 동안 초당 약 4.5음절로, 사이에 짧은 쉼을 둬도 1.2배 체감이 난다.
@@ -84,7 +87,7 @@
 
 | 샷 | 이미지 | 참조 사진 | 한 줄 설명 | LTX 클립 | 예상 Q8 시간 |
 |---|---|---|---|---|---|
-| s01 | s01.png | photo-1 | 책상 위 포켓4 앞면 클로즈업, 머리가 살짝 옆을 봄 | 49f(2.04 s) | 250 s |
+| s01 | s01.png | photo-1 | 책상 위 포켓4 뒷면(dji) 클로즈업, 머리가 살짝 옆을 봄 | 49f(2.04 s) | 250 s |
 | s02 | s02.png | photo-3 | 앞쪽 책상의 포켓4, 뒤로 흐린 침대와 이불 속 발 | 49f | 250 s |
 | s03 | s03.png | photo-2 | 포켓4 머리가 창 쪽, 아침 햇살 | 49f | 250 s |
 | s04 | s04.png | photo-1 | 1인칭 손이 책상 위 포켓4를 잡는 순간 | 49f | 250 s |
@@ -96,7 +99,7 @@
 | s10 | s10.png | photo-2 | 밤 책상, 스탠드 불빛의 포켓4 | 49f | 250 s |
 | s11 | s11.png | photo-4 | 화면 클로즈업, 화면에 노을 영상 | 65f | 330 s |
 | s12 | s12.png | photo-1 | 저녁, 책상 위 포켓4가 침대 쪽을 봄 | 65f | 330 s |
-| s13 | s13.png | photo-1 | 짙은 배경 히어로샷, 림라이트, dji 로고 정면 | 65f | 330 s |
+| s13 | s13.png | photo-4 (+photo-1) | 짙은 배경 히어로샷, 림라이트, 정면(화면·OSMO) | 65f | 330 s |
 | s14 | (s13 재사용) | — | s13 마지막 프레임 2.5D 줌 + CTA | 생성 없음 | 0 |
 
 **합계(30초)**: 생성 클립 13개, 생성 분량 9×2.04 + 4×2.71 = **29.2초**(사용 27.5초 + s14 정지 2.5초). 예상 Q8 시간 9×250 + 4×330 = **약 3,570 s(약 60분)**, 클립당 MLX 피크 약 30 GiB. 재생성 여유를 1.3배로 잡으면 약 78분이다.
@@ -104,81 +107,81 @@
 
 프롬프트(영문은 그대로 Flow에 붙여 넣기):
 
-**s01** — 책상 위 포켓4 앞면 클로즈업, 짐벌 머리가 살짝 옆을 향함.
+**s01** — 책상 위 포켓4 뒷면(dji 그립) 클로즈업, 짐벌 머리가 살짝 옆을 향함.
 ```
-Close-up product shot at desk height: a DJI Osmo Pocket 4 gimbal camera standing upright on a clean light-grey desk, its gimbal camera head turned slightly to the left as if glancing sideways, front side facing the viewer with the "dji" logo at the bottom of the grip. Softly blurred bedroom wall and a window in the background, soft late-morning daylight from the right, 50mm lens feel, shallow depth of field, calm and slightly humorous mood. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Close-up product shot at desk height: a DJI Osmo Pocket 4 gimbal camera standing upright on a clean light-grey desk, its gimbal camera head turned slightly to the left as if glancing sideways, back side facing the viewer, showing the diagonal-textured grip with the "dji" logo at the bottom. Softly blurred bedroom wall and a window in the background, soft late-morning daylight from the right, 50mm lens feel, shallow depth of field, calm and slightly humorous mood. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `The gimbal camera head slowly rotates to face the viewer, then stops and holds still. The body and the desk stay perfectly still. Static camera, no zoom. Soft daylight, quiet room.`
 
 **s02** — 앞쪽 책상 위 포켓4(선명), 뒤로 이불 덮고 누운 사람의 발(흐림).
 ```
-Lazy weekend scene in a cozy bedroom: in the sharp foreground a DJI Osmo Pocket 4 gimbal camera stands on the edge of a bedside desk, side view showing the "POCKET 4" text; in the soft-focus background a person lies on an unmade bed under a beige blanket, only their feet and a phone glow visible, face not visible. Warm afternoon light through sheer curtains, eye-level, 35mm lens feel, shallow depth of field. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Lazy weekend scene in a cozy bedroom: in the sharp foreground a DJI Osmo Pocket 4 gimbal camera stands on the edge of a bedside desk, side view showing the "POCKET 4" text; in the soft-focus background a person lies on an unmade bed under a beige blanket, only their feet and a phone glow visible, face not visible. Warm afternoon light through sheer curtains, eye-level, 35mm lens feel, shallow depth of field. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `Very slow push-in toward the camera on the desk. The person in the background shifts their feet slightly under the blanket. The device stays still. Warm afternoon light, gentle curtain movement.`
 
 **s03** — 포켓4 짐벌 머리가 창 쪽을 향함, 햇살.
 ```
-A DJI Osmo Pocket 4 gimbal camera standing on a wooden windowsill desk, three-quarter view, its gimbal camera head turned toward a bright window as if looking outside longingly. Morning sunlight streaming in, dust particles in the light, blurred green trees outside, low angle at desk level, 50mm lens feel, shallow depth of field. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+A DJI Osmo Pocket 4 gimbal camera standing on a wooden windowsill desk, three-quarter view, its gimbal camera head turned toward a bright window as if looking outside longingly. Morning sunlight streaming in, dust particles in the light, blurred green trees outside, low angle at desk level, 50mm lens feel, shallow depth of field. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `The gimbal camera head tilts up slightly toward the window and holds. Dust particles drift in the sunbeam. The body stays still. Static camera.`
 
 **s04** — 1인칭, 손이 책상 위 포켓4를 잡는 순간.
 ```
-First-person POV: a person's right hand reaching down and gripping a DJI Osmo Pocket 4 gimbal camera standing on a light-grey desk, fingers wrapped around the lower grip, the "dji" logo on the front still visible between the fingers. Natural indoor daylight, top-down 45-degree angle, 28mm lens feel, slight motion energy. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+First-person POV: a person's right hand reaching down and gripping a DJI Osmo Pocket 4 gimbal camera standing on a light-grey desk, fingers wrapped around the lower grip, the "dji" logo on the front still visible between the fingers. Natural indoor daylight, top-down 45-degree angle, 28mm lens feel, slight motion energy. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `The hand lifts the gimbal camera straight up off the desk in one smooth motion. The device keeps its shape. Camera follows slightly upward. Indoor daylight.`
 
 **s05** — 골목, 한 손에 쥔 포켓4 옆면(POCKET 4).
 ```
-Outside a residential alley in Seoul on a sunny afternoon, a hand holding a DJI Osmo Pocket 4 gimbal camera up at chest height, side view clearly showing the "POCKET 4" text and the screen, the whole device fitting comfortably in one hand. Blurred alley with plants and warm sunlight in the background, eye-level, 35mm lens feel, shallow depth of field, cheerful mood. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Outside a residential alley in Seoul on a sunny afternoon, a hand holding a DJI Osmo Pocket 4 gimbal camera up at chest height, side view clearly showing the "POCKET 4" text and the screen, the whole device fitting comfortably in one hand. Blurred alley with plants and warm sunlight in the background, eye-level, 35mm lens feel, shallow depth of field, cheerful mood. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `The hand raises the device slightly and turns it a few degrees toward the viewer. Background stays soft. Gentle handheld drift. Sunny afternoon.`
 
 **s06** — 카페 창가, 손에 든 포켓4가 라테를 향함.
 ```
-Cozy cafe by the window: a hand holding a DJI Osmo Pocket 4 gimbal camera over a wooden table, the gimbal head pointing at a latte with heart latte art and a croissant, the device's screen visible from a three-quarter angle. Warm golden window light, blurred cafe interior with plants, over-the-shoulder angle, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Cozy cafe by the window: a hand holding a DJI Osmo Pocket 4 gimbal camera over a wooden table, the gimbal head pointing at a latte with heart latte art and a croissant, the device's screen visible from a three-quarter angle. Warm golden window light, blurred cafe interior with plants, over-the-shoulder angle, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `Slow sideways move to the right around the latte while the hand keeps the device pointed at the cup. Steam rises gently from the latte. Warm window light.`
 
 **s07** — 공원길 1인칭, 앞으로 내민 포켓4.
 ```
-First-person POV walking on a wide park path in early evening: a hand holds a DJI Osmo Pocket 4 gimbal camera forward at waist height, front side with the "dji" logo facing the viewer, gimbal head pointing ahead down the path. Wide empty path, soft golden light, a few large trees far away, no people nearby, 24mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+First-person POV walking on a wide park path in early evening: a hand holds a DJI Osmo Pocket 4 gimbal camera forward at waist height, back side with the diagonal-textured grip and the "dji" logo facing the viewer, gimbal head pointing ahead down the path. Wide empty path, soft golden light, a few large trees far away, no people nearby, 24mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `Slow steady forward movement along the path, the hand and device stay in the same place in frame. Background moves smoothly toward the viewer. Golden evening light.`
 
 **s08** — 손에 든 포켓4 화면 정면, 화면에 웃는 얼굴 일부.
 ```
-Close-up of a hand holding a DJI Osmo Pocket 4 gimbal camera with its front screen facing the viewer; the screen shows a small live preview of a smiling young person outdoors. Blurred green park background, soft daylight, eye-level, 50mm lens feel, shallow depth of field, playful mood. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Close-up of a hand holding a DJI Osmo Pocket 4 gimbal camera with its front screen facing the viewer; the screen shows a small live preview of a smiling young person outdoors. Blurred green park background, soft daylight, eye-level, 50mm lens feel, shallow depth of field, playful mood. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `Small slow push-in toward the screen. The hand stays steady. The tiny person on the screen laughs. Soft daylight.`
 
 **s09** — 노을 공원, 팔 뻗어 든 포켓4(선명), 뒤로 웃는 사람(흐림).
 ```
-Golden-hour park: in the sharp foreground a hand at arm's length holds a DJI Osmo Pocket 4 gimbal camera, side view showing the "POCKET 4" text; behind it a young person laughing, face softly out of focus and partly turned away, hair lit by the low sun, warm lens flare. Low angle, 35mm lens feel, shallow depth of field. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Golden-hour park: in the sharp foreground a hand at arm's length holds a DJI Osmo Pocket 4 gimbal camera, side view showing the "POCKET 4" text; behind it a young person laughing, face softly out of focus and partly turned away, hair lit by the low sun, warm lens flare. Low angle, 35mm lens feel, shallow depth of field. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `Very slow orbit to the left around the device while the person in the background laughs and tilts their head. The device stays sharp and keeps its shape. Warm sunset light.`
 
 **s10** — 밤 책상, 스탠드 불빛의 포켓4.
 ```
-Night at home: a DJI Osmo Pocket 4 gimbal camera standing on a desk next to a warm desk lamp, three-quarter view showing the screen, warm lamp light from the left and cool blue window light from behind, cozy dim room, desk-level angle, 50mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Night at home: a DJI Osmo Pocket 4 gimbal camera standing on a desk next to a warm desk lamp, three-quarter view showing the screen, warm lamp light from the left and cool blue window light from behind, cozy dim room, desk-level angle, 50mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `Very slow push-in toward the device. The lamp light flickers softly. Everything else stays still.`
 
 **s11** — 화면 클로즈업, 화면에 노을 장면.
 ```
-Macro close-up of the front screen of a DJI Osmo Pocket 4 gimbal camera held in a hand at night, the screen brightly showing a golden sunset park scene, the red record button and joystick visible below the screen. Dim warm room in the background, shallow depth of field, 85mm macro lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Macro close-up of the front screen of a DJI Osmo Pocket 4 gimbal camera held in a hand at night, the screen brightly showing a golden sunset park scene, the red record button and joystick visible below the screen. Dim warm room in the background, shallow depth of field, 85mm macro lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `Slow push-in toward the screen. The sunset scene on the screen gently moves. The hand stays steady. Dim warm room.`
 
 **s12** — 저녁, 책상 위 포켓4가 침대 쪽을 봄, 뒤로 누운 사람(흐림).
 ```
-Evening bedroom: a DJI Osmo Pocket 4 gimbal camera standing on a desk in the foreground, front view with the "dji" logo, its gimbal head turned toward a blurred bed in the background where a person lies under a blanket, face not visible. Warm dim lamp light, desk-level angle, 35mm lens feel, shallow depth of field, comedic suspense mood. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Evening bedroom: a DJI Osmo Pocket 4 gimbal camera standing on a desk in the foreground, back view showing the textured grip and the "dji" logo, its gimbal head turned toward a blurred bed in the background where a person lies under a blanket, face not visible. Warm dim lamp light, desk-level angle, 35mm lens feel, shallow depth of field, comedic suspense mood. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `The gimbal camera head slowly turns to face the bed and holds still. The person under the blanket pulls the blanket up. Static camera. Dim warm light.`
 
-**s13** — 히어로샷: 짙은 배경, 림라이트, 앞면 dji 로고.
+**s13** — 히어로샷: 짙은 배경, 림라이트, 정면(화면·버튼·OSMO). 참조 photo-4(정면), 가능하면 photo-1(뒷면)도 함께 붙인다.
 ```
-Premium hero product shot: a DJI Osmo Pocket 4 gimbal camera standing upright on a dark matte surface, front view with the "dji" logo clearly visible on the lower grip and the gimbal head facing forward, dramatic soft rim light from both sides, subtle reflection-free floor, deep charcoal gradient background, centered composition with empty space above and below for text, 85mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
+Premium hero product shot: a DJI Osmo Pocket 4 gimbal camera standing upright on a dark matte surface, front view showing the screen, joystick, red record button and the "OSMO" lettering on the lower panel, gimbal head facing forward, dramatic soft rim light from both sides, subtle reflection-free floor, deep charcoal gradient background, centered composition with empty space above and below for text, 85mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.
 ```
 LTX: `Very slow camera orbit to the right around the device, about ten degrees, then hold. The rim light glides across the body. The device keeps its exact shape.`
 (로고가 흔들리면 이 샷은 생성 대신 Flow 이미지 원본에 2.5D 줌과 빛 스윕만 넣는다.)
@@ -214,18 +217,18 @@ LTX: `Very slow camera orbit to the right around the device, about ten degrees, 
 
 **Flow 프롬프트**(끝 문장은 공통 규칙 문장 그대로):
 
-- **s01** 청바지 주머니에서 머리만 나온 포켓4. `Close-up of the front pocket of light-blue jeans on a person standing outdoors, the top of a DJI Osmo Pocket 4 gimbal camera head peeking out of the pocket, a hand about to pull it out. Bright daylight, waist-level angle, 50mm lens feel, playful mystery. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-2. LTX 49f: `The hand slowly pulls the object a little further up out of the pocket. Static camera. Bright daylight.`
+- **s01** 청바지 주머니에서 머리만 나온 포켓4. `Close-up of the front pocket of light-blue jeans on a person standing outdoors, the top of a DJI Osmo Pocket 4 gimbal camera head peeking out of the pocket, a hand about to pull it out. Bright daylight, waist-level angle, 50mm lens feel, playful mystery. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-2. LTX 49f: `The hand slowly pulls the object a little further up out of the pocket. Static camera. Bright daylight.`
 - **s02** s01 이미지 재사용(흐림 + 텍스트). 생성 없음.
-- **s03** 얼굴 높이로 들어 보이는 포켓4. `A hand holding a DJI Osmo Pocket 4 gimbal camera up at face height toward the viewer, side view showing the "POCKET 4" text and the screen, the person's smiling face blurred behind it. Sunny street, eye-level, 50mm lens feel, shallow depth of field. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-3. LTX 49f: `The hand raises the device slightly into the center of frame and holds. Background stays soft.`
+- **s03** 얼굴 높이로 들어 보이는 포켓4. `A hand holding a DJI Osmo Pocket 4 gimbal camera up at face height toward the viewer, side view showing the "POCKET 4" text and the screen, the person's smiling face blurred behind it. Sunny street, eye-level, 50mm lens feel, shallow depth of field. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-3. LTX 49f: `The hand raises the device slightly into the center of frame and holds. Background stays soft.`
 - **s04** 놀란 친구 얼굴(상품 없음, 참조 불필요). `Close-up of a young Korean friend reacting with wide eyes and an open-mouth surprised expression on a sunny street, comedic, half of the face in frame, 50mm lens feel, vertical 9:16, photorealistic, no text.` LTX 49f: `The friend's eyebrows rise and they lean back slightly in surprise. Static camera.`
-- **s05** 크기 비교 탑뷰. `Top-down flat-lay on a light wooden cafe table: a DJI Osmo Pocket 4 gimbal camera lying next to a ceramic coffee cup and a car key for size comparison, soft window light, clean composition. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 49f: `Very slow top-down rotation of the camera, about five degrees. Everything stays still.`
-- **s06** 짐벌 머리 매크로. `Macro close-up of the gimbal head of a DJI Osmo Pocket 4 against a soft dark background, ribbed texture of the head and the gimbal arm visible, crisp rim light, 100mm macro lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-3. LTX 49f: `The gimbal head slowly rotates a few degrees to the side and back. Static camera.`
-- **s07** 화면과 버튼. `Close-up of a thumb next to the red record button below the front screen of a DJI Osmo Pocket 4 held in a hand, the screen glowing softly, blurred cafe background. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-4. LTX 49f: `Slow push-in toward the screen. The thumb stays still.`
-- **s08** 어깨 너머, 친구가 나를 찍음. `Over-the-shoulder shot of a friend holding a DJI Osmo Pocket 4 gimbal camera toward another person on a sunny street, the device's back and gimbal head visible, the filmed person small and blurred. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 49f: `Slow push forward over the shoulder. The device stays steady in the hand.`
-- **s09** 거리에서 들고 걷기. `A person walking on a quiet tree-lined street holding a DJI Osmo Pocket 4 gimbal camera at chest height, shot from the front at waist level, face cropped out of frame, sunny afternoon, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 65f: `The camera moves backward slowly in front of the walking person. The device stays in the same place in frame.`
-- **s10** 테이블에 세운 포켓4. `A DJI Osmo Pocket 4 gimbal camera standing on a cafe table next to an iced latte, a finger approaching the front of the device, warm window light, desk-level angle. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-4. LTX 65f: `The finger taps the device gently and pulls back. Ice in the glass shifts slightly. Static camera.`
-- **s11** 노을 앞 친구. `A young friend smiling at sunset by a river park railing, holding a DJI Osmo Pocket 4 gimbal camera close to the chest, face small in frame and partly in shadow, warm backlight, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-3. (물 반사를 피하려 강은 화면 밖에 둔다.) LTX 65f: `The friend laughs and hugs the device a little closer. Very slow push-in. Warm sunset light.`
-- **s12** 다시 가져가는 손. `Close-up of one hand taking a DJI Osmo Pocket 4 gimbal camera back from another hand, outdoor golden light, playful, 50mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 65f: `The hand pulls the device toward itself out of frame. Static camera.` (주고받는 손은 결함 위험이 가장 큰 샷이다.)
+- **s05** 크기 비교 탑뷰. `Top-down flat-lay on a light wooden cafe table: a DJI Osmo Pocket 4 gimbal camera lying next to a ceramic coffee cup and a car key for size comparison, soft window light, clean composition. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 49f: `Very slow top-down rotation of the camera, about five degrees. Everything stays still.`
+- **s06** 짐벌 머리 매크로. `Macro close-up of the gimbal head of a DJI Osmo Pocket 4 against a soft dark background, ribbed texture of the head and the gimbal arm visible, crisp rim light, 100mm macro lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-3. LTX 49f: `The gimbal head slowly rotates a few degrees to the side and back. Static camera.`
+- **s07** 화면과 버튼. `Close-up of a thumb next to the red record button below the front screen of a DJI Osmo Pocket 4 held in a hand, the screen glowing softly, blurred cafe background. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-4. LTX 49f: `Slow push-in toward the screen. The thumb stays still.`
+- **s08** 어깨 너머, 친구가 나를 찍음. `Over-the-shoulder shot of a friend holding a DJI Osmo Pocket 4 gimbal camera toward another person on a sunny street, the device's back and gimbal head visible, the filmed person small and blurred. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 49f: `Slow push forward over the shoulder. The device stays steady in the hand.`
+- **s09** 거리에서 들고 걷기. `A person walking on a quiet tree-lined street holding a DJI Osmo Pocket 4 gimbal camera at chest height, shot from the front at waist level, face cropped out of frame, sunny afternoon, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 65f: `The camera moves backward slowly in front of the walking person. The device stays in the same place in frame.`
+- **s10** 테이블에 세운 포켓4. `A DJI Osmo Pocket 4 gimbal camera standing on a cafe table next to an iced latte, a finger approaching the front of the device, warm window light, desk-level angle. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-4. LTX 65f: `The finger taps the device gently and pulls back. Ice in the glass shifts slightly. Static camera.`
+- **s11** 노을 앞 친구. `A young friend smiling at sunset by a river park railing, holding a DJI Osmo Pocket 4 gimbal camera close to the chest, face small in frame and partly in shadow, warm backlight, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-3. (물 반사를 피하려 강은 화면 밖에 둔다.) LTX 65f: `The friend laughs and hugs the device a little closer. Very slow push-in. Warm sunset light.`
+- **s12** 다시 가져가는 손. `Close-up of one hand taking a DJI Osmo Pocket 4 gimbal camera back from another hand, outdoor golden light, playful, 50mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 65f: `The hand pulls the device toward itself out of frame. Static camera.` (주고받는 손은 결함 위험이 가장 큰 샷이다.)
 - **s13·s14**: 안 1의 s13 프롬프트와 같다.
 
 **합계(30초)**: 생성 클립 12개(s02·s14 생성 없음), 생성 분량 8×2.04 + 4×2.71 ≈ **27.2초**, 예상 Q8 8×250 + 4×330 ≈ **3,320 s(약 55분)**. 20초 버전은 클립 7개, 약 31분.
@@ -263,16 +266,16 @@ LTX: `Very slow camera orbit to the right around the device, about ten degrees, 
 
 - **s01** (상품 없음) `A tired young person on a quiet sunny street holding a smartphone at arm's length as if vlogging, arm visibly tired, exaggerated exhausted face small in frame, comedic, 35mm lens feel, vertical 9:16, photorealistic, no logos, no text.` LTX 49f: `The arm slowly sinks down from fatigue and the person sighs. Static camera.`
 - **s02** (상품 없음) `A canvas tote bag tipped over on a bench with a mini tripod, a power bank and tangled cables spilling out, daylight, top-down 45-degree angle, comedic clutter, vertical 9:16, photorealistic, no logos, no text.` LTX 49f: `A cable slides out of the bag and drops onto the bench. Static camera.`
-- **s03** 손바닥 위 포켓4. `An open palm held toward the viewer with a DJI Osmo Pocket 4 gimbal camera lying on it, front side with the "dji" logo up, the whole device fitting in the palm, bright clean daylight, soft blurred street, 50mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 49f: `The palm lifts slightly toward the viewer and holds. Static camera.`
+- **s03** 손바닥 위 포켓4. `An open palm held toward the viewer with a DJI Osmo Pocket 4 gimbal camera lying on it, back side with the textured grip and the "dji" logo up, the whole device fitting in the palm, bright clean daylight, soft blurred street, 50mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 49f: `The palm lifts slightly toward the viewer and holds. Static camera.`
 - **s04** 짐벌 머리 클로즈업: 안 2 s06과 같은 프롬프트. 참조 photo-3.
-- **s05** 한 손 포켓4, 한 손 커피. `A person on a sunny sidewalk holding an iced coffee in the left hand and a DJI Osmo Pocket 4 gimbal camera in the right hand at chest height, side view showing "POCKET 4", face cropped out of frame, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-3. LTX 49f: `The person takes a small sip-like lift of the coffee cup while the device hand stays steady. Static camera.`
+- **s05** 한 손 포켓4, 한 손 커피. `A person on a sunny sidewalk holding an iced coffee in the left hand and a DJI Osmo Pocket 4 gimbal camera in the right hand at chest height, side view showing "POCKET 4", face cropped out of frame, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-3. LTX 49f: `The person takes a small sip-like lift of the coffee cup while the device hand stays steady. Static camera.`
 - **s06** 셀카 구도, 화면이 사람 쪽. 안 1 s08과 같은 프롬프트. 참조 photo-4.
-- **s07** 횡단보도·가게 앞 3장(s07a·s07b·s07c). `A hand holding a DJI Osmo Pocket 4 gimbal camera forward at waist height, [a: at a wide empty crosswalk / b: in front of a small street food stall / c: under a shop awning], face out of frame, sunny afternoon, 24mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 대괄호 안에서 하나를 골라 세 번 만든다. 참조 photo-1. LTX 각 49f: `Slow steady forward movement. The device stays in the same place in frame.`
-- **s08** 떡볶이를 향한 포켓4. `A hand pointing a DJI Osmo Pocket 4 gimbal camera at a steaming plate of tteokbokki on a street food counter, three-quarter view of the device, warm evening light, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-2. LTX 49f: `Steam rises from the food. Very slow push-in. The device stays steady.`
+- **s07** 횡단보도·가게 앞 3장(s07a·s07b·s07c). `A hand holding a DJI Osmo Pocket 4 gimbal camera forward at waist height, [a: at a wide empty crosswalk / b: in front of a small street food stall / c: under a shop awning], face out of frame, sunny afternoon, 24mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 대괄호 안에서 하나를 골라 세 번 만든다. 참조 photo-1. LTX 각 49f: `Slow steady forward movement. The device stays in the same place in frame.`
+- **s08** 떡볶이를 향한 포켓4. `A hand pointing a DJI Osmo Pocket 4 gimbal camera at a steaming plate of tteokbokki on a street food counter, three-quarter view of the device, warm evening light, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-2. LTX 49f: `Steam rises from the food. Very slow push-in. The device stays steady.`
 - **s09** 노을 셀카: 안 1 s09와 같은 프롬프트. 참조 photo-3.
-- **s10** 재킷 옆에서 쥔 포켓4. `A hand holding a DJI Osmo Pocket 4 gimbal camera next to an open denim jacket at hip height, about to put it into a tote bag, golden light, 50mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 65f: `The hand lowers the device into the bag. Static camera.`
+- **s10** 재킷 옆에서 쥔 포켓4. `A hand holding a DJI Osmo Pocket 4 gimbal camera next to an open denim jacket at hip height, about to put it into a tote bag, golden light, 50mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 65f: `The hand lowers the device into the bag. Static camera.`
 - **s11** 화면 분할은 s02 이미지와 s05 이미지를 편집에서 나란히 놓는다. 생성 없음.
-- **s12** 뒷모습. `Back view of a person walking away down a sunny tree-lined street, casually swinging one arm, a DJI Osmo Pocket 4 gimbal camera in that hand clearly visible, light backpack-free outfit, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji" / "POCKET 4" logos exactly as in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 65f: `The person walks slowly away. Static camera.` (걷는 사람은 결함 위험이 크다. 실패하면 정지 이미지 2.5D로 바꾼다.)
+- **s12** 뒷모습. `Back view of a person walking away down a sunny tree-lined street, casually swinging one arm, a DJI Osmo Pocket 4 gimbal camera in that hand clearly visible, light backpack-free outfit, 35mm lens feel. Use the attached reference photo of the DJI Osmo Pocket 4: keep its exact shape, proportions, matte black body, gimbal head, screen, red record button and orange lanyard bead, and keep the "dji", "POCKET 4" (orange 4) and "OSMO" markings exactly where and as they appear in the reference, sharp and readable. Do not add any other text, logos, watermarks or devices. Vertical 9:16, photorealistic.` 참조 photo-1. LTX 65f: `The person walks slowly away. Static camera.` (걷는 사람은 결함 위험이 크다. 실패하면 정지 이미지 2.5D로 바꾼다.)
 - **s13·s14**: 안 1의 s13과 같다.
 
 **합계(30초)**: 생성 클립 14개(s07 3장 포함, s11·s14 생성 없음), 생성 분량 약 30초, 예상 Q8 약 3,800 s(약 63분). 20초 버전 약 35분.
@@ -300,9 +303,127 @@ LTX: `Very slow camera orbit to the right around the device, about ten degrees, 
 
 참고로 중단 전 시험: FLUX.2 Klein으로 카페 테이블 배경(448×832, 14.7 s, MLX 피크 5.0 GB, RSS 4.3 GB, 압력 NORMAL, 스왑 증가 0)을 만들고 옆면 cutout을 조명·그림자와 함께 합성했다. 정지 상태에서도 상품이 떠 보이고 조명 방향이 어색해, 소유자의 Flow 이미지 방식이 더 낫다는 판단과 맞는다. 영상화는 하지 않았다.
 
+## E. 로컬 LTX와 Flow/Veo 기준 영상의 격차 시험
+
+소유자가 같은 사진 4장으로 Google Flow(Veo)에서 만든 기준 영상 `~/AIStudio/references/flow-veo-osmo-reference-15s.mp4`(1920×1080, 24fps, 15초, 오디오 포함)를 프레임 단위로 보고, 세 샷을 로컬에서 같은 첫 프레임으로 다시 만들었다. 기준 프레임은 내부 비교용으로만 썼고 저장소에 넣지 않았다.
+
+### 기준 영상 구성
+
+| 시간 | 샷 | 카메라·연출 | 상품 표현 |
+|---|---|---|---|
+| 0.0–1.3 s | 실제 책상(사진 그대로의 모니터·케이블) 위 포켓4, 천천히 밀고 들어감 | 사진 배경을 살린 채 조명만 극적으로 바꿈 | 실물 사진에 가까움 |
+| 1.3–2.4 s | 따뜻한 스튜디오, 짐벌 머리가 옆면(dji)에서 정면 렌즈로 회전, 빛 고리·보케 | 디졸브로 장면 전환, 느린 푸시 인 | 머리 모양·사각 렌즈 유지, 머리 옆 dji 선명 |
+| 2.4–4.5 s | 카메라가 아래로 틸트해 화면(“POCKET 4” 그래픽), 손가락이 빨간 버튼을 누름 | 연속 이동 | 화면 내용은 새로 그린 그래픽 |
+| 4.5–5.3 s | 기기가 공중에서 기울며 돌아 뒷면(사선 그립, dji)과 옆면(POCKET 4)을 보여 줌 | 빛 줄기 | 형태 유지 |
+| 5.3–7.0 s | 오른손이 들어와 기기를 잡고 들어 올리며 돌려 화면을 보여 줌 | 고정에 가까움 | 뒷면에서 앞면으로 돌려도 화면·버튼·dji가 일관됨 |
+| 7.0–8.8 s | 노을 광장, 손에 든 포켓4 화면에 스케이터, 뒤로 스케이터가 다가와 지나감 | 손에 든 듯한 미세한 흔들림 | 화면 속 영상과 실제 스케이터 동작이 맞음 |
+| 8.8–11.4 s | 밤 거리 댄서들 → 휘핑 전환 → 도심 차도 | 빠른 휘핑 팬, 모션 블러 | 손에 든 기기 |
+| 11.4–13.0 s | 불꽃놀이 배경, 손에 든 포켓4 | 고정 | 보라색 반사광이 본체에 비침 |
+| 13.0–15.0 s | 어두운 무대, 손이 기기를 받침대에 놓음 → “dji POCKET 4” 타이틀 | 고정, 림라이트 | 타이틀은 그래픽 |
+
+관찰: 하드 컷은 3번(6.96, 8.79, 11.38 s)뿐이고 나머지는 디졸브·연속 이동·휘핑 전환이다. 손은 5번 나오는데 손가락 수·관절이 자연스럽다. 상품은 매 샷 다시 그려지지만 사각 렌즈, 짐벌 팔, 사선 그립, 주황 구슬, dji 위치가 일관된다. 오른쪽 아래에 ✦ 표시(Flow/Gemini 화면 워터마크로 보임)가 계속 있다. 일부 장면(불꽃놀이)에서 본체가 보랏빛을 띠는데 반사광 연출이다.
+
+### 시험 조건
+
+- 각 샷의 첫 프레임(A 33번, B 128번, C 167번 프레임)을 1280×720으로 줄이고 위아래 8 px를 잘라 1280×704 키프레임으로 썼다(EXIF 없음).
+- LTX 2.5 Q8, 1280×704, 24fps, 시드 42, 기본 distilled 설정. 프롬프트는 기준 샷의 움직임을 영어로 적었다.
+- 길이: 기준 샷 길이를 덮는 LTX 격자 길이로 만들고 비교에서는 같은 프레임 수로 잘랐다. A 25프레임(1.04 s, 기준 25프레임), B 41프레임(기준 39), C 49프레임(기준 44).
+- 순차 실행, GPU 잠금, 시작 전 다른 GPU 작업 없음. 시작 스왑 4.10 GiB.
+
+| 샷 | 길이 | 로딩 | 추론 | 전체(잠금 기준) | MLX 피크 | RSS 피크 | 스왑 증가 | 압력 |
+|---|---|---|---|---|---|---|---|---|
+| A 머리 회전 | 25f | 8.4 s | 132.7 s | 141.2 s | 25.9 GB | 14.6 GB | 0 | NORMAL |
+| B 손이 집어 듦 | 41f | 8.2 s | 169.3 s | 177.6 s | 28.6 GB | 18.8 GB | 0 | NORMAL |
+| C 손에 든 샷 + 스케이터 | 49f | 7.3 s | 169.6 s | 177.0 s | 33.9 GB | 19.3 GB | 0 | NORMAL |
+
+결과물(저장소 밖):
+- 나란히 비교 MP4: `~/AIStudio/reports/osmo-pocket-4/v2-gap/gap_side_by_side.mp4` (13.4 s, 1920×528, 왼쪽 기준·오른쪽 로컬, 샷마다 1배속 뒤 0.5배속, 무음)
+- 접촉 시트: `~/AIStudio/reports/osmo-pocket-4/v2-gap/gap_contact_sheet.jpg` (샷별 기준·로컬 5프레임)
+- 확대 비교: `~/AIStudio/reports/osmo-pocket-4/v2-gap/frames/C_crop_cmp.png`
+- 로컬 클립·작업 기록: `~/AIStudio/cache/v2-gap/jobs/{A,B,C}/`
+
+### 판정(솔직하게)
+
+| 항목 | A 머리 회전 | B 손이 집어 듦 | C 손에 든 샷 |
+|---|---|---|---|
+| 상품 형태 | **실패.** 머리가 돌면서 사각 렌즈가 둥근 렌즈로 바뀌고, 머리 옆에 없는 버튼·홈이 생긴다. 끝에서는 다른 카메라처럼 보인다 | 유지. 기기가 거의 움직이지 않아 그립·짐벌·구슬이 그대로다 | 대체로 유지. 다만 조이스틱 옆에 원본에 없는 **초록 빛**이 생긴다 |
+| 로고 | 머리 옆 dji는 끝까지 읽힌다(형태는 흐려짐) | 뒷면 dji 선명, 변화 없음 | 옆면 **POCKET 글자가 뭉개져** 읽을 수 없게 된다(기준 영상은 이 각도에서 글자가 화면 밖) |
+| 움직임 | 회전은 일부만 일어나고, 대신 빛 고리가 머리를 감싸며 배경이 크게 움직인다. 기준처럼 정면 렌즈까지 돌지 않는다 | 손이 들어와 잡는 데까지는 자연스럽다. **들어 올리기·돌려서 화면 보여 주기는 일어나지 않는다** | 스케이터가 거의 제자리에서 미끄러지고, 기준처럼 다가와 지나가지 않는다. 카메라가 오른쪽으로 흘러 기기가 화면 끝에 걸린다 |
+| 손 | 해당 없음 | 손 모양은 자연스럽다(손가락 수 정상). 손이 약간 크다 | 기준 프레임의 손을 그대로 유지 |
+| 조명 | 따뜻한 톤이 점점 주황으로 과해진다 | 기준과 비슷 | 기준과 비슷, 초록 빛 오염 |
+| 해상도 | 1280×704 출력. 9:16 광고는 704×1280을 1080×1920으로 키워야 하고, 기준(1080p 원본)보다 디테일이 확연히 적다 | 같음 | 같음 |
+
+**결론**: 기준 영상 수준과 비교하면 로컬 LTX 2.5 Q8은 **"상품이 거의 움직이지 않는 샷"(손이 다가오기, 작은 카메라 이동, 배경 움직임)에서는 쓸 만하고, "상품 자체가 돌거나 들려서 다른 면을 보여 주는 샷"에서는 형태와 로고가 무너진다.** 기준 영상의 핵심 장면(머리 회전, 들어 올려 화면 보여 주기, 스케이터가 다가와 지나감)은 셋 다 로컬에서 재현되지 않았다. 한 번씩만 시도했고 시드·프롬프트를 바꾸면 조금 나아질 수 있지만, v1 기록(같은 프롬프트에서도 절반 정도만 QA 통과)과 이번 A 결과를 보면 회전 샷의 형태 유지가 시도 횟수로 해결될 문제로 보이지 않는다.
+
+**안 1에 대한 영향**: 안 1의 핵심 동작이 "짐벌 머리가 고개를 돌린다"인데, 바로 A에서 실패한 유형이다. 로컬로 만든다면 (1) 머리 회전은 Flow에서 "고개 돌리기 전·후" 두 장을 받아 컷으로 잇거나(2장 → 컷 + 서보 효과음, 회전 자체는 생성하지 않음), (2) LTX는 카메라 이동·배경·손 접근만 맡기고, (3) 회전·들어 올림이 꼭 필요한 샷은 Veo로 만든다. 시간 측정으로는 704×1280 기준 49프레임이 약 180 s여서, 앞의 선형 추정(250 s)보다 빠르다. 안 1 전체 13개 클립은 약 45분으로 다시 추정한다(65프레임 약 240 s 가정).
+
+## F. Google Veo를 영상 공급자로 쓰는 방안(조사만, 키·가입 없음)
+
+조사일 2026-12-13. ai.google.dev 문서는 현재 aistudio.google.com/docs로, docs.cloud.google.com 일부는 cloud.google.com으로 이동(301)한다. 공식 페이지만 근거로 썼고, 페이지에 "최종 수정일"이 없는 경우가 많아 조회일을 적는다. 가격과 모델 상태는 자주 바뀌므로 실제 사용 전에 콘솔 견적으로 다시 확인한다.
+
+### 어느 API인가
+
+| 경로 | 상태(2026-12-13) | 근거 |
+|---|---|---|
+| Gemini API(AI Studio 키)의 Veo 3.1 Preview(`veo-3.1-generate-preview`, `-fast-`, `-lite-`) | **2026-10-22 종료**. 문서가 Gemini Omni Flash나 Agent Platform의 GA 모델로 옮기라고 안내한다 | [Gemini API Veo 문서](https://ai.google.dev/gemini-api/docs/veo) (현재 aistudio.google.com/docs/veo로 이동) |
+| Google Cloud(Vertex AI, 현재 이름 Gemini Enterprise Agent Platform)의 `veo-3.1-generate-001`, `veo-3.1-fast-generate-001` | **GA**, 출시 2025-11-17, 은퇴 "2027-05-04 이후". `veo-3.1-lite-generate-001`은 Preview(2026-04-02) | [Veo 3.1 모델 페이지](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/veo/3-1-generate) |
+| Gemini API의 Gemini Omni Flash(`gemini-omni-1.2-flash`) | 현재 Gemini API의 영상 모델. 3–15초, 360p–4K, 24fps, 오디오 포함 | [모델 페이지](https://aistudio.google.com/docs/models/gemini-omni-flash) |
+
+자동 파이프라인의 1순위 후보는 **Vertex의 Veo 3.1 GA**다. 레지스트리에는 이미 `google.veo31.fast`(`veo-3.1-fast-generate-001`, 비활성, `productionEnabled: false`)가 있고 가격 출처도 같은 Model Garden 페이지다(`model-registry.example.json`, `model-pricing.csv`).
+
+### 기능(Veo 3.1 GA, Vertex)
+
+- 길이 4·6·8초. 참조 이미지 방식은 8초만. 24fps, `video/mp4`, 요청당 최대 4개.
+- 화면비 **9:16과 16:9**. 출력 720p·1080p(Generate는 4K도).
+- **image-to-video**(첫 프레임), **첫·마지막 프레임**, 영상 연장, 오디오 생성 지원. 입력 이미지 최대 20 MB.
+- **참조 이미지(asset)**: Generate와 Fast 지원(최대 3장, Gemini API 문서 기준), Lite는 미지원. 소유자의 Flow 결과가 이 방식(상품 사진 참조)으로 만든 것과 같은 종류다.
+- 프롬프트 언어: 영어.
+- 지역: `us-central1`만. 소비 방식: 고정 쿼터와 Provisioned Throughput. 종량제(pay-as-you-go)·배치는 "지원 안 함"으로 표시돼 있어 계정에서 쿼터를 확인해야 한다.
+- 쿼터 행은 "Regional online prediction requests per base model per minute: 50"으로 표시된다(페이지 표기 그대로, 단위 표기가 어색하므로 콘솔에서 확인).
+- 사람 생성: image-to-video·참조 이미지는 `allow_adult`만(Gemini API 문서). 손·성인은 가능하나 아동은 안 된다.
+
+### 가격(Model Garden 가격표, 조회 2026-12-13)
+
+[cloud.google.com/model-garden/pricing](https://cloud.google.com/model-garden/pricing)의 Veo 표. 단위가 "/ 1 count"로 표시되며, 레지스트리도 이를 `provider_count`로 적어 두었다. Google 문서·포럼의 설명은 초당 가격이지만, 이 표 자체는 "per second"라고 쓰지 않으므로 **첫 유료 호출 전에 계정 견적으로 단위를 확정**한다(레지스트리의 `QUOTE_REQUIRED` 규칙과 같다).
+
+| 모델 | 영상+오디오 720p/1080p | 영상+오디오 4K | 영상만 720p | 영상만 1080p |
+|---|---|---|---|---|
+| Veo 3.1 | $0.40 | $0.60 | $0.20 | $0.20 |
+| Veo 3.1 Fast | $0.10 / $0.12 | $0.30 | $0.08 | $0.10 |
+| Veo 3.1 Lite(Preview) | $0.05 / $0.08 | — | $0.03 | $0.05 |
+
+초당 가격이라고 가정하면 30초 광고(샷 13개, 생성 분량 약 30초, 1080p, 오디오 없이 편집에서 음성·BGM을 따로 넣음)는 Veo 3.1 Fast 영상만 $0.10 × 30 = **약 $3**, 재생성 30 % 여유를 두면 약 $4다. 다만 Veo 3.1의 최소 길이가 4초라 2초 샷도 4초를 생성해 잘라 써야 해서, 실제로는 샷 13개 × 4초 = 52초 → Fast 1080p 영상만 약 **$5.2**(여유 포함 약 $7), Veo 3.1 표준 $0.20이면 약 $10.4(여유 포함 약 $14)다. 참고로 Gemini Omni Flash는 Gemini API 가격표에서 출력 영상 $12 / 100만 토큰, 720p 초당 5,792토큰, "약 $0.07/초"(1080p 업샘플 약 $0.104/초)로 적혀 있고 무료 등급은 없다([Gemini API 가격](https://ai.google.dev/gemini-api/docs/pricing)).
+
+### 약관과 표시
+
+- 생성물 소유: Gemini API 약관은 "Google won't claim ownership over that content"이며, 같은·비슷한 결과를 다른 사람에게도 생성할 수 있고 사용 책임은 사용자에게 있다고 쓴다. 서비스는 "professional or business purposes" 용도다. EEA·스위스·영국 사용자에게 제공할 때는 유료 서비스만 써야 한다. 유료 서비스의 프롬프트·응답은 제품 개선에 쓰지 않는다(정책 위반 탐지용 기록은 일정 기간 보관). [Gemini API 약관](https://ai.google.dev/gemini-api/terms), 시행 2026-03-23. Vertex는 Google Cloud 약관과 생성형 AI 서비스 약관을 따른다(계약 전 법무 확인).
+- 워터마크: Gemini API Veo 문서에 "Videos created by Veo are watermarked using SynthID"라는 문장이 있는 것으로 보이나, 이번 조회에서는 페이지 뒷부분 요약으로만 확인해 원문 재확인이 필요하다. Vertex Veo 3.1 모델 페이지는 SynthID를 언급하지 않고 **Content Credentials(C2PA) 지원**을 표시한다. 우리 쪽 AI 생성 고지는 그와 별개로 계속 넣는다. 소유자 참조 영상 오른쪽 아래의 ✦ 표시는 Flow 화면 워터마크로 보이며, 광고용 결과에 이 표시가 남는지는 공급자 경로별로 확인해야 한다.
+- 결과 보관: Gemini API는 생성 영상을 서버에 2일 보관한다. 파이프라인은 생성 직후 내려받아 sha256을 기록해야 한다.
+
+### providers 패키지에 넣는 방식(초안)
+
+1. **레지스트리**: 기존 `google.veo31.fast`에 `veo-3.1-generate-001`(표준)을 추가하고, 둘 다 `location: CLOUD`, `billing: PAID`, `enabled: false`로 둔다. 가격은 위 표를 `priceCheckedAt: 2026-12-13`, `QUOTE_REQUIRED`로 넣는다. 계정 견적·smoke 전까지 `verifiedAccountAccess: false`라 라우터가 고르지 않는다(`notRunnableReasons`).
+2. **공급자 어댑터** `packages/providers/src/google-veo/`: Vertex `predictLongRunning` 제출 → 작업 폴링 → GCS 또는 응답 바이트 다운로드. 입력은 (a) 승인된 키프레임(Flow 이미지 또는 등록 사진)을 첫 프레임으로, (b) 필요하면 등록 상품 원본을 참조 이미지(asset)로. 9:16, 8초 이하, `generateAudio: false`(음성·BGM은 우리 렌더러에서). 결과를 즉시 내려받아 sha256·ffprobe를 기록하고 로컬 아티팩트로 옮긴다.
+3. **가드(ADR-0006)**: 모든 제출은 `assertExternalCallAllowed`를 통과한다. 프로젝트가 `LOCAL_ONLY`면 막히고, 클라우드 전환은 `EXTERNAL_FALLBACK`, 유료 호출은 `PAID_API_CALL` 승인과 금액 한도가 필요하다. 견적(초 × 단가, 최소 4초 반올림)을 KRW로 올림 환산해 예약한다.
+4. **승인 해시·증거**: 공급자에 보내는 입력 이미지(키프레임·상품 참조)는 승인된 원본의 sha256과 일치해야 한다. 요청 manifest(모델 ID, 프롬프트, 입력 해시, 길이, 화면비, 시드)를 해시해 감사 로그에 남긴다. 상품 픽셀은 공급자가 다시 그리므로 결과는 `PRODUCT_IDENTITY_CHANGED` QA(로고·형태)를 반드시 거치고, 잠금 합성 장면(패키지·CTA)은 여전히 생성 금지·원본 해시 확인을 유지한다. 검수 모델 자유 텍스트를 Veo 프롬프트로 되돌리지 않는 규칙도 같다.
+5. **로컬 폴백**: 라우터 우선순위는 계정·승인 상태에 따라 (1) 승인된 Veo, (2) 로컬 LTX 2.5 Q8. Veo가 쿼터·정책·네트워크로 실패하면 같은 키프레임과 모션 프롬프트로 로컬 LTX를 쓴다(이때 상품 형태 변형 위험이 커지므로 2.5D 대체 규칙을 함께 적용). 자동 재생성 한 묶음 규칙은 공급자와 상관없이 프로젝트당 한 번이다.
+
+### 추천
+
+- **품질 기준이 소유자의 Flow/Veo 영상이라면, 상품이 돌거나 들리는 샷은 Veo로 만드는 것이 현실적이다.** 로컬 LTX는 E절에서 그 유형을 재현하지 못했다.
+- 제안하는 2단계 방식: 소유자 Flow 이미지를 키프레임으로, **상품 동작 샷(머리 회전, 집어 들기, 손에 든 채 이동) 4–6개는 Veo 3.1(Vertex GA, Fast 1080p 영상만)**, 나머지 저동작 샷(책상 위 정지 상품 + 카메라 이동, 배경 움직임, 화면 클로즈업)은 **로컬 LTX 2.5 Q8**. 음성·BGM·자막은 로컬 렌더러. 예상 비용은 Veo 샷 6개 × 4초 × $0.10 ≈ $2.4(재시도 포함 약 $4, 단위가 초당임을 견적으로 확인하는 조건), 로컬은 약 30분.
+- 실행 전 필요한 것(소유자 결정): Google Cloud 프로젝트와 `us-central1` Veo 쿼터, 결제 계정, 예산 한도(`PAID_API_CALL` 승인 금액), 프로젝트 실행 모드를 `HYBRID`로 바꾸는 승인. 이 작업에서는 키·가입을 만들지 않았다.
+- Veo 경로를 쓰지 않기로 하면: 안 1을 로컬 전용으로 바꿔, 머리 회전은 Flow 이미지 두 장(전·후)을 컷과 효과음으로 잇고, 집어 드는 샷은 "손이 다가와 잡는" 데서 끊는다.
+
 ## C. 음성
 
-(진행 중. 같은 두 줄을 각 옵션으로 1.15–1.3배 속도로 만들어 `~/AIStudio/reports/osmo-pocket-4/v2/tts/`에 둔다.)
+보류 중(소유자 지시로 격차 시험을 먼저 했다). 지금까지 한 일:
+
+- 같은 두 줄("잠깐, 얘 방금 나 쳐다봤어?", "토요일 두 시, 나는 누워 있고, 얘는 자꾸 창밖을 봐.")을 Qwen3-TTS로 만들었다(속도 보정 전 원본). `~/AIStudio/reports/osmo-pocket-4/v2/tts/`
+  - 0.6B sohee(v1 기준): 3.6 s / 5.84 s. MLX 피크 5.9 GB.
+  - 1.7B sohee 지시 없음: 2.48 s / 5.28 s. 1.7B + 한국어 스타일 지시, 1.7B + 영어 스타일 지시도 같은 폴더에 있다. MLX 피크 7.8 GB, 줄당 1.3–2.6 s.
+  - mlx-audio의 Qwen3-TTS는 속도 인자를 지원하지 않는다("not directly supported yet"). 1.15–1.3배는 스타일 지시 + 후처리 시간 늘이기(ffmpeg atempo)로 맞출 예정이다.
+- 라이선스 확인 뒤 내려받은 후보: Qwen3-TTS 1.7B VoiceDesign bf16(Apache-2.0, `mlx-community/...VoiceDesign-bf16`@7d3824a, 4.2 GB), Supertonic 3(모델 OpenRAIL-M: 상업 사용 가능하나 사용 제한 조항을 따라야 함, 코드 MIT, ONNX, 자체 속도 조절, 한국어 지원, @3cadd1e, 383 MB). Chatterbox 다국어(MIT, 한국어 포함)는 후보로만 남겼다. MeloTTS의 mlx 포트는 영어 전처리만 있어 제외했다.
 
 ## D. 편집 문법
 
