@@ -7,7 +7,7 @@ import { generateConcepts, selectConcept } from '../create/concepts.core';
 import type { TopicBrief as BriefRow } from '../store/platform-store';
 import { type TopicBriefV1, explainerFormatReady } from './brief';
 import { kstDay } from './collect';
-import { DAILY } from './policy';
+import { dailyGenerations } from './policy';
 
 /**
  * Hand-off of an approved inbox brief to the NARRATED_EXPLAINER format (TT-09, docs/TREND_TOPICS_YOUTUBE.md).
@@ -21,7 +21,7 @@ import { DAILY } from './policy';
  *  - the local claim judge runs first in the project (before any script or picture) and stops it for a person when a
  *    claim is not supported by its excerpts (BLOCKED_POLICY FACT_REVIEW_REQUIRED).
  * A passing claim creates the concept and the project through the same path as the create wizard (one fixed concept,
- * selected at once), starts it, and records the brief as CONSUMED with the project id. At most DAILY.generations per
+ * selected at once), starts it, and records the brief as CONSUMED with the project id. At most dailyGenerations() (DAILY.generations unless ACS_TOPIC_DAILY_GENERATIONS) per
  * KST day.
  */
 export interface ClaimBody {
@@ -98,7 +98,8 @@ export async function claimBriefForExplainer(ctx: PlatformContext, actor: Actor,
     if (!row) throw new DomainError('NOT_FOUND', 'Not found');
     if (row.handoffState === 'CONSUMED') throw new DomainError('CONFLICT', 'Brief already consumed', [], 'ALREADY_CONSUMED');
     const today = (await ctx.store.topicBriefs.find(ws, { handoffState: 'CONSUMED' })).filter((x) => x.consumedAt && kstDay(x.consumedAt) === kstDay(now)).length;
-    if (today >= DAILY.generations) throw new DomainError('BUDGET', `오늘 생성 상한(${DAILY.generations}편)에 도달했습니다.`, [], 'DAILY_GENERATION_CAP');
+    const cap = dailyGenerations();
+    if (today >= cap) throw new DomainError('BUDGET', `오늘 생성 상한(${cap}편)에 도달했습니다.`, [], 'DAILY_GENERATION_CAP');
     const candidate = await ctx.store.topicCandidates.get(ws, row.candidateId);
     const brief = explainerBriefOf(row, body, candidate?.label ?? '');
     const durationSec = body.durationSec ?? EXPLAINER.durationSec.default;

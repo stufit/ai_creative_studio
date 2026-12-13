@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AngleGenerator } from '../../src/platform/topics/angles';
 import { subjectFor } from '../../src/platform/topics/claim';
+import { DAILY, dailyGenerations } from '../../src/platform/topics/policy';
 import { collectYouTubeTopics, generateTopicAngles } from '../../src/platform/topics/collect';
 import { fakeYouTube } from './topics-fixtures';
 import { platformApp } from './helpers';
@@ -88,5 +89,12 @@ describe('topic brief claim → narrated explainer', () => {
     const again = await claim(good);
     expect(again.status).toBe(409);
     expect(again.body.reason).toBe('ALREADY_CONSUMED');
+  });
+
+  it('keeps the daily generation cap at 2 unless a test stack sets a positive ACS_TOPIC_DAILY_GENERATIONS', () => {
+    expect(DAILY.generations).toBe(2);
+    expect(dailyGenerations({})).toBe(2);
+    expect(dailyGenerations({ ACS_TOPIC_DAILY_GENERATIONS: '3' })).toBe(3);
+    for (const v of ['0', '-1', '2.5', 'many', '']) expect(dailyGenerations({ ACS_TOPIC_DAILY_GENERATIONS: v })).toBe(2);
   });
 });

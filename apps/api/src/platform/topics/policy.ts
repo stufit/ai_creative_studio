@@ -25,6 +25,14 @@ export const CATEGORY_WEIGHTS: Record<TopicCategory, number> = {
 
 /** Daily counts (owner decision 7, starting assumption): inbox cards, topic approvals, generations handed off. */
 export const DAILY = { inbox: 10, approvals: 3, generations: 2 } as const;
+/**
+ * Generations per KST day handed off by claim. ACS_TOPIC_DAILY_GENERATIONS (a positive integer) overrides the default
+ * for a test stack; anything else falls back to DAILY.generations.
+ */
+export function dailyGenerations(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(env.ACS_TOPIC_DAILY_GENERATIONS);
+  return Number.isInteger(n) && n > 0 && n <= 50 ? n : DAILY.generations;
+}
 /** Unapproved candidates expire after 48 hours (ADR-0014 §9). */
 export const CANDIDATE_TTL_MS = 48 * 3600_000;
 
