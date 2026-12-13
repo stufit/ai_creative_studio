@@ -1,4 +1,4 @@
-import { isCommercial } from '@acs/contracts';
+import { FACT_CHECK_REQUIRED_CATEGORIES, isCommercial } from '@acs/contracts';
 import { RENDER_URI_SCHEME } from '@acs/render';
 import type { ProjectInspection, RenderRecord } from '@acs/orchestrator';
 import type { Post, SceneFeedback } from '../store/platform-store';
@@ -44,6 +44,32 @@ export function sceneRows(i: ProjectInspection, feedback: SceneFeedback[], now: 
   });
 }
 
+/**
+ * Narrated explainer review block: the brief's sources, each line with the sources of its beat (scene i is beat i,
+ * the last scene is the CTA), the scene check results and every Ken Burns fallback as recorded. Null for other formats.
+ */
+export function explainerView(i: ProjectInspection) {
+  const p = i.project, brief = p.request.input.topicBrief;
+  if (!brief) return null;
+  const sources = brief.factCheckSources.map((x, n) => ({ ref: n + 1, url: x.url, title: x.title }));
+  return {
+    category: brief.category, path: brief.path, hook: brief.hook, forbiddenTerms: brief.forbiddenTerms,
+    factCheckRequired: (FACT_CHECK_REQUIRED_CATEGORIES as readonly string[]).includes(brief.category),
+    sources,
+    lines: (p.storyboard?.scenes ?? []).map((sb, idx) => {
+      const beat = brief.beats[idx], st = p.scenes[sb.sceneId];
+      return {
+        sceneId: sb.sceneId, purpose: beat?.purpose ?? 'CTA', text: sb.dialogue, intent: beat?.intent ?? null,
+        sources: (beat?.sourceRefs ?? []).map((r) => sources[r - 1]).filter(Boolean),
+        media: st?.fallback ? 'KEN_BURNS' : st?.media ? (st.media.sha256 === st.keyframe?.sha256 ? 'STILL' : 'CLIP') : null,
+        fallback: st?.fallback ? { codes: st.fallback.codes, generationNo: st.fallback.generationNo } : null,
+        keyframeCheck: st?.keyframeCheck ? { passed: st.keyframeCheck.passed, codes: st.keyframeCheck.codes, seed: st.keyframeCheck.seed } : null,
+        generationNo: st?.generationNo ?? 0,
+      };
+    }),
+  };
+}
+
 export function renderView(r: RenderRecord | undefined) {
   return r ? {
     id: r.id, version: r.version, sha256: r.output.sha256, bytes: r.output.bytes, probe: r.output.probe, editSpecHash: r.output.editSpecHash,
@@ -82,6 +108,15 @@ export function checklist(i: ProjectInspection, now: Date): CheckItem[] {
     const d = i.destination;
     out.push(d ? { key: 'destination', label: 'CTA 목적지', status: d.verifiedAt ? 'pass' : 'warn', detail: d.verifiedAt ? `실기기 확인 ${d.verifiedAt.slice(0, 10)}` : '실기기 확인 안 됨' }
       : { key: 'destination', label: 'CTA 목적지', status: 'warn', detail: '목적지 없음' });
+  }
+  const brief = p.request.input.topicBrief;
+  if (brief) {
+    const kb = Object.values(p.scenes).filter((s) => s.fallback).length;
+    out.push({ key: 'sources', label: '출처', status: 'info', detail: `${brief.factCheckSources.length}개 — 대사별 출처를 열어 확인하세요` });
+    if (kb) out.push({ key: 'kenBurns', label: '정지 화면 대체', status: 'warn', detail: `장면 ${kb}개가 검수 실패로 켄 번스 정지 화면입니다` });
+    if ((FACT_CHECK_REQUIRED_CATEGORIES as readonly string[]).includes(brief.category)) {
+      out.push({ key: 'factCheck', label: '사실 확인', status: 'warn', detail: '역사·신화 주제 — 출처와 대사를 대조했다고 체크해야 승인됩니다' });
+    }
   }
   for (const d of p.disclosures) out.push({ key: `disclosure:${d.code}`, label: '고지', status: 'pass', detail: d.text });
   const r = i.rights;

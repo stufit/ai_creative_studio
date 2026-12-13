@@ -7,7 +7,7 @@ import { catalogRepo } from '../catalog/catalog.repo';
 import { ACTIVE_POST_STATES, cancelActivePosts, createPostsForApproval, workspaceChannels } from '../posts/posts.core';
 import type { Post, SceneFeedback } from '../store/platform-store';
 import { FEEDBACK_DAILY_LIMIT, FEEDBACK_MAX_CHARS, PREVIEW_TTL_MS, checkFeedback } from './policy';
-import { checklist, feedbackView, hardFails, postView, renderView, sceneRows } from './review.view';
+import { checklist, explainerView, feedbackView, hardFails, postView, renderView, sceneRows } from './review.view';
 import { issuePreviewToken, sha256, textHash, verifyPreviewToken } from './token';
 
 /**
@@ -76,6 +76,7 @@ export class ReviewService {
       claims: i.claims.map((c) => ({ claimId: c.claimId, text: c.approvedText, status: c.status, expiresAt: c.expiresAt })),
       disclosures: p.disclosures.map((d) => ({ code: d.code, text: d.text })),
       checklist: checklist(i, now),
+      explainer: explainerView(i),
       product: i.productVersion ? { name: i.productVersion.name, source: i.productVersion.source } : null,
       originals: i.assets.map((a) => ({ assetId: a.id, kind: a.kind, mime: a.mime, sha256: a.sha256, size: a.size })),
       channels: channels.filter((c) => c.enabled).map((c) => {
@@ -110,6 +111,10 @@ export class ReviewService {
     const i = await this.ctx.studio.inspect(actor, projectId);
     const fails = hardFails(i);
     if (fails.length) throw new DomainError('CONFLICT', `하드 실패가 있어 승인할 수 없습니다: ${fails.map((f) => f.code).join(', ')}`, [], 'HARD_FAIL');
+    // Narrated explainers on HISTORY / MYTH_FOLKLORE topics: a person states that the lines were checked against the sources.
+    if (explainerView(i)?.factCheckRequired && checklistIn.factChecked !== true) {
+      throw new DomainError('CONFLICT', '역사·신화 주제는 출처와 대사를 대조한 뒤 사실 확인을 체크해야 승인할 수 있습니다', [{ path: 'checklist.factChecked', message: 'required' }], 'FACT_CHECK_REQUIRED');
+    }
     const channels = await workspaceChannels(this.ctx, actor);
     for (const id of channelIds) if (!channels.some((c) => c.id === id && c.enabled)) throw new DomainError('NOT_FOUND', 'Channel not found', [{ path: 'channelIds', message: id }]);
 

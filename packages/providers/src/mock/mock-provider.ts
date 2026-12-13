@@ -39,6 +39,7 @@ export class MockProvider implements GenerationProvider {
   qualityOverride?: (req: GenerateRequest) => Record<string, unknown> | undefined;
   /** STT transcript per request (default: an empty transcript). */
   sttOverride?: (req: GenerateRequest) => Record<string, unknown> | undefined;
+  private readonly spoken = new Map<string, string>();
   /** Replaces the mock storyboard (e.g. a fill-only draft as a local script model would return it). */
   scriptOverride?: (req: GenerateRequest) => unknown;
   private seq = 0;
@@ -93,8 +94,10 @@ export class MockProvider implements GenerationProvider {
     let json: unknown;
     if (req.capability === 'SCRIPT') json = this.scriptOverride?.(req) ?? (Array.isArray(req.options.explainerBeats) ? mockExplainerFill(req.options.explainerBeats as any) : mockStoryboard(req.options as any));
     if (req.capability === 'QUALITY_CHECK') json = this.qualityOverride?.(req) ?? { hardFails: [], rubric: defaultRubric(req.options) };
-    if (req.capability === 'STT') json = this.sttOverride?.(req) ?? { text: '' };
+    // STT hears back exactly what this provider's own TTS spoke (by the audio's hash); anything else is silence.
+    if (req.capability === 'STT') json = this.sttOverride?.(req) ?? { text: this.spoken.get(req.inputAssetIds[0] ?? '') ?? '' };
     const bytes = new TextEncoder().encode(json ? JSON.stringify(json) : `MOCK-${req.capability}-${inputHash}`);
+    if (req.capability === 'TTS' && req.prompt) this.spoken.set(sha256Hex(bytes), req.prompt);
     const uri = `mock://${this.key}/${req.capability}/${inputHash.slice(0, 24)}`;
     this.blobs.set(uri, bytes);
     return {

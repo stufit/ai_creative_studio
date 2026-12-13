@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { EXPLAINER } from '@acs/orchestrator';
 import { platformApp } from './helpers';
 
 const examples = JSON.parse(readFileSync(resolve(__dirname, '../../../../project.examples.json'), 'utf8'));
@@ -26,7 +27,7 @@ describe('platform review (W08): approve + schedule, caption, scene feedback HF-
     expect(run.status).toBe(202);
     const d = await t.http().get(`/v1/review/${created.body.id}`).set('Cookie', op);
     expect(d.status).toBe(200);
-    expect(d.body.project.state).toBe('REVIEW_REQUIRED');
+    expect(d.body.project.state, JSON.stringify(d.body.project.stateReasons)).toBe('REVIEW_REQUIRED');
     return { id: created.body.id, renderId: d.body.render.id, detail: d.body };
   }
   const freeScene = (detail: any): string => detail.scenes.find((s: any) => !s.locked).sceneId;
@@ -75,6 +76,37 @@ describe('platform review (W08): approve + schedule, caption, scene feedback HF-
     const posts = await t.ctx.store.posts.find('ws_demo', { projectId: id });
     expect(posts).toHaveLength(2);
     expect(events.find((e) => e.name === 'approval.granted')?.payload).toMatchObject({ projectId: id, renderId, approvalId: r.body.approvalId, channelIds: ['ch_youtube', 'ch_instagram'] });
+  });
+
+  it('explainer: lines carry their beat sources; HISTORY / MYTH topics need the fact-check box (409 FACT_CHECK_REQUIRED)', async () => {
+    const ex = examples.entertainment_explainer;
+    // The explainer runs only on its pinned local profiles; stand-ins with those keys (as tests/e2e/explainer.e2e.test.ts).
+    const registry = (t.studio as unknown as { o: { registry: { models: { key: string }[] } } }).o.registry;
+    const base = registry.models.find((m) => m.key === 'mock.local')!;
+    const keys: string[] = Object.values(EXPLAINER.profiles);
+    registry.models = [...registry.models.filter((m) => !keys.includes(m.key)), ...keys.map((key) => ({ ...base, key }))];
+    const { detail } = await reviewable(ex);
+    const e = detail.explainer;
+    expect(e).toMatchObject({ category: 'NATURE_ANIMAL', factCheckRequired: false });
+    expect(e.sources.map((s: any) => s.ref)).toEqual([1, 2, 3]);
+    expect(e.lines).toHaveLength(ex.input.topicBrief.beats.length + 1);
+    expect(e.lines[0]).toMatchObject({ purpose: 'HOOK', text: ex.input.topicBrief.hook });
+    expect(e.lines.every((l: any) => l.media === 'CLIP' || l.purpose === 'CTA')).toBe(true);
+    expect(e.lines[1].sources.map((s: any) => s.url)).toEqual(ex.input.topicBrief.beats[1].sourceRefs.map((r: number) => ex.input.topicBrief.factCheckSources[r - 1].url));
+    expect(e.lines.at(-1)).toMatchObject({ purpose: 'CTA', sources: [] });
+    expect(detail.checklist.some((c: any) => c.key === 'sources')).toBe(true);
+    expect(detail.checklist.some((c: any) => c.key === 'factCheck')).toBe(false);
+
+    const history = { ...ex, input: { ...ex.input, topicBrief: { ...ex.input.topicBrief, category: 'HISTORY' } } };
+    const h = await reviewable(history);
+    expect(h.detail.explainer.factCheckRequired).toBe(true);
+    expect(h.detail.checklist.find((c: any) => c.key === 'factCheck')).toMatchObject({ status: 'warn' });
+    const body = { renderId: h.renderId, channelIds: ['ch_youtube'], checklist: { watchedToEnd: true } };
+    const refused = await t.http().post(`/v1/review/${h.id}/approve`).set('Cookie', op).send(body);
+    expect(refused.status).toBe(409);
+    expect(refused.body.reason).toBe('FACT_CHECK_REQUIRED');
+    const ok = await t.http().post(`/v1/review/${h.id}/approve`).set('Cookie', op).send({ ...body, checklist: { watchedToEnd: true, factChecked: true } });
+    expect(ok.status).toBe(200);
   });
 
   it('caption change voids the approval, cancels scheduled posts and emits approval.revoked (A09)', async () => {
