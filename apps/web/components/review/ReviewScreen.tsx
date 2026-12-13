@@ -24,6 +24,33 @@ function Checklist({ items }: { items: CheckItem[] }) {
   );
 }
 
+const LINE_PURPOSE: Record<string, string> = { HOOK: '훅', FACT: '사실', TWIST: '반전', ENDING: '결론', CTA: 'CTA' };
+const MEDIA_LABEL: Record<string, string> = { CLIP: '영상', STILL: '정지', KEN_BURNS: '켄 번스 대체' };
+
+/** Narrated explainer: every line with the sources of its beat (the reviewer checks the facts here), and how each beat is pictured. */
+function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explainer']>; onSelect: (sceneId: string) => void }) {
+  return (
+    <div className="stack">
+      <ol className={s.checklist}>
+        {e.sources.map((x) => <li key={x.ref}>[{x.ref}] <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a> <span className="muted">{x.url}</span></li>)}
+      </ol>
+      <ul className={s.checklist}>
+        {e.lines.map((l, i) => (
+          <li key={l.sceneId}>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSelect(l.sceneId)}>{i + 1}</button>{' '}
+            <Chip>{LINE_PURPOSE[l.purpose] ?? l.purpose}</Chip> {l.text}{' '}
+            {l.sources.map((x) => <a key={x.ref} href={x.url} target="_blank" rel="noopener noreferrer" title={x.title}>[{x.ref}]</a>)}
+            {l.media && <> <Chip tone={l.media === 'KEN_BURNS' ? 'warning' : 'neutral'}>{MEDIA_LABEL[l.media] ?? l.media}</Chip></>}
+            {l.fallback && <span className="muted"> 영상 검수 실패: {l.fallback.codes.join(', ')}</span>}
+            {l.keyframeCheck && !l.keyframeCheck.passed && <span className="muted"> 키프레임: {l.keyframeCheck.codes.join(', ')}</span>}
+          </li>
+        ))}
+      </ul>
+      {e.forbiddenTerms.length > 0 && <p className="muted">금지어: {e.forbiddenTerms.join(', ')}</p>}
+    </div>
+  );
+}
+
 function CaptionEditor({ detail, onSaved }: { detail: ReviewDetail; onSaved: (msg: string) => void }) {
   const [v, setV] = useState(detail.project.caption);
   const [busy, setBusy] = useState(false);
@@ -115,6 +142,7 @@ export function ReviewScreen({ projectId }: { projectId: string }) {
         {player}
         <Timeline scenes={d.scenes} selected={scene} onSelect={setScene} compact />
         <Card><Checklist items={d.checklist.filter((c) => c.status !== 'info')} /></Card>
+        {d.explainer && <Card><ExplainerLines e={d.explainer} onSelect={setScene} /></Card>}
         {d.permissions.feedback && !running && <Card><FeedbackPanel detail={d} scene={selected} onDone={() => after('재생성을 요청했습니다. 기존 승인은 무효가 되었습니다.')} compact /></Card>}
         <Card><ApprovePanel detail={d} watched={watched} mobile onDone={() => after('승인했습니다.')} /></Card>
         <Card><RejectPanel detail={d} onDone={() => after('반려했습니다. 보드의 차단 레인에 표시됩니다.')} /></Card>
@@ -166,6 +194,12 @@ export function ReviewScreen({ projectId }: { projectId: string }) {
         </div>
         <Timeline scenes={d.scenes} selected={scene} onSelect={setScene} />
       </Card>
+      {d.explainer && (
+        <Card>
+          <h2 className="section-title">대사와 출처{d.explainer.factCheckRequired ? ' — 사실 확인 필요' : ''}</h2>
+          <ExplainerLines e={d.explainer} onSelect={setScene} />
+        </Card>
+      )}
       <div className="grid-2">
         <Card>
           {d.permissions.feedback
