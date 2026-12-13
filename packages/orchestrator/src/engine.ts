@@ -18,7 +18,7 @@ import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
-  beatIssues, briefHash, briefIssues, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, forbiddenTermHits, gateCodes, readFill, repairLines, retime,
+  beatIssues, briefHash, briefIssues, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, forbiddenTermHits, gateCodes, readFill, repairLines, retime, spokenCounts,
 } from './explainer';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
@@ -1135,7 +1135,7 @@ export class Engine {
           options: { language: p.request.language, purpose: 'TTS_ROUND_TRIP' }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.stt });
         const j = (t.json ?? {}) as { text?: unknown; durationSec?: unknown };
         const heard = typeof j.text === 'string' ? j.text : null;
-        const cer = heard === null ? 1 : characterErrorRate(sttNormalise(s.dialogue, EXPLAINER.sttEquivalents), sttNormalise(heard, EXPLAINER.sttEquivalents));
+        const cer = heard === null ? 1 : characterErrorRate(sttNormalise(spokenCounts(s.dialogue), EXPLAINER.sttEquivalents), sttNormalise(spokenCounts(heard), EXPLAINER.sttEquivalents));
         st.lineCheck = { seed, cer: Math.round(cer * 1000) / 1000, passed: cer <= EXPLAINER.ttsMaxCer };
         st.takeMs = typeof j.durationSec === 'number' && j.durationSec > 0 ? Math.round(j.durationSec * 1000) : undefined;
         best = Math.min(best, st.lineCheck.cer);

@@ -59,6 +59,21 @@ export const EXPLAINER = {
   sttEquivalents: [] as [string, string][],
 } as const;
 
+const NATIVE_TENS: Record<string, number> = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 };
+const NATIVE_UNITS: Record<string, number> = { 한: 1, 하나: 1, 두: 2, 둘: 2, 세: 3, 셋: 3, 네: 4, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9 };
+const COUNTERS = '마리|개|명|살|시간|번|가지|분|달|사람|군데|채|권|잔|송이|그루|척|곳|해';
+const NATIVE_COUNT = new RegExp(
+  `(^|[^가-힣\\s]|\\s)(\\s*)(${Object.keys(NATIVE_TENS).join('|')})?\\s*(${Object.keys(NATIVE_UNITS).sort((a, b) => b.length - a.length).join('|')})?\\s*(${COUNTERS})`, 'g');
+/**
+ * Native Korean counts before a counter word as digits ("열 마리" → "10마리", "다섯 분" → "5분"), on both sides of the
+ * Whisper round trip: Whisper writes counts as digits, the narration as words, and the take is right (proof run
+ * 2026-12-14: all ten seeds of "보통 열 마리에서 스무 마리가…" heard as "10마리에서 20마리가…").
+ */
+export function spokenCounts(text: string): string {
+  return text.replace(NATIVE_COUNT, (all, pre: string, ws: string, tens: string | undefined, unit: string | undefined, counter: string) =>
+    (tens || unit ? `${pre}${ws}${(tens ? NATIVE_TENS[tens]! : 0) + (unit ? NATIVE_UNITS[unit]! : 0)}${counter}` : all));
+}
+
 /** Fixed illustration template around the model's picture description (keyframe prompt). */
 export function explainerImagePrompt(visual: string): string {
   return `${visual.trim().replace(/[.\s]+$/, '')}. Soft painted digital illustration for a friendly educational video, warm natural light, `

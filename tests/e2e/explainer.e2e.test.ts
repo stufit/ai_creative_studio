@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPLAINER, beatIssues, briefIssues, explainerSkeleton, forbiddenTermHits, readFill, retime } from '@acs/orchestrator';
+import { EXPLAINER, beatIssues, spokenCounts, briefIssues, explainerSkeleton, forbiddenTermHits, readFill, retime } from '@acs/orchestrator';
 import type { ModelEntry } from '@acs/providers';
 import { DEMO, type Rig, createAndRun, example, nodeStatus, rig } from './helpers';
 
@@ -235,6 +235,15 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     lines.forEach((narration, i) => expect(beatIssues(sk[i + 1]!, { narration, visual }, BRIEF)).toEqual([]));
     expect(beatIssues(sk[1]!, { narration: lines[0]!, visual: '물가 풀을 갉아먹는 카피바라' }, BRIEF)).toEqual(['VISUAL_NOT_ENGLISH']);
     expect(beatIssues(sk[1]!, { narration: lines[0]!, visual: 'capybaras swimming 挨 together' }, BRIEF)).toEqual(['VISUAL_NOT_ENGLISH']);
+  });
+
+  it('Whisper\'s digits and the narration\'s native counts compare equal; other words are left alone', () => {
+    expect(spokenCounts('보통 열 마리에서 스무 마리가 무리를 지어 함께 삽니다')).toBe('보통 10마리에서 20마리가 무리를 지어 함께 삽니다');
+    expect(spokenCounts('최대 다섯 분 동안 숨을 참습니다')).toBe('최대 5분 동안 숨을 참습니다');
+    expect(spokenCounts('스물다섯 명, 한 번, 세 가지')).toBe('25명, 1번, 3가지');
+    expect(spokenCounts('카피바라는 현존하는 가장 큰 설치류입니다')).toBe('카피바라는 현존하는 가장 큰 설치류입니다');
+    expect(spokenCounts('물에서 세 마리')).toBe('물에서 3마리');
+    expect(spokenCounts('한국에서 열린 축제')).toBe('한국에서 열린 축제');
   });
 
   it('forbidden terms match across spacing, case and 초성; the brief rules are deterministic', () => {
