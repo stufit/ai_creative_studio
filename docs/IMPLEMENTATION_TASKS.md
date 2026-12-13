@@ -122,17 +122,17 @@ P1-WEB 남은 과제:
 | TT-03 | `WIKIPEDIA_KO_TOP` + Wikidata 해석(`wbgetentities` 50개 묶음, User-Agent 고정), 상시 문서 NOISE 목록 | TT-01 | 전일 상위 밖 문서의 velocity가 하한값으로 표시됨. Wikidata 실패 시 후보 `HOLD`(통과 0). User-Agent 누락 요청 0 | ⬜ |
 | TT-04 | `SEASON_CALENDAR`: 소유자 편집 목록(날짜·반복 규칙·카테고리), D+3까지 후보 생성 | TT-01 | 반복 규칙(매년, 음력 제외 1차) 계산, 캘린더 항목도 게이트 통과 필요 | ⬜ |
 | TT-05 | 게이트 1·2·3: 허용 카테고리 기본, 거부 코드 표(ADR-0014 §5), Wikidata 규칙(P31·P570·P569·P106), 차단어, `forbidden_terms` 변형(띄어쓰기·대소문자·초성), 정책 버전 재판정 | TT-03 | 코드별 합성 fixture 표(최소 코드당 3건 + 허용 3건). 판정 불가 → HOLD. 사망 100년 미만 인물 → ABSTRACT_ONLY. 정책 버전 변경 시 `READY` 재판정. 게이트 2 실패 각도만 제외되고 모델 텍스트가 어떤 다음 프롬프트에도 들어가지 않음 | ⬜ |
-| TT-06 | 클러스터 1단계(정규화 키·QID·Wikidata 링크)와 점수(ADR-0014 §6, 가중치 정책 버전), novelty(30일 게시 이력) | TT-05 | 같은 QID 두 소스 → 한 후보 + crossSource 1. 30일 안 게시한 QID → novelty 0. 결측 신호는 null로 남고 0으로 바뀌지 않음 | ⬜ |
+| TT-06 | 클러스터 1단계(정규화 키·QID·Wikidata 링크)와 점수(ADR-0014 §6, 가중치 정책 버전), 정보·상식 채널 카테고리 가중치 `topic-weights/1`(결정 8), novelty(30일 게시 이력) | TT-05 | 같은 QID 두 소스 → 한 후보 + crossSource 1. 30일 안 게시한 QID → novelty 0. 결측 신호는 null로 남고 0으로 바뀌지 않음. 다른 항목이 같으면 `HISTORY` 후보가 `SPORTS_SCIENCE` 후보보다 위. 가중치 변경 시 정책 버전이 바뀌고 `READY` 후보 재점수 | ⬜ |
 | TT-07 | `TOPIC_ANGLE` 원격 작업: 서버가 구조화 입력 생성(라벨·카테고리·짧은 설명·형식·금지어, 근거 텍스트 없음), Mac 로컬 Qwen 고정 스키마 출력, 1회 재시도, 큐 기한 12시간. inline 모드에서는 `LocalWorkerProvider` SCRIPT로 | TT-06, RW-04 또는 inline | 입력 JSON에 근거 제목·URL 문자열이 없음(스냅샷). 스키마 밖 필드·길이 초과 → 거부. Mac 오프라인 → `ANGLES_PENDING`, 서버 템플릿 각도 0 | ⬜ |
 | TT-08 | 검증 어댑터 `YOUTUBE_DATA`(검색·통계, 일 예산 2,024 units, 30일 삭제)와 `NAVER_DATALAB`(최대 5그룹/요청, 상대 비율). 키 없으면 `DISABLED` | TT-06, 소유자 키 | 예산 초과 호출 0. 할당량 오류 → 신호 null. 30일 지난 YouTube 제목·ID 삭제 작업. 키 값이 로그·응답에 없음 | ⬜ |
-| TT-09 | 새 형식 `ENTERTAINMENT × WHAT_IF`의 `NARRATED_EXPLAINER`: 25초 5비트 엔진 골격, 채우기 전용 대본 프롬프트, 정지 키프레임 패닝·줌 기본, LTX는 검증된 빈 장소 샷 1개 이하, TTS + Whisper CER 검사, 자막·AI 고지. 실행 매트릭스 개방([SCENE_QUALITY](SCENE_QUALITY.md) 반영) | P1-LOCAL-RUNNERS, P1-RENDER-FFMPEG | 형식별 E2E(mock + 실기 1편). 장면 QA 실패 시 실패 장면만 한 묶음 재생성, 정상 장면·음성·자막 재호출 0. 사람·동물 장면이 LTX 생성으로 배정되지 않음 | ⬜ |
+| TT-09 | **(결정 5, 2026-12-13: 개방. 별도 작업자 구현)** 새 형식 `ENTERTAINMENT × WHAT_IF`의 `NARRATED_EXPLAINER`: 25초 5비트 엔진 골격, 채우기 전용 대본 프롬프트, 키프레임 기본 로컬 FLUX(`flux2.klein4b.mlx`), 카테고리별 `keyframeSource=MANUAL_UPLOAD`이면 키프레임 단계 `WAITING_HUMAN` + 수동 Flow 이미지 업로드(권리·해시 기록, Flow 자동 조작 없음), 정지 키프레임 패닝·줌 기본, LTX는 검증된 빈 장소 샷 1개 이하, TTS + Whisper CER 검사, 자막·AI 고지. 실행 매트릭스 개방([SCENE_QUALITY](SCENE_QUALITY.md) 반영) | P1-LOCAL-RUNNERS, P1-RENDER-FFMPEG | 형식별 E2E(mock + 실기 1편). 장면 QA 실패 시 실패 장면만 한 묶음 재생성, 정상 장면·음성·자막 재호출 0. 사람·동물 장면이 LTX 생성으로 배정되지 않음 | ⬜ |
 | TT-10 | 브리프 `topic-brief/v1` 고정·해시, 프로젝트 `input.topicBriefId`(v2.2 추가형 제안), 승인 바인딩 스냅샷에 브리프 해시 | TT-07, TT-09 | 브리프 수정 → 새 해시 → 기존 승인 무효(A09 확장). `factCheckSources`가 대본 프롬프트에 없음 | ⬜ |
 | TT-11 | 주제 승인 API(§10): 일일 상한, 형식 지원 확인, `주제만` OWNER 확인, 승인 1회 = `concept_drafts` SELECTED 1행 + 프로젝트 1개 + 예산 예약 1회. 48시간 만료 | TT-10, P1-WEB-04 | 동시 승인 2요청 → 프로젝트 1개. 상한 초과 429. 만료 후보 승인 409. VIEWER 403 | ⬜ |
 | TT-12 | 게시 직전 preflight에 "같은 클러스터 최신 관측 재게이트" 추가 | TT-05, P1-PUBLISH | 승인 뒤 같은 QID에 `TRAGEDY_DISASTER` 관측이 생기면 게시 보류 + 알림, 자동 재시도 없음 | ⬜ |
-| TT-13 | 웹 W17 주제 인박스 + 설정 > 트렌드 소스 + 알림 2종(P1-WEB-18) | TT-11, P1-WEB-14 | `scripts/ui-flow.mjs`에 인박스 → 승인 → 보드 카드 흐름. 모바일 360px. 성인 코드 라벨 미표시 | ⬜ |
+| TT-13 | 웹 W17 주제 인박스 + 설정 > 트렌드 소스(카테고리별 키프레임 경로·가중치 표시) + 알림 2종(P1-WEB-18) | TT-11, P1-WEB-14 | `scripts/ui-flow.mjs`에 인박스 → 승인 → 보드 카드 흐름. 모바일 360px. 성인 코드 라벨 미표시. 키프레임 경로 변경은 OWNER만 | ⬜ |
 | TT-14 | 검수 화면(W08) 체크리스트에 "사실 확인(출처 링크)" 항목, 역사·신화 카테고리는 체크 없이 승인 불가 | TT-10, P1-WEB-05 | 체크 없는 승인 409. 링크는 브리프의 `factCheckSources`만 | ⬜ |
 
-선행 묶음: TT-01 → TT-02·TT-03·TT-04 → TT-05 → TT-06 → TT-07 → TT-11 → TT-13. TT-09(새 형식)는 병렬로 시작하며, 끝나기 전까지 인박스 승인 버튼은 "형식 준비 중"이다. TT-08은 소유자가 키를 만든 뒤.
+선행 묶음: TT-01 → TT-02·TT-03·TT-04 → TT-05 → TT-06 → TT-07 → TT-11 → TT-13. TT-09(새 형식, 소유자가 개방 결정)는 별도 작업자가 병렬로 구현하며, 끝나기 전까지 인박스 승인 버튼은 "형식 준비 중"이다. TT-08은 소유자가 YouTube·Naver 키를 만든 뒤(ADR-0014 열린 결정 2·3, 소유자 작업).
 
 ## 인수 테스트 추적
 
