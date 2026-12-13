@@ -278,7 +278,7 @@ class Scheduler:
             "output": request["output"],
             "inputs": [{"role": i["role"], "assetId": i["assetId"], "path": i["path"]} for i in job.inputs],
             "outDir": str(out_dir),
-            "options": profile.options,
+            "options": artifact_cache.runner_options(profile.options),
         }
         input_path.write_text(json.dumps(runner_input, ensure_ascii=False, indent=2), encoding="utf-8")
 

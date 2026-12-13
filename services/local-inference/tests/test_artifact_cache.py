@@ -36,6 +36,9 @@ def test_identical_request_is_served_from_cache_without_running(env, client):
     second, b, data_b = run(client, edit_request(env, "a-2"))
     assert second["cacheHit"] is True and second["cacheKey"] == first["cacheKey"]
     assert not b["ran"], "a cache hit must not start the runner"
+    # The cache switch is worker-level: runners reject options they do not know (ltx_mlx), so it is not passed on.
+    job_dir = next(d for d in client.settings.cache_jobs_dir.iterdir() if (d / "runner.stderr.log").exists())
+    assert "artifactCache" not in json.loads((job_dir / "runner-input.json").read_text())["options"]
     assert data_b == data_a and b["sha"] == a["sha"] == hashlib.sha256(data_a).hexdigest()
 
 

@@ -31,6 +31,11 @@ def enabled(options: dict[str, Any]) -> bool:
     return options.get("artifactCache") is True
 
 
+def runner_options(options: dict[str, Any]) -> dict[str, Any]:
+    """Profile options without the worker-level cache switch: runners reject options they do not know."""
+    return {k: v for k, v in options.items() if k != "artifactCache"}
+
+
 def cache_key(profile_key: str, capability: str, options: dict[str, Any], inputs: list[dict[str, Any]],
               output: dict[str, Any], parameters: dict[str, Any]) -> str:
     import hashlib
@@ -38,7 +43,7 @@ def cache_key(profile_key: str, capability: str, options: dict[str, Any], inputs
     body = {
         "profileKey": profile_key,
         "capability": capability,
-        "options": {k: v for k, v in options.items() if k != "artifactCache"},
+        "options": runner_options(options),
         "inputs": sorted(({"role": i["role"], "sha256": i["sha256"]} for i in inputs), key=lambda i: (i["role"], i["sha256"])),
         "output": output,
         "parameters": parameters,
