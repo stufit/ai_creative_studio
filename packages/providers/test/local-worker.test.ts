@@ -253,6 +253,11 @@ describe('LocalWorkerProvider.submit: jobRequest', () => {
     });
     expect(sent.parameters).toEqual({ prompt: '여름 신상품 15초 광고', negativePrompt: 'blurry', language: 'ko', seed: 42 });
     expect(sent.manifestSha256).toBe(manifestOf(sent));
+    // requiredMarks (keyframe product check) passes through as a schema-valid list.
+    await provider().submit(request({ capability: 'QUALITY_CHECK', options: { requiredMarks: ['POCKET 4'] } }));
+    const check = worker.jobRequests()[1]!;
+    expect(validateJobRequest(check), JSON.stringify(validateJobRequest.errors)).toBe(true);
+    expect(check.parameters.requiredMarks).toEqual(['POCKET 4']);
     expect(sent.manifestSha256).toBe(localWorkerManifestSha256(sent));
     expect(sent.idempotencyKey).toBe(`${req.attemptId}:${sent.manifestSha256}`);
     expect(worker.posts()[0]!.headers['x-correlation-id']).toBe(req.attemptId);
@@ -313,6 +318,8 @@ describe('LocalWorkerProvider.submit: jobRequest', () => {
       request({ options: { language: 'k' } }),
       request({ seed: -1 }),
       request({ seed: 1.5 }),
+      request({ options: { requiredMarks: ['x'.repeat(33)] } }),
+      request({ options: { requiredMarks: 'POCKET 4' } }),
       request({ options: { requiredCapabilities: ['IMAGE_TO_VIDEO'] } }), // not offered by this profile
       request({ capability: 'TTS' }), // profile is SCRIPT / QUALITY_CHECK only
       request({ attemptId: '' }),

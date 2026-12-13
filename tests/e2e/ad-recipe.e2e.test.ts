@@ -105,6 +105,31 @@ describe('ad recipe (APPROVED_GENERATIVE)', () => {
     expect(calls(r, 'IMAGE_EDIT')).toHaveLength(1);
   });
 
+  it('a failed keyframe check job ends FAILED KEYFRAME_CHECK_UNAVAILABLE, not a blocked capability, and calls nothing else', async () => {
+    const r = recipeRig();
+    r.providers['mock-local']!.failNext('FAILED', 'QUALITY_CHECK');
+    const p = await createAndRun(r, recipeAd());
+    const live = await r.studio.getProject(DEMO.operator, p.id) as any;
+    expect(live.state).toBe('FAILED');
+    expect(live.stateReasons[0]).toBe(`KEYFRAME_CHECK_UNAVAILABLE:${R.shots[0]!.shotId}`);
+    expect(calls(r, 'IMAGE_EDIT')).toHaveLength(1);
+    expect(calls(r, 'QUALITY_CHECK')).toHaveLength(1);
+    expect(calls(r, 'IMAGE_TO_VIDEO')).toHaveLength(0);
+  });
+
+  it('the keyframe check runs on the deterministic profile with the shot marks and no prompt', async () => {
+    const r = recipeRig();
+    await createAndRun(r, recipeAd());
+    const checks = calls(r, 'QUALITY_CHECK').filter((c) => c.options.rubric === 'KEYFRAME_PRODUCT');
+    expect(checks).toHaveLength(R.shots.filter((s) => s.kind !== 'frame').length);
+    expect(checks.every((c) => c.modelKey === R.profiles.productCheck && c.prompt === undefined)).toBe(true);
+    const marked = R.shots.filter((s) => s.keyframe?.marks?.length).map((s) => s.shotId);
+    expect(marked).toEqual(R.shots.filter((s) => s.view === 'SIDE').map((s) => s.shotId));
+    for (const c of checks) expect(c.options.requiredMarks).toEqual(marked.includes(String(c.options.shotId)) ? ['POCKET 4'] : []);
+    // Scene QA of the clips stays on the VLM profile.
+    expect(calls(r, 'QUALITY_CHECK').filter((c) => c.options.rubric === 'AD').every((c) => c.modelKey === R.profiles.quality)).toBe(true);
+  });
+
   it('scene QA retry regenerates only the failed clip with the next seed; keyframes, other clips and lines are kept', async () => {
     const target = R.shots.find((s) => s.shotId === 's05')!;
     let fail = true;

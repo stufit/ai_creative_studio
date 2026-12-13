@@ -237,18 +237,6 @@ function motionPrompt(prompt: string, repair?: SceneState['qaRetryIssues']): str
   ].join('\n');
 }
 
-/**
- * Fixed prompt of the keyframe product check (recipe ads). The first image is the generated keyframe, the second the
- * registered product photo it was edited from. Only KEYFRAME_PRODUCT_CHECKS codes are read from the answer.
- */
-const KEYFRAME_CHECK_PROMPT = [
-  'The first image is a generated advertising keyframe (a still). The second image is the registered photo of the real product it must show.',
-  'Return only JSON of exactly this shape: {"hardFails": [failure codes, empty if none], "rubric": {"productAccuracy": score from 0 to 5}}. rubric is an object, never a bare number.',
-  'Report a code only for a clear, visible difference of the product itself. Different background, people, framing, light, angle or partial occlusion by a hand are expected and are not failures.',
-  'Failure codes and their checks:',
-  JSON.stringify(KEYFRAME_PRODUCT_CHECKS),
-].join('\n');
-
 type Artifact = NonNullable<GenerationJob['artifact']>;
 type ProviderResult = { artifacts: ProviderArtifact[]; actualCost?: MoneyMicros };
 /** How the wait for one accepted task ended. `unknown` = the provider no longer knows the task (never resubmitted blindly). */
@@ -640,8 +628,10 @@ export class Engine {
 
   /**
    * Recipe shots: keyframe = FLUX.2 Klein edit of the registered product photo of the shot's view (pinned model, recipe
-   * seed, 704×1280), checked against that photo for the product codes only (KEYFRAME_PRODUCT_CHECKS); a failed check
-   * tries the next recipe seed, an unreadable answer stops the project. Clip = LTX 2.5 Q8 image-to-video from the keyframe.
+   * seed, 704×1280), checked against that photo by the deterministic product check (recipe.profiles.productCheck, Apple
+   * Vision: product present, no foreign brand, the shot's marks read) for KEYFRAME_PRODUCT_CHECKS codes only; a failed
+   * check tries the next recipe seed, an unavailable check (failed job, no runnable profile, unreadable answer) stops the
+   * project FAILED KEYFRAME_CHECK_UNAVAILABLE. Clip = LTX 2.5 Q8 image-to-video from the keyframe.
    * Shots that already have media are kept (resume, and the QA retry regenerates only failed shots).
    */
   private async recipeGenerate(p: ProjectRecord, recipe: AdRecipe): Promise<void> {
@@ -681,13 +671,23 @@ export class Engine {
       const kf = await this.call(p, { nodeKey: 'generate', sceneId: shot.sceneId, capability: 'IMAGE_EDIT', inputAssetIds: [source], prompt: shot.keyframe!.prompt,
         inputRoles: { [source]: 'source_image' }, options: { seed, shotId: shot.shotId }, generationNo: st.generationNo, modelKey: recipe.profiles.keyframe, ...recipe.keyframeSize });
       const roles = { [kf.sha256]: 'video', [source]: 'product_reference' };
-      const a = await this.call(p, { nodeKey: 'generate', sceneId: shot.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [kf.sha256, source],
-        providerPrompt: KEYFRAME_CHECK_PROMPT, inputRoles: roles, localInputAssetIds: Object.keys(roles),
-        options: { rubric: 'KEYFRAME_PRODUCT', sceneId: shot.sceneId, shotId: shot.shotId }, generationNo: st.generationNo, modelKey: recipe.profiles.quality });
+      const unavailable = [`KEYFRAME_CHECK_UNAVAILABLE:${shot.shotId}`];
+      let a: Artifact;
+      try {
+        // No prompt: the check is deterministic. Only the shot plan's marks (fixed recipe text) are sent.
+        a = await this.call(p, { nodeKey: 'generate', sceneId: shot.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [kf.sha256, source],
+          inputRoles: roles, localInputAssetIds: Object.keys(roles),
+          options: { rubric: 'KEYFRAME_PRODUCT', sceneId: shot.sceneId, shotId: shot.shotId, requiredMarks: shot.keyframe!.marks ?? [] },
+          generationNo: st.generationNo, modelKey: recipe.profiles.productCheck });
+      } catch (e) {
+        // A failed check job leaves no runnable profile for the pinned check: that is an unavailable check, not a blocked capability.
+        if (e instanceof Halt && e.state === 'BLOCKED_UNSUPPORTED' && e.reasons[0] === 'NO_RUNNABLE_MODEL:QUALITY_CHECK') throw new Halt('FAILED', [...unavailable, ...e.reasons.slice(1)]);
+        throw e;
+      }
       const j = (a.json ?? {}) as { hardFails?: unknown };
-      if (!Array.isArray(j.hardFails) || !j.hardFails.every((c) => typeof c === 'string')) throw new Halt('FAILED', [`KEYFRAME_CHECK_UNAVAILABLE:${shot.shotId}`]);
+      if (!Array.isArray(j.hardFails) || !j.hardFails.every((c) => typeof c === 'string')) throw new Halt('FAILED', unavailable);
       const codes = keyframeProductIssues(j.hardFails as string[]);
-      ss.keyframeCheck = { seed, passed: codes.length === 0, codes, referenceAssetId: source, referenceSha256: reference!.sha256 };
+      ss.keyframeCheck = { seed, passed: codes.length === 0, codes, referenceAssetId: source, referenceSha256: reference!.sha256, modelKey: a.modelKey };
       if (!codes.length) { ss.keyframe = { uri: kf.uri, sha256: kf.sha256, modelKey: kf.modelKey }; return; }
       checks.push(`${seed}:${codes.join('+')}`);
     }

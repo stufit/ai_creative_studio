@@ -409,6 +409,13 @@ function buildParameters(req: GenerateRequest, prompt: string | undefined): Work
     if (typeof sampleEndMs !== 'number' || !Number.isSafeInteger(sampleEndMs) || sampleEndMs < 1) throw reject('INVALID_REQUEST', 'parameters.sampleEndMs must be a positive integer');
     p.sampleEndMs = sampleEndMs;
   }
+  const marks = req.options.requiredMarks;
+  if (marks !== undefined && marks !== null) {
+    if (!Array.isArray(marks) || marks.length > 8 || !marks.every((m) => typeof m === 'string' && [...m].length >= 1 && [...m].length <= 32)) {
+      throw reject('INVALID_REQUEST', 'parameters.requiredMarks must be at most 8 strings of 1–32 characters');
+    }
+    p.requiredMarks = [...marks];
+  }
   if (negativePrompt !== undefined) p.negativePrompt = negativePrompt;
   if (language !== undefined) p.language = language;
   if (voiceProfileId !== undefined) p.voiceProfileId = voiceProfileId;

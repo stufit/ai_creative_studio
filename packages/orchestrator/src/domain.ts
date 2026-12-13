@@ -51,7 +51,7 @@ export interface SceneState {
 }
 export interface RecipeShotState {
   keyframe?: MediaRef;
-  keyframeCheck?: { seed: number; passed: boolean; codes: string[]; referenceAssetId: string; referenceSha256: string };
+  keyframeCheck?: { seed: number; passed: boolean; codes: string[]; referenceAssetId: string; referenceSha256: string; modelKey?: string };
   media?: MediaRef;
   qa?: { passed: boolean; score: number | null; hardFails: string[] };
 }

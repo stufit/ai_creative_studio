@@ -51,7 +51,7 @@
 `project.input.adRecipeId`로 고른 광고 레시피는 대본 모델을 쓰지 않는다. 레시피가 곧 계획이다(`packages/orchestrator/src/recipes`). 레시피에는 120 BPM 비트 격자 위의 샷, 샷별 키프레임 프롬프트와 편집할 등록 사진의 뷰, 모션 프롬프트, 대사·자막·claim 제목, 배경음악, 효과음이 들어 있다. 모두 리뷰를 거친 고정 텍스트이고, 모델 출력이 레시피를 바꾸지 않는다. 각 단계는 레시피에 고정된(pinned) 프로필로 실행한다.
 
 1. 키프레임: `flux2.klein4b.mlx`(704×1280)로 등록 원본 사진을 편집한다. 원본은 EXIF 방향을 적용한 뒤 9:16 중앙 크롭, 720×1280으로 맞춘다. 레시피 시드 순서대로 시도한다.
-2. 키프레임 제품 검사: Qwen 시각 QA로 키프레임을 등록 원본과 비교한다. 허용 코드는 `PRODUCT_IDENTITY_CHANGED`, `PRODUCT_LOGO_CHANGED` 두 개뿐이다. 실패하면 다음 시드로 넘어간다. 시드를 다 쓰면 `KEYFRAME_PRODUCT_CHECK_FAILED`다. 응답을 판정할 수 없으면 `KEYFRAME_CHECK_UNAVAILABLE`로 멈춘다. 이때 영상을 다시 만들지 않는다.
+2. 키프레임 제품 검사: 결정적 검사 `applevision.productcheck`로 키프레임을 등록 원본과 비교한다(아래 "키프레임 제품 검수"). 프롬프트를 보내지 않고, 레시피 샷의 `keyframe.marks`(그 샷에서 카메라를 향하는 인쇄 표기)만 보낸다. 허용 코드는 `PRODUCT_IDENTITY_CHANGED`, `PRODUCT_LOGO_CHANGED` 두 개뿐이다. 실패하면 다음 시드로 넘어간다. 시드를 다 쓰면 `KEYFRAME_PRODUCT_CHECK_FAILED`다. 검사 작업이 실패하거나 응답을 판정할 수 없으면 `FAILED KEYFRAME_CHECK_UNAVAILABLE`로 멈춘다(`BLOCKED_UNSUPPORTED`가 아니다). 이때 영상을 다시 만들지 않는다.
 3. 클립: `ltx25.mlx.q8`(704×1280, 24 fps, 1~5초)로 키프레임에서 영상을 만든다. `still` 샷은 키프레임 자체를 쓴다. `frame` 샷은 다른 클립의 한 프레임을 붙잡아 쓴다.
 4. 내레이션: `supertonic3.ko`(Supertonic 3, 음성 F4 기본, 레시피 음성 중 선택)를 쓴다. 줄마다 레시피 시드 순서로 합성한다. Whisper(`whisper.local`)로 되받아 쓴 결과가 기대 문장과 CER 0일 때만 채택한다. CER과 시드만 상태에 남기고, 인식 텍스트는 어떤 프롬프트에도 넣지 않는다.
 5. 장면 QA: 클립 샷마다 `sampleEndMs`로 화면에 실제로 쓰이는 앞부분만 검사한다. 실패하면 실패한 샷만 한 묶음 재시도한다. 시각 코드만 있으면 키프레임은 두고 영상만 다시 만든다. 다른 장면, 음성, 자막은 다시 호출하지 않는다.
@@ -69,6 +69,25 @@ M1 Max 64 GB 측정, Supertonic 3 F4:
 | 1.4 | 4줄 0 | – | 사용 불가 |
 
 줄 안의 쉼은 이미 100 ms 미만이라 쉼 줄이기(`maxPauseMs`)로는 거의 줄지 않는다. 속도와 줄 배치가 실제 조절 수단이다. 줄은 컷보다 60 ms 먼저 시작한다. 그러면 테이크 앞 여유 60 ms 뒤에 첫 음절이 컷에 맞는다.
+
+#### 키프레임 제품 검수
+
+Qwen 3.5 9B 시각 QA는 사람이 통과시킨 키프레임 15장을 전부(프롬프트 두 종 모두) 제품 변형으로 판정했고, 가짜 로고·제품 없음 대조군과 구분하지 못했다. 그래서 하드 게이트를 Apple Vision 기반의 결정적 검사로 바꿨다(`services/local-inference/tools/productcheck`, 러너 `apple_vision_productcheck.py`). 내려받는 모델 없이 macOS Vision만 쓰고 네트워크를 쓰지 않는다. 같은 입력이면 같은 값이 나온다.
+
+| 판정 | 측정 | 기준(프로필 `options`) |
+|---|---|---|
+| `PRODUCT_IDENTITY_CHANGED` | 전경 인스턴스·객체 돌출 상자가 없거나, 전체 프레임 특징 거리(VNFeaturePrint)가 등록 사진과 멀다 | `maxFullDistance` 1.05 |
+| `PRODUCT_LOGO_CHANGED` | OCR(정·좌·우 회전)에 다른 브랜드가 읽힌다 | `foreignBrands` 목록, 정확 포함 |
+| `PRODUCT_LOGO_CHANGED` | 샷의 `marks`가 읽히지 않는다(영숫자만 비교, 키릴 동형 문자 보정) | 편집 거리 `markMaxEdits` 1 이하 |
+
+보정 세트(M1 Max, 2026-12-13): 사람이 통과시킨 키프레임 15장, 버린 드리프트 키프레임 8장(끈·구슬·질감 변형), 대조군(SONY 로고를 덧칠한 kf01a, 제품 없는 장면을 BACK·FRONT·SIDE 사진과 비교).
+
+- 전체 프레임 거리: 좋은 키프레임 0.584~0.921, 제품 없음 1.167~1.189. 기준 1.05는 양쪽에서 0.12 이상 떨어져 있다.
+- OCR: 좋은 키프레임에서 다른 브랜드는 0건, SONY 대조군은 3회 읽혔다. SIDE 샷의 `POCKET 4`는 좋은 3장 모두 편집 거리 1 이하(`FOCKET 4`, 키릴 `Т` 포함)로 읽혔다. 버린 kf05는 `OS6KR4`(거리 3 이상)라 걸린다. BACK의 양식화된 `dji`는 좋은 4장 중 0장, FRONT의 `OSMO`는 6장 중 2장만 읽혀 필수 표기로 쓰지 않는다.
+- 결과: 좋은 15/15 통과, 나쁜 12건 중 5건 검출(제품 없음 3, SONY 1, 표기 뭉개짐 1).
+- 끈·구슬·질감 드리프트 7건은 검출하지 못한다. 제품 영역 크롭 특징 거리는 좋은 0.508~0.936, 드리프트 0.526~0.875로 완전히 겹친다. 크롭 안 주황색 화소 비율(좋은 0.00~8.55 %, 드리프트 0.00~3.34 %)도 겹친다. 이 결함은 기준을 억지로 맞추지 않고 사람 검수 항목으로 남긴다. 크롭 거리는 측정값으로만 기록한다.
+
+검사 한 번은 약 0.9초, 최대 RSS 약 110 MB다. 바이너리는 `tools/productcheck/build.sh`로 `~/AIStudio/models/apple-vision-productcheck`에 빌드한다. 러너는 기록된 소스 해시가 저장소 소스와 다르면 실행을 거부한다.
 
 ## 자동 재생성
 

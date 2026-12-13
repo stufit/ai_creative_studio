@@ -41,6 +41,32 @@
       "smokeStatus": "PASS"
     },
     {
+      "profileKey": "applevision.productcheck",
+      "profileRevision": "2026-12-13.1",
+      "executionBackend": "LOCAL_CLI",
+      "capabilities": ["QUALITY_CHECK"],
+      "inputRoles": {"QUALITY_CHECK": ["video", "product_reference"]},
+      "supportedOutputs": [],
+      "venv": "mlx-text",
+      "runner": "apple_vision_productcheck.py",
+      "modelDir": "apple-vision-productcheck",
+      "source": {
+        "repo": "services/local-inference/tools/productcheck/productcheck.swift",
+        "commit": null,
+        "packages": {"Vision": "macOS system framework (feature print, OCR, foreground instances)"},
+        "python": "3.12.15",
+        "model": null
+      },
+      "options": {
+        "maxFullDistance": 1.05,
+        "markMaxEdits": 1,
+        "foreignBrands": ["SONY", "GOPRO", "INSTA360", "CANON", "NIKON", "SAMSUNG", "FUJIFILM", "PANASONIC", "XIAOMI", "HUAWEI", "ZHIYUN", "FEIYU", "AKASO", "APPLE", "IPHONE"]
+      },
+      "timeoutSec": 180,
+      "enabled": true,
+      "smokeStatus": "PASS"
+    },
+    {
       "profileKey": "qwen35.9b.mlx",
       "profileRevision": "2026-12-13.1",
       "executionBackend": "MLX_NATIVE",
