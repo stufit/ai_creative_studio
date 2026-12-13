@@ -37,14 +37,14 @@ ADR-0014(트렌드 주제 발굴, 아직 develop에 없는 PR #6)의 가장 작�
    - 승인하면 `topic-brief/v1` 브리프를 `topic_briefs`에 고정한다. 내용은 각도, 훅, 비트, 금지어, 근거 링크, 사실 확인 필요 여부, AI 고지이고 sha256 해시를 함께 저장한다.
    - 소비자는 `ENTERTAINMENT/WHAT_IF/NARRATED_EXPLAINER`이다.
 
-## 인계 지점 (여기서 멈춘다)
+## 인계: 승인 → 출처 → 설명형 프로젝트 (2026-12-14, feat-narrated-explainer 병합)
 
-NARRATED_EXPLAINER 형식은 develop에 없다. 다른 작업 공간(feat-narrated-explainer)에서 만들고 있다. 그래서 이 조각은 다음 지점에서 멈춘다.
-
-- 승인된 브리프는 `handoff_state = WAITING_FORMAT`로 저장된다.
-- 형식이 브리프를 가져가는 입구는 `POST /v1/topic-briefs/:id/claim` 하나다. 지금은 `isSupported('ENTERTAINMENT','WHAT_IF')`가 false라서 422 `FORMAT_NOT_READY`를 돌려준다.
-- 형식이 열리면 claim이 하루 생성 2건 상한을 확인한다. 그다음 `CONSUMED`와 `project_id`를 기록한다. 이 필드들만 바뀔 수 있고 브리프 본문과 해시는 트리거로 고정된다.
-- 형식 쪽에서 할 일은 두 가지다. `topic-brief/v1`을 읽어 대본 입력으로 쓰고, `factCheckRequired`인 브리프는 최종 승인 전에 사람이 사실을 확인하게 한다.
+- 승인된 브리프는 `handoff_state = READY_FOR_FORMAT`로 저장된다(형식이 열려 있으면. 아니면 이전처럼 `WAITING_FORMAT`).
+- `POST /v1/topic-briefs/:id/claim`(OPERATORS)이 입구다(`apps/api/src/platform/topics/claim.ts`). 본문은 제목, 훅 질문, 주인공 동물 `{ko, en}`, 비트 6–9개, 출처 `{url, title, excerpt}`다. 인박스 브리프의 각도·금지어·분류는 그대로 쓰고, 사람이 각 비트의 주장과 그 주장을 담은 출처 원문 발췌를 붙인다. YouTube 영상 링크는 사실 출처로 쓰지 않는다.
+- claim은 하루 생성 상한(기본 2편, 시험 스택만 `ACS_TOPIC_DAILY_GENERATIONS`로 변경), 계약 스키마와 설명형 브리프 검사(`briefIssues`, 결정적 출처 게이트 포함)를 한 번에 돌리고, 문제가 하나라도 있으면 422 `FACT_SOURCES_INSUFFICIENT`(또는 `BRIEF_INVALID`)와 이슈 목록을 돌려준다. 이때 프로젝트를 만들지 않고 브리프는 `READY_FOR_FORMAT`에 남는다.
+- 통과하면 `ENTERTAINMENT/WHAT_IF/ANIMATION_2D/LOCAL_ONLY` 프로젝트를 만들고 시안을 고른 뒤 브리프를 `CONSUMED`와 `project_id`로 표시한다. 브리프에는 `inboxBriefId`·`inboxBriefHash`가 들어간다.
+- 엔진은 대본 전에 주장 판정 모델로 각 주장이 발췌에 있는지 다시 본다. SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`로 멈춘다. 자세한 검사는 [장면 품질](SCENE_QUALITY.md)의 "설명형 사실·문장·종 검사"다.
+- 웹 `/topics`: 승인한 카드에 "출처 붙여 설명형으로 제작" 버튼(시트, JSON 붙여넣기 가능), 소비된 카드에는 제작 보드 링크.
 
 ## 스케줄
 
@@ -126,8 +126,8 @@ NARRATED_EXPLAINER 형식은 develop에 없다. 다른 작업 공간(feat-narrat
 | TT-06 게이트 1 | 부분 | 어휘와 차트 기반이다. 엔티티 검사가 없어 인물 이름은 차트·어휘로만 거른다. |
 | TT-07 각도 생성 | 부분 | 인라인 로컬 러너를 쓴다. `remote_jobs` TOPIC_ANGLE이 아니다. |
 | TT-08 점수 | YouTube 부분 완료 | 교차소스는 0이고, 전날 대비 속도는 없다. |
-| TT-09 형식 연결 | 안 함 | NARRATED_EXPLAINER 작업 공간 몫이다. claim 엔드포인트가 입구다. |
-| TT-10 브리프 | 브리프와 해시까지 | 프로젝트 생성은 없다. |
+| TT-09 형식 연결 | 완료(로컬) | claim이 출처 게이트를 거쳐 설명형 프로젝트를 만든다. |
+| TT-10 브리프 | 완료(로컬) | claim에서 프로젝트를 만들고 브리프 ID·해시를 프로젝트 브리프에 남긴다. |
 | TT-11 인박스 웹 | 부분 | 설정 화면, 정책 재판정 버튼은 없다. |
 | TT-13 스케줄 | 부분 | BullMQ 반복 작업이 기본으로 꺼져 있다. 실제 Redis에서는 돌려 보지 않았다. |
 

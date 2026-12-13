@@ -1,3 +1,11 @@
+# 트렌드 인박스 → 설명형 쇼츠 연결, 사실·문장·종 검사 (2026-12-14)
+
+- 승인된 인박스 브리프를 `POST /v1/topic-briefs/:id/claim`으로 설명형(`ENTERTAINMENT/WHAT_IF/NARRATED_EXPLAINER`) 프로젝트로 만든다. 사람이 비트별 주장과 출처 원문 발췌를 붙이고, 결정적 출처 게이트(수·최상급·주인공 이름이 발췌에 있는지)를 통과하지 못하면 422 `FACT_SOURCES_INSUFFICIENT`로 아무것도 만들지 않는다. 웹 `/topics`에 "출처 붙여 설명형으로 제작" 시트를 추가했다. 자세한 내용은 [트렌드 주제 인박스](docs/TREND_TOPICS_YOUTUBE.md).
+- 대본 전 주장 판정(`qwen35.9b.mlx.judge`, 온도 0, 열거값)이 각 주장을 발췌와 대조하고, SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`로 사람 검토에 넘긴다. 채운 대사도 사실·문법 열거값으로 다시 보고 실패 비트만 고정 수정 문장으로 1회 재시도한다. 한국어 결정적 규칙(고유어 단위 앞 한자어 수, 받침과 조사, 어절 반복)을 더했다.
+- 주인공 동물 `subject {ko, en}`를 그림 프롬프트에 넣고, 키프레임·클립을 Qwen 3.5 9B 비전으로 종 일치 검사(`SUBJECT_MISMATCH`)한다. 자세한 내용은 [장면 품질](docs/SCENE_QUALITY.md)의 "설명형 사실·문장·종 검사".
+- 검수 화면에 줄별 주장·대사·문법·동물 확인 칩과 출처 발췌, 사실 게이트 체크리스트를 추가했다.
+- 실기: 오늘의 인박스에서 고양이 각도를 승인하고 위키백과 발췌 5개로 claim해 3,931초 만에 REVIEW_REQUIRED, 검수 화면 재생까지 갔다. 호랑이(대사 판정 응답 형식)와 판다(힌트 음절 초과)는 매체 생성 전에 멈췄다. 하루 생성 상한은 시험 스택에서만 `ACS_TOPIC_DAILY_GENERATIONS`로 바꿀 수 있다(기본 2).
+
 # 트렌드 주제 인박스: YouTube 첫 단계 (2026-12-14)
 
 - ADR-0014의 가장 작은 조각을 YouTube Data API v3 단일 소스로 구현했다. 인기 차트(KR, 전체·카테고리 11개)와 search.list 검증, 결정적 클러스터, 게이트 1·2(`topic-gate/yt-1`), 점수(`topic-weights/1`), 로컬 Qwen 각도 생성을 붙였다. 할당량은 호출마다 세고 일일 2,024 units 예산 안에서 멈춘다. 자세한 내용은 [트렌드 주제 인박스](docs/TREND_TOPICS_YOUTUBE.md).
