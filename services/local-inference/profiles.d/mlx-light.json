@@ -127,6 +127,28 @@
       "smokeStatus": "PASS"
     },
     {
+      "profileKey": "qwen35.9b.mlx.judge",
+      "profileRevision": "2026-12-14.1",
+      "executionBackend": "MLX_NATIVE",
+      "capabilities": ["SCRIPT"],
+      "inputRoles": {"SCRIPT": []},
+      "supportedOutputs": [],
+      "venv": "mlx-text",
+      "runner": "mlx_lm_script.py",
+      "modelDir": "mlx-community/Qwen3.5-9B-4bit",
+      "source": {
+        "repo": "https://pypi.org/project/mlx-lm/",
+        "commit": null,
+        "packages": {"mlx-lm": "0.32.2", "mlx": "0.32.5", "mlx-metal": "0.32.5", "transformers": "5.27.1", "tokenizers": "0.23.3", "numpy": "2.5.5"},
+        "python": "3.12.15",
+        "model": {"repo": "mlx-community/Qwen3.5-9B-4bit", "revision": "8b2b98c00a6b4d291155e4890773ca8f769aee53"}
+      },
+      "options": { "maxTokens": 1024, "temperature": 0.0, "topP": 1.0, "topK": 0, "enableThinking": false, "defaultSeed": 0 },
+      "timeoutSec": 300,
+      "enabled": true,
+      "smokeStatus": "PASS"
+    },
+    {
       "profileKey": "flux2.klein4b.mlx",
       "profileRevision": "2026-12-13.1",
       "executionBackend": "MLX_NATIVE",

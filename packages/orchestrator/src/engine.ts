@@ -18,7 +18,9 @@ import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
-  beatIssues, briefHash, briefIssues, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, forbiddenTermHits, gateCodes, readFill, repairLines, retime, spokenCounts,
+  beatIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard,
+  factGateRunnable, forbiddenTermHits, gateCodes, lineJudgeCodes, lineJudgePrompt, readClaimJudge, readFill, readLineJudge, repairLines, retime, sourceGateIssues, spokenCounts,
+  subjectCheckPrompt,
 } from './explainer';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
@@ -1089,6 +1091,7 @@ export class Engine {
    */
   private async explainerPlan(p: ProjectRecord): Promise<void> {
     const brief = this.briefOf(p)!;
+    await this.explainerFactGate(p, brief);
     const skeleton = explainerSkeleton(brief, p.request.durationSec);
     const beats = skeleton.filter((s) => s.beat !== null);
     const attempts: { seed: number; codes: string[] }[] = [];
@@ -1098,15 +1101,21 @@ export class Engine {
       const repair = n === 0 ? [] : repairLines(merged ? Object.values(failing).flat() : ['SCRIPT_OUTPUT_INVALID']);
       const localPrompt = explainerFillPrompt(brief, skeleton, repair);
       const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt: localPrompt, localPrompt,
-        options: { seed, explainerBeats: beats.map((s) => ({ beatId: s.sceneId, maxSyllables: s.maxSyllables, hint: brief.beats[s.beat!]!.hint, hook: s.beat === 0 })) },
+        options: { seed, ...(brief.subject && { explainerSubject: brief.subject.en }), explainerBeats: beats.map((s) => ({ beatId: s.sceneId, maxSyllables: s.maxSyllables, hint: brief.beats[s.beat!]!.hint, hook: s.beat === 0 })) },
         generationNo: n, modelKey: EXPLAINER.profiles.script });
       const fill = readFill(art.json, skeleton);
       if (!fill) { attempts.push({ seed, codes: ['SCRIPT_OUTPUT_INVALID'] }); continue; }
       const next: Record<string, FilledBeat> = { ...(merged ?? {}) };
-      for (const s of beats) if (!merged || failing[s.sceneId]) next[s.sceneId] = fill[s.sceneId]!;
+      const fresh = new Set(beats.filter((s) => !merged || failing[s.sceneId]).map((s) => s.sceneId));
+      for (const s of beats) if (fresh.has(s.sceneId)) next[s.sceneId] = fill[s.sceneId]!;
       merged = next;
       failing = {};
       for (const s of beats) { const c = beatIssues(s, merged[s.sceneId]!, brief); if (c.length) failing[s.sceneId] = c; }
+      // Lines that passed the deterministic checks go to the line judge (facts against hint + excerpts, Korean grammar).
+      const judged = beats.filter((s) => s.beat !== 0 && fresh.has(s.sceneId) && !failing[s.sceneId]);
+      if (judged.length) {
+        for (const [id, codes] of Object.entries(await this.explainerLineJudge(p, brief, judged, merged, seed))) if (codes.length) failing[id] = codes;
+      }
       attempts.push({ seed, codes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) });
       if (!Object.keys(failing).length) break;
     }
@@ -1114,6 +1123,49 @@ export class Engine {
     if (!merged) throw new Halt('FAILED', ['SCRIPT_OUTPUT_INVALID']);
     if (Object.keys(failing).length) block('BLOCKED_POLICY', Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `EXPLAINER_SCRIPT:${id}:${c}`)));
     p.draftScript = explainerStoryboard(brief, skeleton, merged);
+  }
+
+  /**
+   * Fact gate before the script (docs/SCENE_QUALITY.md): the deterministic source gate (excerpts, numbers, superlatives),
+   * then the local claim judge on each factual beat against its excerpts. Any claim that is not SUPPORTED stops the
+   * project for a person (BLOCKED_POLICY FACT_REVIEW_REQUIRED), before any script, voice or picture. An unreadable
+   * judge answer stops it too (FAILED FACT_CHECK_UNAVAILABLE). Briefs typed on the wizard without excerpts are not
+   * judged; their review then requires the fact-check box (factCheckRequired).
+   */
+  private async explainerFactGate(p: ProjectRecord, brief: TopicBrief): Promise<void> {
+    const det = sourceGateIssues(brief, { requireExcerpts: !!brief.inboxBriefId });
+    if (det.length) block('BLOCKED_POLICY', ['FACT_REVIEW_REQUIRED', ...det.map((c) => `FACT_SOURCE:${c}`)]);
+    const claims = briefClaims(brief);
+    if (!factGateRunnable(brief)) {
+      p.explainer = { ...p.explainer, factCheck: { ran: false, claims: claims.map((c) => ({ sceneId: c.sceneId, verdict: null })) } };
+      return;
+    }
+    const ids = claims.map((c) => c.sceneId);
+    const prompt = claimJudgePrompt(claims);
+    const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+      options: { seed: 0, factJudge: ids }, generationNo: 0, modelKey: EXPLAINER.profiles.judge });
+    const v = readClaimJudge(art.json, ids);
+    if (!v) throw new Halt('FAILED', ['FACT_CHECK_UNAVAILABLE']);
+    p.explainer = { ...p.explainer, factCheck: { ran: true, modelKey: art.modelKey, claims: ids.map((id) => ({ sceneId: id, verdict: v[id]! })) } };
+    const bad = ids.filter((id) => v[id] !== 'SUPPORTED');
+    if (bad.length) block('BLOCKED_POLICY', ['FACT_REVIEW_REQUIRED', ...bad.map((id) => `FACT_CHECK:${id}:${v[id]}`)]);
+  }
+
+  /** Line judge on one script answer: gate-3 codes per line (fact and grammar verdicts are recorded). */
+  private async explainerLineJudge(p: ProjectRecord, brief: TopicBrief, slots: readonly ExplainerSlot[], fill: Record<string, FilledBeat>, seed: number): Promise<Record<string, string[]>> {
+    const items = slots.map((s) => {
+      const beat = brief.beats[s.beat!]!;
+      return { sceneId: s.sceneId, line: fill[s.sceneId]!.narration, hint: beat.hint,
+        excerpts: (beat.sourceRefs ?? []).map((r) => brief.factCheckSources[r - 1]?.excerpt).filter((x): x is string => !!x) };
+    });
+    const ids = items.map((i) => i.sceneId);
+    const prompt = lineJudgePrompt(items);
+    const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+      options: { seed: 0, lineJudge: ids }, generationNo: seed, modelKey: EXPLAINER.profiles.judge });
+    const v = readLineJudge(art.json, ids);
+    if (!v) throw new Halt('FAILED', ['NARRATION_CHECK_UNAVAILABLE']);
+    p.explainer = { ...p.explainer, lineChecks: [...(p.explainer?.lineChecks ?? []), { seed, modelKey: art.modelKey, lines: ids.map((id) => ({ sceneId: id, ...v[id]! })) }] };
+    return Object.fromEntries(ids.map((id) => [id, lineJudgeCodes(v[id]!)]));
   }
 
   /**
@@ -1174,6 +1226,22 @@ export class Engine {
   }
 
   /**
+   * Subject check of a keyframe or clip (the vision QA profile, fixed prompt from the brief's subject): the allowed codes
+   * it returned; FAILED `unavailable` when the answer is not a valid hardFails list.
+   */
+  private async explainerSubjectCheck(p: ProjectRecord, st: SceneState, sha256: string, brief: TopicBrief, sampleEndMs: number | undefined, unavailable: string): Promise<string[]> {
+    const prompt = subjectCheckPrompt(brief.subject!);
+    const a = await this.call(p, { nodeKey: sampleEndMs ? 'scene_qa' : 'generate', sceneId: st.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [sha256],
+      inputRoles: { [sha256]: 'video' }, localInputAssetIds: [sha256], prompt, localPrompt: prompt,
+      options: { rubric: 'EXPLAINER_SUBJECT', sceneId: st.sceneId, shotId: st.sceneId, subject: brief.subject!.en, ...(sampleEndMs && { sampleEndMs }) },
+      generationNo: st.generationNo, modelKey: EXPLAINER.profiles.subjectCheck });
+    const j = (a.json ?? {}) as { hardFails?: unknown };
+    if (!Array.isArray(j.hardFails) || !j.hardFails.every((c) => typeof c === 'string')) throw new Halt('FAILED', [unavailable]);
+    st.subjectModelKey = a.modelKey;
+    return explainerCodes(j.hardFails as string[], ['SUBJECT_MISMATCH']);
+  }
+
+  /**
    * Explainer pictures: per beat a FLUX.2 Klein text-to-image keyframe (pinned, 704×1280, seeds by generation) from the
    * fixed illustration template, checked for brand / forbidden text (next seed on a failure, FAILED when all fail), then
    * an LTX Q8 clip with the fixed motion prompt (a QA retry adds only the fixed repair lines of its codes). A beat that
@@ -1181,6 +1249,7 @@ export class Engine {
    */
   private async explainerGenerate(p: ProjectRecord): Promise<void> {
     const sb = p.storyboard!;
+    const brief = this.briefOf(p)!;
     const beats = sb.scenes.filter((s) => s.purpose !== 'CTA');
     for (const s of beats) {
       const st = p.scenes[s.sceneId]!;
@@ -1192,7 +1261,9 @@ export class Engine {
             options: { seed, shotId: s.sceneId }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.keyframe, ...EXPLAINER.keyframeSize });
           const codes = explainerCodes(await this.explainerCheck(p, st, { [kf.sha256]: 'video' }, { rubric: 'EXPLAINER_KEYFRAME', sceneId: s.sceneId, shotId: s.sceneId },
             [`KEYFRAME_CHECK_UNAVAILABLE:${s.sceneId}`]), EXPLAINER_KEYFRAME_CHECKS);
-          st.keyframeCheck = { seed, passed: codes.length === 0, codes, modelKey: st.checkModelKey };
+          // The picture must show the brief's subject (local vision check, fixed prompt), once the text check passed.
+          if (!codes.length && brief.subject) codes.push(...await this.explainerSubjectCheck(p, st, kf.sha256, brief, undefined, `KEYFRAME_SUBJECT_CHECK_UNAVAILABLE:${s.sceneId}`));
+          st.keyframeCheck = { seed, passed: codes.length === 0, codes, modelKey: st.checkModelKey, ...(brief.subject && { subjectModelKey: st.subjectModelKey }) };
           if (!codes.length) { st.keyframe = { uri: kf.uri, sha256: kf.sha256, modelKey: kf.modelKey }; break; }
           tried.push(`${seed}:${codes.join('+')}`);
         }
@@ -1228,6 +1299,7 @@ export class Engine {
    */
   private async explainerSceneQa(p: ProjectRecord): Promise<void> {
     const sb = p.storyboard!;
+    const brief = this.briefOf(p)!;
     const failed: SceneState[] = [];
     for (const s of sb.scenes.filter((x) => x.purpose !== 'CTA')) {
       const st = p.scenes[s.sceneId]!;
@@ -1238,6 +1310,8 @@ export class Engine {
       const sampleEndMs = Math.min(plan.clipMs, Math.ceil(s.durationMs / (plan.stretch ?? 1)));
       const codes = explainerCodes(await this.explainerCheck(p, st, { [st.media.sha256]: 'video', [st.keyframe.sha256]: 'keyframe' },
         { rubric: 'EXPLAINER_CLIP', sceneId: s.sceneId, shotId: s.sceneId, sampleEndMs }, [`SCENE_QA_UNAVAILABLE:${s.sceneId}`]), EXPLAINER_CLIP_CHECKS);
+      // The clip still shows the subject (the vision QA samples the part the edit uses).
+      if (brief.subject) codes.push(...await this.explainerSubjectCheck(p, st, st.media.sha256, brief, sampleEndMs, `SCENE_QA_UNAVAILABLE:${s.sceneId}`));
       st.qa = { passed: codes.length === 0, score: null, hardFails: codes };
       if (codes.length) failed.push(st);
     }
@@ -1246,7 +1320,8 @@ export class Engine {
       for (const st of failed) {
         const codes = st.qa!.hardFails;
         st.generationNo += 1;
-        st.qaRetryIssues = sceneVisualIssues(codes);
+        // A clip that lost its subject is redone from the same (checked) keyframe with the shape-stability line.
+        st.qaRetryIssues = sceneVisualIssues(codes.map((c) => (c === 'SUBJECT_MISMATCH' ? 'SUBJECT_SHAPE_DRIFT' : c)));
         st.media = undefined; st.qa = undefined; st.humanDirection = undefined;
         if (codes.includes('FOREIGN_TEXT')) { st.keyframe = undefined; st.keyframeCheck = undefined; }
       }

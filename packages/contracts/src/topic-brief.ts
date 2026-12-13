@@ -22,7 +22,7 @@ export const BRIEF_BEAT_PURPOSES = ['HOOK', 'FACT', 'TWIST', 'ENDING'] as const;
 export const BRIEF_BEAT_INTENTS = ['QUESTION', 'CONTEXT', 'DETAIL', 'COMPARISON', 'EXAMPLE', 'CONFLICT', 'REVERSAL', 'PAYOFF'] as const;
 /** Brief beats: the hook, 4–7 body beats and the payoff (the CTA is added by the engine). */
 export const BRIEF_BEATS = { min: 6, max: 9 } as const;
-export const BRIEF_LIMITS = { title: 30, hook: 40, angle: 60, hint: 60, term: 40, terms: 20, sources: 8, sourceTitle: 120, url: 500 } as const;
+export const BRIEF_LIMITS = { title: 30, hook: 40, angle: 60, hint: 60, term: 40, terms: 20, sources: 8, sourceTitle: 120, url: 500, excerpt: 600, subject: 40 } as const;
 
 const text = (max: number) => z.string().min(1).max(max);
 export const briefBeatSchema = z.object({
@@ -34,6 +34,20 @@ export const briefBeatSchema = z.object({
 export const factCheckSourceSchema = z.object({
   url: z.string().max(BRIEF_LIMITS.url).regex(/^https:\/\/[^\s/]+\/\S*$/, 'https URL'),
   title: text(BRIEF_LIMITS.sourceTitle),
+  /**
+   * The passage of the source that backs the beats citing it, copied by the person who entered the source. With an
+   * excerpt the fact gate checks each claim against it (numbers, superlatives, the local judge); a claim citing only
+   * sources without one cannot pass the gate of an inbox brief.
+   */
+  excerpt: z.string().min(1).max(BRIEF_LIMITS.excerpt).optional(),
+}).strict();
+/**
+ * What the pictures must show (an animal brief: the named species). `en` is the English common name the image prompts
+ * and the picture subject check use (letters, spaces and hyphens only).
+ */
+export const briefSubjectSchema = z.object({
+  ko: text(BRIEF_LIMITS.subject),
+  en: z.string().min(2).max(BRIEF_LIMITS.subject).regex(/^[a-z][a-z -]*[a-z]$/, 'lower-case English name'),
 }).strict();
 export const topicBriefSchema = z.object({
   schema: z.literal(TOPIC_BRIEF_SCHEMA),
@@ -50,6 +64,11 @@ export const topicBriefSchema = z.object({
   topicCandidateId: z.string().min(1).max(128).optional(),
   angleId: z.string().min(1).max(128).optional(),
   policyVersion: z.string().min(1).max(64).optional(),
+  /** The frozen inbox brief (topic_briefs row and its sha256) this explainer brief was claimed from. */
+  inboxBriefId: z.string().min(1).max(128).optional(),
+  inboxBriefHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  subject: briefSubjectSchema.optional(),
 }).strict();
 export type TopicBrief = z.infer<typeof topicBriefSchema>;
 export type BriefBeat = z.infer<typeof briefBeatSchema>;
+export type BriefSubject = z.infer<typeof briefSubjectSchema>;

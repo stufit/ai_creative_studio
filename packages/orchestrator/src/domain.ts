@@ -51,9 +51,11 @@ export interface SceneState {
   /** Explainers: length of the accepted narration take (from the STT round trip), used to re-time the scenes. */
   takeMs?: number;
   /** Explainers: the deterministic keyframe check of the scene's keyframe (brand / forbidden text). */
-  keyframeCheck?: { seed: number; passed: boolean; codes: string[]; modelKey?: string };
+  keyframeCheck?: { seed: number; passed: boolean; codes: string[]; modelKey?: string; subjectModelKey?: string };
   /** Explainers: profile of the last deterministic check that answered for this scene. */
   checkModelKey?: string;
+  /** Model of the last picture subject check (vision QA). */
+  subjectModelKey?: string;
   /**
    * Explainers: the clip of this beat failed its check after the project's retry batch, so the beat shows its keyframe
    * with a Ken Burns move instead. Kept as a record (codes of the last clip, its hash) and shown on the review screen.
@@ -75,7 +77,13 @@ export interface ProjectRecord {
   /** Raw SCRIPT output awaiting validation by the storyboard node. */
   draftScript?: unknown;
   /** Narrated explainers: hash of the brief and the script attempts (seed + failure codes only, never model text). */
-  explainer?: { briefHash?: string; script?: { seed: number; codes: string[] }[] };
+  explainer?: {
+    briefHash?: string; script?: { seed: number; codes: string[] }[];
+    /** Claim judge before the script (null verdicts: the gate could not run because a beat has no excerpt). */
+    factCheck?: { ran: boolean; modelKey?: string; claims: { sceneId: string; verdict: string | null }[] };
+    /** Line judge per script answer: per line its fact and grammar verdicts. */
+    lineChecks?: { seed: number; modelKey: string; lines: { sceneId: string; fact: string; grammar: string }[] }[];
+  };
   /** Why the next render is made (set by regenerate / feedback / caption; consumed by the render node). */
   nextRenderCause?: RenderCause;
   createdAt: string; updatedAt: string;

@@ -606,7 +606,7 @@
       ]
     },
     "topicBrief": {
-      "description": "topic-brief/v1 (ADR-0014 §7) of an ENTERTAINMENT × WHAT_IF narrated explainer. factCheckSources are for human review only and never enter a model prompt.",
+      "description": "topic-brief/v1 (ADR-0014 §7) of an ENTERTAINMENT × WHAT_IF narrated explainer. factCheckSources are for human review and the fact gate (their excerpts are checked against the beats); they never enter a script or picture prompt.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -727,6 +727,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 120
+              },
+              "excerpt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
               }
             },
             "required": [
@@ -749,6 +754,36 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64
+        },
+        "inboxBriefId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "inboxBriefHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ko": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "en": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 40,
+              "pattern": "^[a-z][a-z -]*[a-z]$"
+            }
+          },
+          "required": [
+            "ko",
+            "en"
+          ]
         }
       },
       "required": [

@@ -34,6 +34,8 @@ function explainerRig(o: { quality?: (req: any) => Record<string, unknown> | und
   return r;
 }
 const calls = (r: Rig, capability: string) => r.providers['mock-local']!.submits.filter((s) => s.capability === capability);
+/** Script fills only (the claim / line judges are SCRIPT calls too). */
+const fills = (r: Rig) => calls(r, 'SCRIPT').filter((s) => Array.isArray(s.options.explainerBeats));
 const live = async (r: Rig, id: string) => (await r.studio.getProject(DEMO.operator, id)) as any;
 
 describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
@@ -43,7 +45,7 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     const l = await live(r, p.id);
     expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
     // One fill-only script call on the pinned model; the brief's sources never reach a prompt.
-    const script = calls(r, 'SCRIPT');
+    const script = fills(r);
     expect(script).toHaveLength(1);
     expect(script[0]!.modelKey).toBe(EXPLAINER.profiles.script);
     for (const src of BRIEF.factCheckSources) expect(r.providers['mock-local']!.submits.some((s) => String(s.prompt).includes(src.url))).toBe(false);
@@ -138,7 +140,7 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     const p = await createAndRun(r, explainer());
     const l = await live(r, p.id);
     expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
-    const scripts = calls(r, 'SCRIPT');
+    const scripts = fills(r);
     expect(scripts.map((c) => c.options.seed)).toEqual([0, 1]);
     const retry = String(scripts[1]!.prompt);
     expect(retry).toContain('blocked topic');

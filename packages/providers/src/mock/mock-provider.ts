@@ -42,6 +42,8 @@ export class MockProvider implements GenerationProvider {
   private readonly spoken = new Map<string, string>();
   /** Replaces the mock storyboard (e.g. a fill-only draft as a local script model would return it). */
   scriptOverride?: (req: GenerateRequest) => unknown;
+  /** Override the explainer judges (SCRIPT calls with options.factJudge / options.lineJudge); scriptOverride never sees them. */
+  judgeOverride?: (req: GenerateRequest) => unknown;
   private seq = 0;
 
   constructor(private readonly opts: MockProviderOptions) {
@@ -92,7 +94,8 @@ export class MockProvider implements GenerationProvider {
     const actualCost: MoneyMicros = { currency: 'USD', micros: est.upperBoundMicros };
     const inputHash = hashJson({ c: req.capability, m: req.modelKey, i: req.inputAssetIds, p: req.prompt, o: req.options, s: req.seed, a: req.attemptId });
     let json: unknown;
-    if (req.capability === 'SCRIPT') json = this.scriptOverride?.(req) ?? (Array.isArray(req.options.explainerBeats) ? mockExplainerFill(req.options.explainerBeats as any) : mockStoryboard(req.options as any));
+    const judge = Array.isArray(req.options.factJudge) || Array.isArray(req.options.lineJudge);
+    if (req.capability === 'SCRIPT') json = (judge ? this.judgeOverride?.(req) : this.scriptOverride?.(req)) ?? mockScript(req.options);
     if (req.capability === 'QUALITY_CHECK') json = this.qualityOverride?.(req) ?? { hardFails: [], rubric: defaultRubric(req.options) };
     // STT hears back exactly what this provider's own TTS spoke (by the audio's hash); anything else is silence.
     if (req.capability === 'STT') json = this.sttOverride?.(req) ?? { text: this.spoken.get(req.inputAssetIds[0] ?? '') ?? '' };
@@ -119,6 +122,14 @@ function defaultRubric(options: Record<string, unknown>): Record<string, number>
   return options.rubric === 'AD'
     ? { productAccuracy: 5, claimDisclosure: 5, hookStory: 5, mediaQuality: 5, cta: 5 }
     : { motionSimilarity: 4, character: 5, anatomy: 4, temporal: 4, fun: 4 };
+}
+
+/** Mock SCRIPT answer: explainer judges (all supported / OK), an explainer fill, or a storyboard. */
+function mockScript(o: Record<string, unknown>): unknown {
+  if (Array.isArray(o.factJudge)) return { claims: (o.factJudge as string[]).map((id) => ({ id, verdict: 'SUPPORTED' })) };
+  if (Array.isArray(o.lineJudge)) return { lines: (o.lineJudge as string[]).map((id) => ({ id, fact: 'SUPPORTED', grammar: 'OK' })) };
+  if (Array.isArray(o.explainerBeats)) return mockExplainerFill(o.explainerBeats as any, typeof o.explainerSubject === 'string' ? o.explainerSubject : undefined);
+  return mockStoryboard(o as any);
 }
 
 const ALL_MEDIA: Capability[] = ['SCRIPT', 'IMAGE_GENERATE', 'IMAGE_EDIT', 'IMAGE_TO_VIDEO', 'MOTION_TRANSFER', 'CHARACTER_REPLACE', 'TTS', 'STT', 'QUALITY_CHECK'];
