@@ -139,6 +139,10 @@ describe('explainer line judge and Korean rules', () => {
     expect(readClaimJudge({ claims: [{ id: 's02', verdict: 'SUPPORTED', why: 'x' }] }, ['s02', 's03'])).toBeNull();
     expect(readLineJudge({ lines: [{ id: 's02', fact: 'SUPPORTED', grammar: 'BAD' }] }, ['s02'])).toBeNull();
     expect(readLineJudge({ lines: [{ id: 's02', fact: 'SUPPORTED', grammar: 'COUNTER' }] }, ['s02'])).toEqual({ s02: { fact: 'SUPPORTED', grammar: 'COUNTER' } });
+    // Real run (호랑이, 2026-12-14): Qwen echoed the input under `items` with the line, hint and sources. Only the enums are kept.
+    expect(readLineJudge({ items: [{ id: 's02', line: '호랑이는…', hint: 'x', sources: ['y'], fact: 'SUPPORTED', grammar: 'OK' }] }, ['s02']))
+      .toEqual({ s02: { fact: 'SUPPORTED', grammar: 'OK' } });
+    expect(readLineJudge({ items: [{ id: 's02', line: '호랑이는…', fact: 'maybe', grammar: 'OK' }] }, ['s02'])).toBeNull();
   });
 });
 
