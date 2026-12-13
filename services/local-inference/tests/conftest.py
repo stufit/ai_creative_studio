@@ -123,6 +123,20 @@ EXTRA_PROFILES = {
             "usesGpu": False,
         },
         {
+            # A deterministic profile that opted into the content-addressed artifact cache.
+            "profileKey": "mock.cached",
+            "profileRevision": REVISION,
+            "executionBackend": "MOCK",
+            "capabilities": ["IMAGE_EDIT"],
+            "inputRoles": {"IMAGE_EDIT": ["source_image"]},
+            "supportedOutputs": [{"width": 768, "height": 1344}],
+            "venv": None,
+            "runner": "mock_runner.py",
+            "modelDir": None,
+            "options": {"allowPromptDirectives": True, "artifactCache": True},
+            "usesGpu": False,
+        },
+        {
             "profileKey": "mock.env",
             "profileRevision": REVISION,
             "executionBackend": "MOCK",

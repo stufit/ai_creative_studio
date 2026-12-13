@@ -118,6 +118,11 @@ class Settings:
         return self.home / "cache" / "jobs"
 
     @property
+    def artifact_cache_dir(self) -> Path:
+        """Content-addressed outputs of profiles with options.artifactCache (acs_worker/artifact_cache.py)."""
+        return self.home / "cache" / "artifacts"
+
+    @property
     def run_dir(self) -> Path:
         return self.home / "run"
 

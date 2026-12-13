@@ -404,6 +404,11 @@ function buildParameters(req: GenerateRequest, prompt: string | undefined): Work
   const language = text('language', req.options.language, 2, 32);
   const voiceProfileId = text('voiceProfileId', req.options.voiceProfileId, 1, Number.MAX_SAFE_INTEGER);
   const motionCaption = text('motionCaption', req.options.motionCaption, 1, 4000);
+  const sampleEndMs = req.options.sampleEndMs;
+  if (sampleEndMs !== undefined && sampleEndMs !== null) {
+    if (typeof sampleEndMs !== 'number' || !Number.isSafeInteger(sampleEndMs) || sampleEndMs < 1) throw reject('INVALID_REQUEST', 'parameters.sampleEndMs must be a positive integer');
+    p.sampleEndMs = sampleEndMs;
+  }
   if (negativePrompt !== undefined) p.negativePrompt = negativePrompt;
   if (language !== undefined) p.language = language;
   if (voiceProfileId !== undefined) p.voiceProfileId = voiceProfileId;

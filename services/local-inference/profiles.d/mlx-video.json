@@ -21,6 +21,28 @@
       "timeoutSec": 1800,
       "enabled": true,
       "smokeStatus": "PASS"
+    },
+    {
+      "profileKey": "ltx25.mlx.q8",
+      "profileRevision": "2026-12-13.1",
+      "executionBackend": "MLX_NATIVE",
+      "capabilities": ["IMAGE_TO_VIDEO"],
+      "inputRoles": {"IMAGE_TO_VIDEO": ["keyframe"]},
+      "supportedOutputs": [
+        {"width": 704, "height": 1280, "fps": 24, "minDurationMs": 1000, "maxDurationMs": 5000}
+      ],
+      "venv": "ltx-mlx",
+      "runner": "ltx_mlx.py",
+      "modelDir": "dgrauet/ltx-2.5-mlx-q8",
+      "source": {
+        "repo": "https://huggingface.co/dgrauet/ltx-2.5-mlx-q8",
+        "commit": null,
+        "packages": {"mlx": "0.32.2", "ltx-core-mlx": "0.18.0", "ltx-pipelines-mlx": "0.18.0"}
+      },
+      "options": {"artifactCache": true},
+      "timeoutSec": 1800,
+      "enabled": true,
+      "smokeStatus": "PASS"
     }
   ]
 }
