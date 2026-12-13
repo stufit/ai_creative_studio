@@ -1,11 +1,12 @@
 'use client';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api';
-import { CATEGORY_LABEL, CODE_LABEL, DISMISS_REASONS, type TopicAngle, type TopicCategory, type TopicItem, type TopicList, type TopicTab, topicsApi } from '../../lib/api-topics';
+import { type BriefView, CATEGORY_LABEL, CODE_LABEL, DISMISS_REASONS, type TopicAngle, type TopicCategory, type TopicItem, type TopicList, type TopicTab, topicsApi } from '../../lib/api-topics';
 import { NULL_TEXT, kst } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session-context';
 import { Alert, Badge, Button, Card, Checkbox, Chip, EmptyState, ErrorState, Loading, Modal, PageHeader, Select, Tabs } from '../ui';
+import { ClaimSheet } from './ClaimSheet';
 import s from './topics.module.css';
 
 const TAB_LABEL: Record<TopicTab, string> = { today: '오늘', hold: '보류', rejected: '제외됨', past: '지난 주제' };
@@ -21,6 +22,8 @@ export function TopicsView() {
   const isOwner = role === 'OWNER';
   const [tab, setTab] = useState<TopicTab>('today');
   const data = useApi((signal) => topicsApi.list(tab, undefined, signal), [tab]);
+  const briefs = useApi((signal) => topicsApi.briefs(signal), [tab]);
+  const [claiming, setClaiming] = useState<{ brief: BriefView; label: string } | null>(null);
   const [approving, setApproving] = useState<{ item: TopicItem; angle: TopicAngle } | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
@@ -37,7 +40,7 @@ export function TopicsView() {
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setNotice(null);
-    try { await fn(); setNotice({ tone: 'success', text: ok }); await data.reload(); } catch (e) { setNotice({ tone: 'danger', text: errorMessage(e) }); }
+    try { await fn(); setNotice({ tone: 'success', text: ok }); await data.reload(); await briefs.reload(); } catch (e) { setNotice({ tone: 'danger', text: errorMessage(e) }); }
   };
 
   return (
@@ -64,6 +67,7 @@ export function TopicsView() {
         <div className={s.list}>
           {d.items.map((it, i) => (
             <TopicCard key={it.id} rank={tab === 'today' ? i + 1 : null} item={it} canDecide={canDecide} isOwner={isOwner} capReached={capReached}
+              brief={briefs.data?.briefs.find((b) => b.candidateId === it.id) ?? null} onClaim={(b) => setClaiming({ brief: b, label: it.label })}
               onApprove={(angle) => setApproving({ item: it, angle })}
               onDismiss={(reason) => run(() => topicsApi.dismiss(it.id, reason, it.version), '제외했습니다.')}
               onBlock={(value) => run(() => topicsApi.block(it.id, value, 'inbox'), `"${value}"을(를) 차단어에 넣었습니다.`)}
@@ -75,14 +79,15 @@ export function TopicsView() {
       {approving && (
         <ApproveSheet item={approving.item} angle={approving.angle} formatReady={d.formatReady} isOwner={isOwner}
           onClose={() => setApproving(null)}
-          onDone={async (text) => { setApproving(null); setNotice({ tone: 'success', text }); await data.reload(); }} />
+          onDone={async (text) => { setApproving(null); setNotice({ tone: 'success', text }); await data.reload(); await briefs.reload(); }} />
       )}
+      {claiming && <ClaimSheet brief={claiming.brief} label={claiming.label} onClose={() => setClaiming(null)} />}
     </>
   );
 }
 
-function TopicCard({ rank, item: it, canDecide, isOwner, capReached, onApprove, onDismiss, onBlock, onClassify }: {
-  rank: number | null; item: TopicItem; canDecide: boolean; isOwner: boolean; capReached: boolean;
+function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onClaim, onApprove, onDismiss, onBlock, onClassify }: {
+  rank: number | null; item: TopicItem; canDecide: boolean; isOwner: boolean; capReached: boolean; brief: BriefView | null; onClaim: (b: BriefView) => void;
   onApprove: (a: TopicAngle) => void; onDismiss: (reason: string) => void; onBlock: (value: string) => void; onClassify: (c: TopicCategory) => void;
 }) {
   const [reason, setReason] = useState('');
@@ -159,6 +164,13 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, onApprove, 
         </ol>
       )}
 
+      {brief && (
+        <div className={s.actions}>
+          {brief.handoffState === 'CONSUMED' && brief.projectId
+            ? <span>설명형 프로젝트로 넘어감 · <a href={`/board?highlight=${encodeURIComponent(brief.projectId)}`}>제작 보드에서 보기</a></span>
+            : canDecide && brief.handoffState === 'READY_FOR_FORMAT' && <Button size="sm" onClick={() => onClaim(brief)}>출처 붙여 설명형으로 제작</Button>}
+        </div>
+      )}
       {canDecide && open && (
         <div className={s.actions}>
           <Select label="제외 사유" value={reason} onChange={(e) => setReason(e.target.value)}>
@@ -183,7 +195,7 @@ function ApproveSheet({ item, angle, formatReady, isOwner, onClose, onDone }: { 
     setBusy(true); setError(null);
     try {
       const r = await topicsApi.approve(item.id, angle.id, item.version, confirm);
-      onDone(formatReady ? '승인했습니다. 브리프가 설명형 형식으로 넘어갑니다.' : `승인했습니다. 브리프를 저장했습니다(해시 ${r.brief.briefHash.slice(0, 12)}…, 형식 준비 중).`);
+      onDone(formatReady ? '승인했습니다. 이 주제 카드의 "출처 붙여 설명형으로 제작"에서 출처와 발췌를 붙이면 제작이 시작됩니다.' : `승인했습니다. 브리프를 저장했습니다(해시 ${r.brief.briefHash.slice(0, 12)}…, 형식 준비 중).`);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
   return (
@@ -195,7 +207,7 @@ function ApproveSheet({ item, angle, formatReady, isOwner, onClose, onDone }: { 
         <dt>주제</dt><dd>{item.label} · {item.category ? CATEGORY_LABEL[item.category] : NULL_TEXT}</dd>
         <dt>각도</dt><dd><strong>{angle.title}</strong><br />“{angle.hook}”</dd>
         <dt>형식·길이</dt><dd>{angle.format} · {angle.durationSec}초 · 비트 5개</dd>
-        <dt>인계</dt><dd>{formatReady ? '설명형 형식이 브리프를 가져가 프로젝트를 만듭니다.' : '형식 준비 중: 브리프와 인계 기록만 저장됩니다.'}</dd>
+        <dt>인계</dt><dd>{formatReady ? '브리프가 고정됩니다. 제작은 출처·발췌를 붙인 뒤 시작합니다(각도의 주장을 출처로 확인).' : '형식 준비 중: 브리프와 인계 기록만 저장됩니다.'}</dd>
       </dl>
       {['HISTORY', 'MYTH_FOLKLORE', 'SCIENCE', 'HERITAGE_PLACE'].includes(item.category ?? '') && <Alert tone="info">사실 확인이 필요한 카테고리입니다. 검수 화면에서 출처 링크로 확인해야 최종 승인할 수 있습니다.</Alert>}
       {abstracted && (

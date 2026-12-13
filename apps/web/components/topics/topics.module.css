@@ -25,3 +25,9 @@
 .table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .table th, .table td { text-align: left; padding: 4px var(--space-2); border-bottom: 1px solid var(--color-border); }
 @media (max-width: 480px) { .angle { flex-direction: column; } }
+
+.claimGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 12px; margin: 12px 0; }
+.claimBeat { display: grid; grid-template-columns: 110px 140px minmax(200px, 1fr) 110px auto; gap: 8px; align-items: end; margin-bottom: 6px; }
+.claimSource { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.claimSource > :nth-child(3) { grid-column: 1 / -1; }
+@media (max-width: 720px) { .claimBeat, .claimSource { grid-template-columns: 1fr; } }

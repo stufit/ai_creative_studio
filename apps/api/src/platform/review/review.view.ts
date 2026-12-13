@@ -1,4 +1,5 @@
 import { FACT_CHECK_REQUIRED_CATEGORIES, isCommercial } from '@acs/contracts';
+import { factCheckRequired } from '@acs/orchestrator';
 import { RENDER_URI_SCHEME } from '@acs/render';
 import type { ProjectInspection, RenderRecord } from '@acs/orchestrator';
 import type { Post, SceneFeedback } from '../store/platform-store';
@@ -51,19 +52,29 @@ export function sceneRows(i: ProjectInspection, feedback: SceneFeedback[], now: 
 export function explainerView(i: ProjectInspection) {
   const p = i.project, brief = p.request.input.topicBrief;
   if (!brief) return null;
-  const sources = brief.factCheckSources.map((x, n) => ({ ref: n + 1, url: x.url, title: x.title }));
+  const sources = brief.factCheckSources.map((x, n) => ({ ref: n + 1, url: x.url, title: x.title, excerpt: x.excerpt ?? null }));
+  const fc = p.explainer?.factCheck;
+  // The line judge verdicts of the line that was kept (the last check that judged it).
+  const lineVerdict = (id: string) => [...(p.explainer?.lineChecks ?? [])].reverse().flatMap((c) => c.lines).find((l) => l.sceneId === id) ?? null;
   return {
     category: brief.category, path: brief.path, hook: brief.hook, forbiddenTerms: brief.forbiddenTerms,
-    factCheckRequired: (FACT_CHECK_REQUIRED_CATEGORIES as readonly string[]).includes(brief.category),
+    factCheckRequired: factCheckRequired(brief),
+    subject: brief.subject ?? null, inboxBriefId: brief.inboxBriefId ?? null, inboxBriefHash: brief.inboxBriefHash ?? null, angle: brief.angle ?? null,
+    factGate: fc ? { ran: fc.ran, modelKey: fc.modelKey ?? null } : null,
     sources,
     lines: (p.storyboard?.scenes ?? []).map((sb, idx) => {
       const beat = brief.beats[idx], st = p.scenes[sb.sceneId];
+      const lv = lineVerdict(sb.sceneId);
       return {
+        hint: beat?.hint ?? null,
+        claimVerdict: fc?.claims.find((c) => c.sceneId === sb.sceneId)?.verdict ?? null,
+        lineFact: lv?.fact ?? null, grammar: lv?.grammar ?? null,
         sceneId: sb.sceneId, purpose: beat?.purpose ?? 'CTA', text: sb.dialogue, intent: beat?.intent ?? null,
         sources: (beat?.sourceRefs ?? []).map((r) => sources[r - 1]).filter(Boolean),
         media: st?.fallback ? 'KEN_BURNS' : st?.media ? (st.media.sha256 === st.keyframe?.sha256 ? 'STILL' : 'CLIP') : null,
         fallback: st?.fallback ? { codes: st.fallback.codes, generationNo: st.fallback.generationNo } : null,
-        keyframeCheck: st?.keyframeCheck ? { passed: st.keyframeCheck.passed, codes: st.keyframeCheck.codes, seed: st.keyframeCheck.seed } : null,
+        keyframeCheck: st?.keyframeCheck ? { passed: st.keyframeCheck.passed, codes: st.keyframeCheck.codes, seed: st.keyframeCheck.seed, subjectChecked: !!st.keyframeCheck.subjectModelKey } : null,
+        clipCheck: st?.qa ? { passed: st.qa.passed, codes: st.qa.hardFails } : null,
         generationNo: st?.generationNo ?? 0,
       };
     }),
@@ -114,8 +125,18 @@ export function checklist(i: ProjectInspection, now: Date): CheckItem[] {
     const kb = Object.values(p.scenes).filter((s) => s.fallback).length;
     out.push({ key: 'sources', label: '출처', status: 'info', detail: `${brief.factCheckSources.length}개 — 대사별 출처를 열어 확인하세요` });
     if (kb) out.push({ key: 'kenBurns', label: '정지 화면 대체', status: 'warn', detail: `장면 ${kb}개가 검수 실패로 켄 번스 정지 화면입니다` });
-    if ((FACT_CHECK_REQUIRED_CATEGORIES as readonly string[]).includes(brief.category)) {
-      out.push({ key: 'factCheck', label: '사실 확인', status: 'warn', detail: '역사·신화 주제 — 출처와 대사를 대조했다고 체크해야 승인됩니다' });
+    const fc = p.explainer?.factCheck;
+    if (fc?.ran) {
+      const ok = fc.claims.every((c) => c.verdict === 'SUPPORTED');
+      out.push({ key: 'factGate', label: '사실 게이트', status: ok ? 'pass' : 'fail', detail: `비트 주장 ${fc.claims.length}개를 출처 발췌와 대조(로컬 판정 ${fc.modelKey ?? '—'}): ${ok ? '모두 뒷받침됨' : fc.claims.filter((c) => c.verdict !== 'SUPPORTED').map((c) => `${c.sceneId} ${c.verdict}`).join(', ')}` });
+    }
+    if (factCheckRequired(brief)) {
+      const why = (FACT_CHECK_REQUIRED_CATEGORIES as readonly string[]).includes(brief.category) ? '역사·신화 주제' : '발췌가 없어 사실 게이트를 돌리지 못한 주제';
+      out.push({ key: 'factCheck', label: '사실 확인', status: 'warn', detail: `${why} — 출처와 대사를 대조했다고 체크해야 승인됩니다` });
+    }
+    if (brief.subject) {
+      const checked = Object.values(p.scenes).filter((s) => s.keyframeCheck?.subjectModelKey);
+      out.push({ key: 'subject', label: '주인공 동물', status: checked.length ? 'pass' : 'info', detail: `${brief.subject.ko}(${brief.subject.en}) — 키프레임 ${checked.length}개와 클립을 로컬 시각 검사로 확인` });
     }
   }
   for (const d of p.disclosures) out.push({ key: `disclosure:${d.code}`, label: '고지', status: 'pass', detail: d.text });

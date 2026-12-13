@@ -78,8 +78,11 @@ describe('platform review (W08): approve + schedule, caption, scene feedback HF-
     expect(events.find((e) => e.name === 'approval.granted')?.payload).toMatchObject({ projectId: id, renderId, approvalId: r.body.approvalId, channelIds: ['ch_youtube', 'ch_instagram'] });
   });
 
-  it('explainer: lines carry their beat sources; HISTORY / MYTH topics need the fact-check box (409 FACT_CHECK_REQUIRED)', async () => {
-    const ex = examples.entertainment_explainer;
+  it('explainer: lines carry their beat sources; HISTORY / MYTH topics and briefs without excerpts need the fact-check box (409 FACT_CHECK_REQUIRED)', async () => {
+    // With an excerpt behind every source the fact gate runs; the wizard example has none (checked below).
+    const excerpt = '카피바라는 현존하는 가장 큰 설치류이다. 풀과 수생식물을 먹는 초식동물이다. 보통 10~20마리가 무리를 지어 산다. 물속에서 최대 5분 동안 숨을 참는다. 새가 등에 앉아 기생충을 먹어도 무심하다. 온순하여 다른 동물이 곁에 있어도 무심한 편이다.';
+    const plain = examples.entertainment_explainer;
+    const ex = { ...plain, input: { ...plain.input, topicBrief: { ...plain.input.topicBrief, factCheckSources: plain.input.topicBrief.factCheckSources.map((x: any) => ({ ...x, excerpt })) } } };
     // The explainer runs only on its pinned local profiles; stand-ins with those keys (as tests/e2e/explainer.e2e.test.ts).
     const registry = (t.studio as unknown as { o: { registry: { models: { key: string }[] } } }).o.registry;
     const base = registry.models.find((m) => m.key === 'mock.local')!;
@@ -96,6 +99,11 @@ describe('platform review (W08): approve + schedule, caption, scene feedback HF-
     expect(e.lines.at(-1)).toMatchObject({ purpose: 'CTA', sources: [] });
     expect(detail.checklist.some((c: any) => c.key === 'sources')).toBe(true);
     expect(detail.checklist.some((c: any) => c.key === 'factCheck')).toBe(false);
+    expect(detail.checklist.find((c: any) => c.key === 'factGate')).toMatchObject({ status: 'pass' });
+    expect(e.lines[1]).toMatchObject({ claimVerdict: 'SUPPORTED', lineFact: 'SUPPORTED', grammar: 'OK' });
+    const p2 = await reviewable(plain);
+    expect(p2.detail.explainer.factCheckRequired).toBe(true);
+    expect(p2.detail.checklist.find((c: any) => c.key === 'factCheck')).toMatchObject({ status: 'warn' });
 
     const history = { ...ex, input: { ...ex.input, topicBrief: { ...ex.input.topicBrief, category: 'HISTORY' } } };
     const h = await reviewable(history);

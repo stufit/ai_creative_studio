@@ -31,8 +31,15 @@ const MEDIA_LABEL: Record<string, string> = { CLIP: '영상', STILL: '정지', K
 function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explainer']>; onSelect: (sceneId: string) => void }) {
   return (
     <div className="stack">
+      {(e.subject || e.factGate || e.inboxBriefId) && (
+        <p className="muted">
+          {e.subject && <>주인공 동물 {e.subject.ko}({e.subject.en}) · </>}
+          사실 게이트 {e.factGate?.ran ? `실행(${e.factGate.modelKey ?? '—'})` : '안 함(발췌 없음)'}
+          {e.inboxBriefId && <> · 인박스 브리프 <code>{e.inboxBriefHash?.slice(0, 12)}…</code>{e.angle ? ` · 원래 각도 “${e.angle}”` : ''}</>}
+        </p>
+      )}
       <ol className={s.checklist}>
-        {e.sources.map((x) => <li key={x.ref}>[{x.ref}] <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a> <span className="muted">{x.url}</span></li>)}
+        {e.sources.map((x) => <li key={x.ref}>[{x.ref}] <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a> <span className="muted">{x.url}</span>{x.excerpt && <blockquote className="muted">{x.excerpt}</blockquote>}</li>)}
       </ol>
       <ul className={s.checklist}>
         {e.lines.map((l, i) => (
@@ -43,6 +50,10 @@ function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explaine
             {l.media && <> <Chip tone={l.media === 'KEN_BURNS' ? 'warning' : 'neutral'}>{MEDIA_LABEL[l.media] ?? l.media}</Chip></>}
             {l.fallback && <span className="muted"> 영상 검수 실패: {l.fallback.codes.join(', ')}</span>}
             {l.keyframeCheck && !l.keyframeCheck.passed && <span className="muted"> 키프레임: {l.keyframeCheck.codes.join(', ')}</span>}
+            {l.claimVerdict && <> <Chip tone={l.claimVerdict === 'SUPPORTED' ? 'success' : 'danger'} title="비트 주장 대 출처 발췌">주장 {l.claimVerdict === 'SUPPORTED' ? '근거 있음' : l.claimVerdict}</Chip></>}
+            {l.lineFact && <> <Chip tone={l.lineFact === 'SUPPORTED' ? 'success' : 'danger'} title="대사 대 힌트·발췌">대사 {l.lineFact === 'SUPPORTED' ? '근거 있음' : l.lineFact}</Chip></>}
+            {l.grammar && <> <Chip tone={l.grammar === 'OK' ? 'success' : 'warning'} title="로컬 판정 모델의 문법 판정">문법 {l.grammar}</Chip></>}
+            {l.keyframeCheck?.subjectChecked && <> <Chip tone={l.keyframeCheck.passed ? 'success' : 'danger'}>동물 확인</Chip></>}
           </li>
         ))}
       </ul>

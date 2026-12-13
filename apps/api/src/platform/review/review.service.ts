@@ -113,7 +113,7 @@ export class ReviewService {
     if (fails.length) throw new DomainError('CONFLICT', `하드 실패가 있어 승인할 수 없습니다: ${fails.map((f) => f.code).join(', ')}`, [], 'HARD_FAIL');
     // Narrated explainers on HISTORY / MYTH_FOLKLORE topics: a person states that the lines were checked against the sources.
     if (explainerView(i)?.factCheckRequired && checklistIn.factChecked !== true) {
-      throw new DomainError('CONFLICT', '역사·신화 주제는 출처와 대사를 대조한 뒤 사실 확인을 체크해야 승인할 수 있습니다', [{ path: 'checklist.factChecked', message: 'required' }], 'FACT_CHECK_REQUIRED');
+      throw new DomainError('CONFLICT', '이 주제는 출처와 대사를 대조한 뒤 사실 확인을 체크해야 승인할 수 있습니다', [{ path: 'checklist.factChecked', message: 'required' }], 'FACT_CHECK_REQUIRED');
     }
     const channels = await workspaceChannels(this.ctx, actor);
     for (const id of channelIds) if (!channels.some((c) => c.id === id && c.enabled)) throw new DomainError('NOT_FOUND', 'Channel not found', [{ path: 'channelIds', message: id }]);

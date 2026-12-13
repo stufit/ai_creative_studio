@@ -21,7 +21,17 @@ export interface TopicList {
   items?: TopicItem[]; byCode?: Record<string, number>;
 }
 export interface RejectedList extends TopicList { byCode: Record<string, number>; items: never }
-export interface BriefView { id: string; candidateId: string; briefHash: string; consumer: string; handoffState: 'WAITING_FORMAT' | 'READY_FOR_FORMAT' | 'CONSUMED'; brief: { title: string; hook: string; factCheckRequired: boolean; forbiddenTerms: string[] } }
+export interface InboxBrief {
+  title: string; hook: string; factCheckRequired: boolean; forbiddenTerms: string[]; category: TopicCategory; path: 'DIRECT' | 'ABSTRACTED';
+  beats: { purpose: string; intent: string; hint: string }[]; factCheckSources: string[];
+}
+export interface BriefView { id: string; candidateId: string; briefHash: string; consumer: string; handoffState: 'WAITING_FORMAT' | 'READY_FOR_FORMAT' | 'CONSUMED'; projectId: string | null; consumedAt: string | null; brief: InboxBrief }
+/** Body of POST /v1/topic-briefs/:id/claim (the person's sources, beats and subject; the server builds the explainer brief). */
+export interface ClaimBody {
+  title?: string; hook?: string; subject?: { ko: string; en: string };
+  beats: { purpose: string; intent: string; hint: string; sourceRefs?: number[] }[];
+  sources: { url: string; title: string; excerpt?: string }[];
+}
 
 export const DISMISS_REASONS = [
   { key: 'NOT_INTERESTING', label: '관심 없음' }, { key: 'OFF_CHANNEL', label: '채널 성격과 다름' }, { key: 'TOO_SENSITIVE', label: '민감함' },
@@ -50,4 +60,6 @@ export const topicsApi = {
   block: (id: string, value: string, reason: string) => apiFetch<unknown>(`/v1/topics/${enc(id)}/block`, { method: 'POST', body: { kind: 'TERM', value, reason } }),
   classify: (id: string, category: TopicCategory, version: number) => apiFetch<TopicItem>(`/v1/topics/${enc(id)}/hold/classify`, { method: 'POST', body: { category, version } }),
   briefs: (signal?: AbortSignal) => apiFetch<{ formatReady: boolean; consumer: string; briefs: BriefView[] }>('/v1/topic-briefs', { signal }),
+  claim: (briefId: string, body: ClaimBody) =>
+    apiFetch<{ projectId: string; conceptDraftId: string; state: string }>(`/v1/topic-briefs/${enc(briefId)}/claim`, { method: 'POST', body, idempotencyKey: newIdempotencyKey() }),
 };
