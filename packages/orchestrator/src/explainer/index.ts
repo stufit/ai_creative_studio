@@ -48,7 +48,8 @@ export const EXPLAINER = {
   videoSeeds: [42, 1042],
   /** LTX clips are at most 5 s; longer slots slow the clip down (stretch ≤ 1.6) or hold its last part. */
   clipMaxMs: 5000,
-  ttsSeeds: [0, 1, 2, 3, 4, 5],
+  /** Ten seeds as the ad recipe: at speed 1.3 a line has 2–9 exact seeds of 10; six were not enough for s02 of the proof run. */
+  ttsSeeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
   /** Accepted Whisper round trip for model-written lines (digits/spacing differences); the hook and CTA are fixed text. */
   ttsMaxCer: 0.1,
   cta: { tts: '매일 상식, 팔로우하고 받아 보세요!', caption: '매일 상식, 팔로우하고 받아 보세요', button: '팔로우하고 매일 상식 받기' },

@@ -1127,6 +1127,7 @@ export class Engine {
     for (const s of sb.scenes) {
       const st = p.scenes[s.sceneId]!;
       if (st.audio && st.lineCheck?.passed) continue;
+      let best = 1;
       for (const seed of EXPLAINER.ttsSeeds) {
         const a = await this.call(p, { nodeKey: 'audio', sceneId: s.sceneId, capability: 'TTS', inputAssetIds: [], prompt: s.dialogue,
           options: { language: p.request.language, voiceProfileId, seed }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.tts });
@@ -1137,9 +1138,11 @@ export class Engine {
         const cer = heard === null ? 1 : characterErrorRate(sttNormalise(s.dialogue, EXPLAINER.sttEquivalents), sttNormalise(heard, EXPLAINER.sttEquivalents));
         st.lineCheck = { seed, cer: Math.round(cer * 1000) / 1000, passed: cer <= EXPLAINER.ttsMaxCer };
         st.takeMs = typeof j.durationSec === 'number' && j.durationSec > 0 ? Math.round(j.durationSec * 1000) : undefined;
+        best = Math.min(best, st.lineCheck.cer);
         if (st.lineCheck.passed) { st.audio = { uri: a.uri, sha256: a.sha256, modelKey: a.modelKey }; break; }
       }
-      if (!st.lineCheck?.passed) throw new Halt('FAILED', [`TTS_ROUND_TRIP_FAILED:${s.sceneId}:cer=${st.lineCheck?.cer}`]);
+      // The best error rate over all seeds (the last one says little about how close the line came).
+      if (!st.lineCheck?.passed) throw new Halt('FAILED', [`TTS_ROUND_TRIP_FAILED:${s.sceneId}:cer=${best}`]);
     }
     try {
       const timing = retime(sb.scenes, Object.fromEntries(sb.scenes.map((s) => [s.sceneId, p.scenes[s.sceneId]!.takeMs])), sb.durationMs);

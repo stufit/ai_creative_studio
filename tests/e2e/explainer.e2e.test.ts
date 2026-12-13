@@ -91,6 +91,26 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     expect(calls(r, 'IMAGE_TO_VIDEO').find((c) => c.options.shotId === 's02')!.durationSec! * 1000).toBeLessThanOrEqual(s02.durationMs);
   });
 
+  it('a line Whisper never hears right gets ten seeds, then fails with its best error rate before any picture', async () => {
+    const r = explainerRig();
+    const local = r.providers['mock-local']!;
+    const exact = local.sttOverride!;
+    // Lines are spoken in scene order and each STT follows its TTS: the second distinct line (s02) always comes back
+    // with its last three syllables dropped; every other line is heard exactly.
+    const s02 = () => [...new Set(calls(r, 'TTS').map((c) => c.prompt))][1];
+    local.sttOverride = (req) => {
+      const heard = exact(req) as { text: string };
+      return calls(r, 'TTS').at(-1)!.prompt === s02() ? { ...heard, text: heard.text.slice(0, -3) } : heard;
+    };
+    const p = await createAndRun(r, explainer());
+    const l = await live(r, p.id);
+    expect(l.state).toBe('FAILED');
+    expect(l.stateReasons[0]).toMatch(/^TTS_ROUND_TRIP_FAILED:s02:cer=0\.\d+$/);
+    expect(calls(r, 'TTS').filter((c) => c.prompt === s02())).toHaveLength(EXPLAINER.ttsSeeds.length);
+    expect(EXPLAINER.ttsSeeds).toHaveLength(10);
+    expect(calls(r, 'IMAGE_GENERATE')).toHaveLength(0);
+  });
+
   it('a narration that cannot fit the video fails before any picture is made', async () => {
     const r = explainerRig({ takeSec: () => 4.5 });
     const p = await createAndRun(r, explainer());
