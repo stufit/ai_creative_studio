@@ -213,7 +213,7 @@
       },
       "timeoutSec": 300,
       "enabled": true,
-      "smokeStatus": "NOT_RUN"
+      "smokeStatus": "PASS"
     }
   ]
 }

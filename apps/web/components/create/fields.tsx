@@ -8,12 +8,12 @@ import s from './create.module.css';
 /** Answers shared by the wizard (W05) and the rule form (W13). */
 export interface RequestDraft {
   purpose: string; format: string; style: string; executionMode: string; durationSec: number; maxCostKrw: number; topic: string;
-  productVersionId: string; variantId: string; claimIds: string[]; productRenderMode: string; adRecipeId: string; voiceProfileId: string;
+  productVersionId: string; variantId: string; claimIds: string[]; productRenderMode: string; adRecipeId: string; voiceProfileId: string; campaignId: string;
   characterAssetId: string; motionAssetId: string; audioAssetId: string; motionOperation: string;
 }
 export const EMPTY_DRAFT: RequestDraft = {
   purpose: '', format: '', style: '', executionMode: 'LOCAL_ONLY', durationSec: 30, maxCostKrw: 0, topic: '',
-  productVersionId: '', variantId: '', claimIds: [], productRenderMode: 'LOCKED_COMPOSITE', adRecipeId: '', voiceProfileId: '',
+  productVersionId: '', variantId: '', claimIds: [], productRenderMode: 'LOCKED_COMPOSITE', adRecipeId: '', voiceProfileId: '', campaignId: '',
   characterAssetId: '', motionAssetId: '', audioAssetId: '', motionOperation: 'TRANSFER',
 };
 export const isCommercialPurpose = (p: string) => p === 'OWN_PRODUCT' || p === 'AFFILIATE' || p === 'CLIENT_AD';
@@ -23,7 +23,7 @@ export const RENDER_MODE_LABEL: Record<string, string> = { LOCKED_COMPOSITE: '�
 
 export function toRequest(d: RequestDraft): ConceptRequest {
   const input: ConceptRequest['input'] = {};
-  if (isCommercialPurpose(d.purpose)) Object.assign(input, { productVersionId: d.productVersionId || undefined, variantId: d.variantId || undefined, claimIds: d.claimIds, productRenderMode: d.productRenderMode });
+  if (isCommercialPurpose(d.purpose)) Object.assign(input, { productVersionId: d.productVersionId || undefined, variantId: d.variantId || undefined, claimIds: d.claimIds, productRenderMode: d.productRenderMode, campaignId: d.campaignId || undefined });
   if (isCommercialPurpose(d.purpose) && d.productRenderMode === 'APPROVED_GENERATIVE') Object.assign(input, { adRecipeId: d.adRecipeId || undefined, voiceProfileId: d.voiceProfileId || undefined });
   if (d.format === 'DANCE') Object.assign(input, { characterAssetId: d.characterAssetId || undefined, motionAssetId: d.motionAssetId || undefined, motionOperation: d.motionOperation, audioAssetId: d.audioAssetId || undefined });
   return { purpose: d.purpose, format: d.format, style: d.style, executionMode: d.executionMode, durationSec: d.durationSec, maxCostKrw: d.maxCostKrw, topic: d.topic, input };
@@ -31,7 +31,7 @@ export function toRequest(d: RequestDraft): ConceptRequest {
 export function fromInput(base: Pick<RequestDraft, 'purpose' | 'format' | 'style' | 'executionMode' | 'durationSec' | 'maxCostKrw' | 'topic'>, input: ConceptRequest['input']): RequestDraft {
   return {
     ...EMPTY_DRAFT, ...base, productVersionId: input.productVersionId ?? '', variantId: input.variantId ?? '', claimIds: input.claimIds ?? [],
-    productRenderMode: input.productRenderMode ?? 'LOCKED_COMPOSITE', adRecipeId: input.adRecipeId ?? '', voiceProfileId: input.voiceProfileId ?? '', characterAssetId: input.characterAssetId ?? '', motionAssetId: input.motionAssetId ?? '',
+    productRenderMode: input.productRenderMode ?? 'LOCKED_COMPOSITE', adRecipeId: input.adRecipeId ?? '', voiceProfileId: input.voiceProfileId ?? '', campaignId: input.campaignId ?? '', characterAssetId: input.characterAssetId ?? '', motionAssetId: input.motionAssetId ?? '',
     audioAssetId: input.audioAssetId ?? '', motionOperation: input.motionOperation ?? 'TRANSFER',
   };
 }
@@ -101,7 +101,7 @@ export function SubjectFields({ matrix, options, d, set, issues }: { matrix: Sup
         <Select label="상품" value={d.productVersionId} error={issueFor(issues, 'input.productVersionId')}
           onChange={(e) => {
             const p = options.products.find((x) => x.productVersionId === e.target.value);
-            set({ productVersionId: e.target.value, variantId: p?.variants[0]?.id ?? '', claimIds: p?.claims.map((c) => c.id) ?? [] });
+            set({ productVersionId: e.target.value, variantId: p?.variants[0]?.id ?? '', claimIds: p?.claims.map((c) => c.id) ?? [], campaignId: '' });
           }}>
           <option value="">선택</option>
           {options.products.map((p) => (
@@ -150,6 +150,16 @@ export function SubjectFields({ matrix, options, d, set, issues }: { matrix: Sup
                 </>
               );
             })()}
+            {product.campaigns.length > 0 && (
+              <Select label="캠페인" value={d.campaignId} onChange={(e) => set({ campaignId: e.target.value })} error={issueFor(issues, 'input.campaignId')}>
+                <option value="">목적이 같은 활성 캠페인 자동 선택</option>
+                {product.campaigns.map((c) => (
+                  <option key={c.id} value={c.id} disabled={c.status !== 'ACTIVE'}>
+                    {PURPOSE_LABEL[c.purpose] ?? c.purpose} 캠페인 {c.id.slice(0, 8)}{c.purpose !== d.purpose ? ' (영상 목적과 다름)' : ''}{c.status !== 'ACTIVE' ? ' — 비활성' : ''}
+                  </option>
+                ))}
+              </Select>
+            )}
             {(issueFor(issues, 'input.campaignId') || issueFor(issues, 'input.destinationId')) && (
               <Alert tone="warning">{issueFor(issues, 'input.campaignId') ?? issueFor(issues, 'input.destinationId')}</Alert>
             )}

@@ -243,7 +243,7 @@ function motionPrompt(prompt: string, repair?: SceneState['qaRetryIssues']): str
  */
 const KEYFRAME_CHECK_PROMPT = [
   'The first image is a generated advertising keyframe (a still). The second image is the registered photo of the real product it must show.',
-  'Return only JSON with hardFails (array of failure codes, empty if none) and rubric (productAccuracy scored from 0 to 5).',
+  'Return only JSON of exactly this shape: {"hardFails": [failure codes, empty if none], "rubric": {"productAccuracy": score from 0 to 5}}. rubric is an object, never a bare number.',
   'Report a code only for a clear, visible difference of the product itself. Different background, people, framing, light, angle or partial occlusion by a hand are expected and are not failures.',
   'Failure codes and their checks:',
   JSON.stringify(KEYFRAME_PRODUCT_CHECKS),
