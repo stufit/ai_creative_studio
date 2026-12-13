@@ -5,7 +5,7 @@ import type { ApiIssue } from './types';
 export type AssetOrigin = 'OWN_PHOTO' | 'LICENSED' | 'PROVIDER_REFERENCE';
 export type ReviewStatus = 'APPROVED' | 'PENDING' | 'REJECTED' | 'EXPIRED';
 export type Expiry = 'EXPIRED' | 'D3' | 'D14' | null;
-export const ANGLES = ['FRONT', 'LEFT', 'RIGHT', 'BACK', 'DETAIL', 'PACKAGE', 'IN_USE'] as const;
+export const ANGLES = ['FRONT', 'LEFT', 'RIGHT', 'BACK', 'THREE_QUARTER', 'DETAIL', 'PACKAGE', 'IN_USE'] as const;
 export type Angle = (typeof ANGLES)[number];
 
 export interface Rights {
@@ -119,7 +119,7 @@ export const catalogApi = {
 };
 
 // ------------------------------------------------------------------ labels used only by catalog screens
-export const ANGLE_LABEL: Record<string, string> = { FRONT: '정면', LEFT: '좌측', RIGHT: '우측', BACK: '후면', DETAIL: '디테일', PACKAGE: '패키지', IN_USE: '사용 장면' };
+export const ANGLE_LABEL: Record<string, string> = { FRONT: '정면', LEFT: '좌측', RIGHT: '우측', BACK: '후면', THREE_QUARTER: '3/4 측면', DETAIL: '디테일', PACKAGE: '패키지', IN_USE: '사용 장면' };
 export const CATEGORY_LABEL: Record<string, string> = { GENERAL: '일반', COSMETIC: '화장품', FOOD: '식품', HEALTH: '건강', OTHER_RESTRICTED: '기타 제한' };
 export const INFO_SOURCE_LABEL: Record<string, string> = { MANUAL: '수동 입력', PARTNERS_API: '파트너스 API' };
 export const REVIEW_LABEL: Record<string, string> = { APPROVED: '승인', PENDING: '검토 대기', REJECTED: '거부', EXPIRED: '만료' };

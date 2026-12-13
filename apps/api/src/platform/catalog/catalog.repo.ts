@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DomainError, type Platform, type ProductCategory } from '@acs/contracts';
 import { Prisma, type PrismaClient } from '@acs/db';
 import type { Asset, InMemoryStore } from '@acs/orchestrator';
-import { type AssetBlobStore, compositeInput } from '@acs/persistence';
+import { type AssetBlobStore, compositeInput, referenceImages } from '@acs/persistence';
 import type { PlatformContext } from '../context';
 
 /**
@@ -297,7 +297,7 @@ export class MemoryCatalogRepo implements CatalogRepo {
         this.x.productAssets.set(paId, { ...a, id: paId, workspaceId: ws, productVersionId: id, variantId: vid, parentAssetId: null, derivation: null, approvedAt: null, compositeInput: false, mime: null, sha256: null, size: null, createdAt: at.toISOString() });
       }
       // Composite inputs only (same rule as PrismaPersistence.loadReference).
-      return { id: vid, sku: vv.sku, assetIds: vv.assets.filter((a) => isInput(a.origin, null)).map((a) => a.assetId).sort() };
+      return { id: vid, sku: vv.sku, assetIds: vv.assets.filter((a) => isInput(a.origin, null)).map((a) => a.assetId).sort(), referenceImages: referenceImages(vv.assets.map((a) => ({ ...a, parentAssetId: null }))) };
     });
     this.s.productVersions.set(id, {
       id, workspaceId: ws, productId, source, name: v.name, category: v.category, brandVersionId: v.brandVersionId, rightsRecordId: v.rightsId,
@@ -321,6 +321,8 @@ export class MemoryCatalogRepo implements CatalogRepo {
     const id = randomUUID();
     const row = { ...pa, id, workspaceId: ws, productVersionId: pv.id, approvedAt: null, compositeInput: false, mime: null, sha256: null, size: null, createdAt: at.toISOString() };
     this.x.productAssets.set(id, row);
+    const variant = pv.variants.find((v) => v.id === pa.variantId)!;
+    variant.referenceImages = referenceImages([...(variant.referenceImages ?? []).map((r) => ({ ...r, origin: 'OWN_PHOTO', parentAssetId: null })), pa]);
     return (await this.getProductAsset(ws, id))!;
   }
   async approveProductAsset(ws: string, id: string, at: Date) {

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Inject, Put } from '@nestjs/common';
 import { EXECUTION_MODES, STYLES } from '@acs/contracts';
-import type { Actor } from '@acs/orchestrator';
+import { AD_RECIPES, type Actor, PRODUCT_VIEWS } from '@acs/orchestrator';
 import { SUPPORT_MATRIX } from '@acs/workflows';
 import { CurrentActor } from '../auth/auth.guard';
 import { PLATFORM_CONTEXT, PlatformContext, READERS } from './context';
@@ -26,7 +26,12 @@ export class PlatformSettingsController {
       styles: [...STYLES],
       executionModes: [...EXECUTION_MODES],
       /** Product ads only: how the product appears. Other render modes end in BLOCKED_UNSUPPORTED and are not offered. */
-      productRenderModes: ['LOCKED_COMPOSITE', 'STATIC_MOTION'],
+      productRenderModes: ['LOCKED_COMPOSITE', 'STATIC_MOTION', 'APPROVED_GENERATIVE'],
+      /** APPROVED_GENERATIVE runs only as a code-defined ad recipe (fixed shots, keyframe product checks, beat edit). */
+      adRecipes: Object.values(AD_RECIPES).map((r) => ({
+        id: r.id, title: r.title, durationSec: r.durationSec, language: r.language, productViews: [...PRODUCT_VIEWS],
+        claimTexts: [...new Set(r.scenes.flatMap((s) => (s.claimText ? [s.claimText] : [])))], tts: r.profiles.tts, voices: r.voice.voices, defaultVoice: r.voice.voiceProfileId,
+      })),
       durationSec: { min: 5, max: 60 },
       conceptCount: 3,
       features: {

@@ -8,6 +8,7 @@ import { useApi } from '../../lib/hooks';
 import { EXECUTION_LABEL, FORMAT_LABEL, PURPOSE_LABEL, STYLE_LABEL } from '../../lib/labels';
 import { useSession } from '../../lib/session-context';
 import type { ApiIssue } from '../../lib/types';
+import { InferenceBadge } from '../ops/InferenceBadge';
 import { Alert, Button, Card, Chip, ErrorState, Loading, Modal, PageHeader } from '../ui';
 import { ConceptCard } from './ConceptCard';
 import { EMPTY_DRAFT, FormatStyleFields, PurposeChoice, RENDER_MODE_LABEL, type RequestDraft, RunFields, SubjectFields, isCommercialPurpose, toRequest } from './fields';
@@ -88,7 +89,7 @@ export function WizardView() {
 
   return (
     <>
-      <PageHeader title="새 영상 만들기" description="시안 3종을 비교하고 1개만 영상으로 만듭니다. 시안 생성은 비용이 들지 않고 예산을 예약하지 않습니다." />
+      <PageHeader title="새 영상 만들기" description="시안 3종을 비교하고 1개만 영상으로 만듭니다. 시안 생성은 비용이 들지 않고 예산을 예약하지 않습니다." actions={<InferenceBadge detail />} />
       <nav aria-label="단계" className={s.steps}>
         {STEPS.map((label, i) => (
           <button key={label} type="button" className={s.step} aria-current={current === i ? 'step' : undefined}

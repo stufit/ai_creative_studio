@@ -145,6 +145,29 @@ describe.skipIf(!HAS_FFMPEG)('FfmpegRenderer [requires ffmpeg + ffprobe]', () =>
     })).rejects.toMatchObject({ code: 'SOURCE_HASH_MISMATCH' });
   }, T);
 
+  it('composites over a generated backdrop by URI, checks its hash and keeps the product pixels', async () => {
+    const outDir = newOutDir();
+    const r = renderer(outDir);
+    const product = await sharp({ create: { width: 20, height: 12, channels: 4, background: '#23579b' } }).png().toBuffer();
+    const scene: Scene = {
+      sceneId: 's1', startMs: 0, durationMs: 1000, purpose: 'CTA', characterIds: [],
+      visualDescription: '', dialogue: '', imagePrompt: '', videoPrompt: '', productAssetIds: ['product'],
+      claimIds: [], renderStrategy: 'LOCKED_COMPOSITE', onScreenText: '', fictionalDepiction: false, audioStrategy: 'SILENT',
+    };
+    const c = await r.composite({ scene, productAssetId: 'product', sourceBytes: product, backgroundSha256: sha['still.png']!, backgroundUri: uriOf('still.png') });
+    expect(c.manifest).toMatchObject({ sourceSha256: sha256Hex(product), backgroundSha256: sha['still.png'] });
+    const png = join(outDir, 'composites', `${c.sha256}.png`);
+    expect(await sharp(png).extract({ left: 530, top: 1050, width: 20, height: 12 }).removeAlpha().raw().toBuffer())
+      .toEqual(await sharp(product).removeAlpha().raw().toBuffer());
+    const corner = [...await sharp(png).extract({ left: 10, top: 10, width: 1, height: 1 }).removeAlpha().raw().toBuffer()];
+    [0x20, 0x60, 0xa0].forEach((v, i) => expect(Math.abs(corner[i]! - v)).toBeLessThanOrEqual(2)); // backdrop colour (lavfi PNG, ±rounding)
+    // The contact shadow darkens the backdrop just under the product, never the product itself.
+    const under = await sharp(png).extract({ left: 540, top: 1060, width: 1, height: 1 }).removeAlpha().raw().toBuffer();
+    expect(under[2]!).toBeLessThan(0xa0);
+    await expect(r.composite({ scene, productAssetId: 'product', sourceBytes: product, backgroundSha256: '0'.repeat(64), backgroundUri: uriOf('still.png') }))
+      .rejects.toMatchObject({ code: 'SOURCE_HASH_MISMATCH' });
+  }, T);
+
   it('A26 (3 s): 3-scene spec renders to the delivery contract and passes the technical gate', async () => {
     const outDir = newOutDir(), spec = KOREAN_3S();
     const diagnostics: RenderDiagnostics[] = [];

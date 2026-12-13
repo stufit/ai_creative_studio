@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, resolve as resolvePath, sep } from 'node:path';
 import { hashJson, sha256Hex } from '@acs/contracts';
@@ -9,7 +9,8 @@ import { DELIVERY_SPEC, frameToleranceMs, technicalIssues } from '@acs/quality';
 import { RenderError } from './errors';
 import { DEFAULT_FFMPEG, DEFAULT_FFPROBE, INPUT_PROTOCOLS, inspectMedia, isFaststartMp4 } from './probe';
 import { runProcess, safeMediaPath } from './process';
-import { type FontOptions, rasteriseTextOverlays } from './text';
+import { DEFAULT_FONT_FAMILY, type FontOptions, rasteriseTextOverlays } from './text';
+import { type BeatLine, beatFinalArgs, beatSegmentArgs, decodeWavMono48k, encodeWavStereo16, frameExtractArgs, mixBeatAudio, validateBeat, wordTimings, writeBeatFrames } from './beat';
 import { type CompositeInput, type CompositeOutput, type EditClip, type EditSpec, type RenderOutput, type Renderer, lockedComposite } from './index';
 
 const COMPOSITE_URI_SCHEME = 'acs-composite://';
@@ -211,6 +212,13 @@ export function renderUri(editSpecHash: string): string {
 }
 
 /** `acs-render://<editSpecHash>.mp4` → absolute path under `outDir`. Anything else (other scheme, separators, `..`) is refused. */
+/** Blurred dark ellipse centred under the product's bottom edge (SVG, rendered by sharp). */
+function contactShadow(width: number, height: number, left: number, bottom: number, productWidth: number): Buffer {
+  const cx = left + productWidth / 2, cy = Math.min(height - 1, bottom - 6), rx = Math.max(8, productWidth * 0.42), ry = Math.max(4, productWidth * 0.06);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs><filter id="b"><feGaussianBlur stdDeviation="${(ry * 0.8).toFixed(1)}"/></filter></defs>`
+    + `<ellipse cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#000" fill-opacity="0.38" filter="url(#b)"/></svg>`);
+}
+
 export function resolveRenderUri(uri: string, outDir: string): string {
   const name = typeof uri === 'string' && uri.startsWith(RENDER_URI_SCHEME) ? uri.slice(RENDER_URI_SCHEME.length) : '';
   if (!name.endsWith('.mp4') || !HASH_RE.test(name.slice(0, -4))) throw new RenderError('INVALID_URI', `Not a render URI: ${JSON.stringify(uri)}`);
@@ -265,7 +273,12 @@ export class FfmpegRenderer implements Renderer {
     const product = sharp(input.sourceBytes);
     if ((await product.metadata()).format !== 'png') throw new RenderError('INVALID_SPEC', 'Locked composite requires a PNG product asset');
     const { width, height } = DELIVERY_SPEC;
-    if ((input.backgroundBytes ? sha256Hex(input.backgroundBytes) : null) !== input.backgroundSha256) {
+    let backgroundBytes: Uint8Array | undefined = input.backgroundBytes;
+    if (!backgroundBytes && input.backgroundUri) {
+      const path = await this.locate(() => this.o.resolve(input.backgroundUri!), 'composite background', input.backgroundUri);
+      backgroundBytes = await readFile(path);
+    }
+    if ((backgroundBytes ? sha256Hex(backgroundBytes) : null) !== input.backgroundSha256) {
       throw new RenderError('SOURCE_HASH_MISMATCH', 'Composite background bytes differ from the registered hash');
     }
     let mask: Buffer | undefined;
@@ -299,13 +312,15 @@ export class FfmpegRenderer implements Renderer {
     }
     const layer = { width, height, channels: 4 as const };
     let composition = sharp(canvas, { raw: layer });
-    if (input.backgroundBytes) {
-      const background = sharp(input.backgroundBytes);
+    if (backgroundBytes) {
+      const background = sharp(backgroundBytes);
       const { format } = await background.metadata();
       if (format !== 'png' && format !== 'jpeg' && format !== 'webp') {
         throw new RenderError('INVALID_SPEC', 'Composite background must be PNG, JPEG or WebP');
       }
-      composition = background.rotate().resize(width, height, { fit: 'cover' }).composite([{ input: canvas, raw: layer }]);
+      // A generated backdrop gets a separate soft contact shadow under the product; the product pixels are copied unchanged.
+      const shadow = input.backgroundUri && !input.backgroundBytes ? [{ input: contactShadow(width, height, left, top + info.height, info.width) }] : [];
+      composition = background.rotate().resize(width, height, { fit: 'cover' }).composite([...shadow, { input: canvas, raw: layer }]);
     }
     const image = await composition.png().toBuffer();
     const sha256 = sha256Hex(image);
@@ -340,6 +355,10 @@ export class FfmpegRenderer implements Renderer {
     await mkdir(workParent, { recursive: true });
     const work = await mkdtemp(join(workParent, 'acs-render-'));
     try {
+      if (spec.beat) {
+        const { tmpOut, stderr } = await this.renderBeat(spec, timeline.totalFrames, work, tools.ffmpegPath);
+        return await this.validateAndPublish({ spec, tmpOut, totalMs: timeline.totalMs, totalFrames: timeline.totalFrames, editSpecHash, uri, finalPath, tools, stderr, encodeMs: Date.now() - started, started });
+      }
       // 1. Resolve, verify and stage every input.
       const hashes = new Map<string, Promise<string>>();
       const hashOf = (path: string): Promise<string> => {
@@ -398,27 +417,98 @@ export class FfmpegRenderer implements Renderer {
       });
       const encode = await runProcess(tools.ffmpegPath, args, { timeoutMs: this.o.timeoutMs ?? 600_000, cwd: work });
 
-      // 4. Validate what was actually produced: ffprobe + full decode + delivery contract.
-      const insp = await inspectMedia(tmpOut, { ...tools, timeoutMs: this.o.probeTimeoutMs });
-      const issues = technicalIssues(insp.probe, { width: spec.width, height: spec.height, fps: spec.fps, durationMs: timeline.totalMs, toleranceMs: frameToleranceMs(spec.fps) });
-      if (insp.video && insp.video.pixFmt !== 'yuv420p') issues.push(`PIX_FMT_${insp.video.pixFmt}`);
-      if (insp.video && insp.video.frames !== null && insp.video.frames !== timeline.totalFrames) issues.push(`FRAMES_${insp.video.frames}_expected_${timeline.totalFrames}`);
-      if (insp.probe.audioCodec !== DELIVERY_AUDIO.codec) issues.push(`AUDIO_CODEC_${insp.probe.audioCodec}`);
-      if (insp.audio && insp.audio.sampleRate !== DELIVERY_AUDIO.sampleRate) issues.push(`AUDIO_SAMPLE_RATE_${insp.audio.sampleRate}`);
-      if (insp.audio && insp.audio.channels !== DELIVERY_AUDIO.channels) issues.push(`AUDIO_CHANNELS_${insp.audio.channels}`);
-      if (!(await isFaststartMp4(tmpOut))) issues.push('NOT_FASTSTART');
-      if (issues.length) throw new RenderError('OUTPUT_INVALID', `Rendered file violates the delivery contract${insp.decodeErrors ? `: ${insp.decodeErrors.slice(-2000)}` : ''}`, issues);
-
-      // 5. Publish atomically.
-      const sha256 = await sha256File(tmpOut);
-      const bytes = (await stat(tmpOut)).size;
-      await mkdir(this.outDir, { recursive: true });
-      await this.publish(tmpOut, finalPath, editSpecHash);
-      this.o.onDiagnostics?.({ editSpecHash, ffmpegStderr: encode.stderrTail, encodeMs: encode.elapsedMs, totalMs: Date.now() - started });
-      return { sha256, uri, bytes, probe: insp.probe, editSpecHash };
+      return await this.validateAndPublish({ spec, tmpOut, totalMs: timeline.totalMs, totalFrames: timeline.totalFrames, editSpecHash, uri, finalPath, tools, stderr: encode.stderrTail, encodeMs: encode.elapsedMs, started });
     } finally {
       await rm(work, { recursive: true, force: true });
     }
+  }
+
+  /** Steps 4–5: validate what was actually produced (ffprobe + full decode + delivery contract), then publish atomically. */
+  private async validateAndPublish(o: {
+    spec: EditSpec; tmpOut: string; totalMs: number; totalFrames: number; editSpecHash: string; uri: string; finalPath: string;
+    tools: { ffmpegPath: string; ffprobePath: string }; stderr: string; encodeMs: number; started: number;
+  }): Promise<RenderOutput> {
+    const { spec, tmpOut } = o;
+    const insp = await inspectMedia(tmpOut, { ...o.tools, timeoutMs: this.o.probeTimeoutMs });
+    const issues = technicalIssues(insp.probe, { width: spec.width, height: spec.height, fps: spec.fps, durationMs: o.totalMs, toleranceMs: frameToleranceMs(spec.fps) });
+    if (insp.video && insp.video.pixFmt !== 'yuv420p') issues.push(`PIX_FMT_${insp.video.pixFmt}`);
+    if (insp.video && insp.video.frames !== null && insp.video.frames !== o.totalFrames) issues.push(`FRAMES_${insp.video.frames}_expected_${o.totalFrames}`);
+    if (insp.probe.audioCodec !== DELIVERY_AUDIO.codec) issues.push(`AUDIO_CODEC_${insp.probe.audioCodec}`);
+    if (insp.audio && insp.audio.sampleRate !== DELIVERY_AUDIO.sampleRate) issues.push(`AUDIO_SAMPLE_RATE_${insp.audio.sampleRate}`);
+    if (insp.audio && insp.audio.channels !== DELIVERY_AUDIO.channels) issues.push(`AUDIO_CHANNELS_${insp.audio.channels}`);
+    if (!(await isFaststartMp4(tmpOut))) issues.push('NOT_FASTSTART');
+    if (issues.length) throw new RenderError('OUTPUT_INVALID', `Rendered file violates the delivery contract${insp.decodeErrors ? `: ${insp.decodeErrors.slice(-2000)}` : ''}`, issues);
+    const sha256 = await sha256File(tmpOut);
+    const bytes = (await stat(tmpOut)).size;
+    await mkdir(this.outDir, { recursive: true });
+    await this.publish(tmpOut, o.finalPath, o.editSpecHash);
+    this.o.onDiagnostics?.({ editSpecHash: o.editSpecHash, ffmpegStderr: o.stderr, encodeMs: o.encodeMs, totalMs: Date.now() - o.started });
+    return { sha256, uri: o.uri, bytes, probe: insp.probe, editSpecHash: o.editSpecHash };
+  }
+
+  /**
+   * Beat edit (spec.beat): every shot and narration file is resolved and checked against its sha256 like a clip, each shot
+   * becomes an upscaled segment, the segments are joined, and one last pass lays the text frames and the mix over them.
+   */
+  private async renderBeat(spec: EditSpec, totalFrames: number, work: string, ffmpeg: string): Promise<{ tmpOut: string; stderr: string }> {
+    const beat = spec.beat!;
+    validateBeat(beat, spec.durationMs);
+    const verify = this.o.verifySourceHashes ?? true;
+    const hashes = new Map<string, Promise<string>>();
+    const hashOf = (path: string): Promise<string> => { let h = hashes.get(path); if (!h) hashes.set(path, (h = sha256File(path))); return h; };
+    const timeout = this.o.timeoutMs ?? 600_000;
+    const toFrame = (ms: number): number => Math.round((ms * spec.fps) / 1000);
+    const segments: string[] = [];
+    let stderr = '';
+    for (const [i, shot] of beat.shots.entries()) {
+      const what = `shot ${shot.shotId}`;
+      const source = await this.locate(() => this.resolveClip(shot.sourceUri), `${what} source`, shot.sourceUri);
+      if (verify) await this.verify(source, shot.sourceSha256, hashOf, `${what} source`, shot.sourceUri);
+      let staged = await this.stage(source, work, `shot-${i}`);
+      if (shot.kind === 'frame') {
+        const still = join(work, `shot-${i}-frame.png`);
+        await runProcess(ffmpeg, frameExtractArgs(staged, shot.frameIndex!, still), { timeoutMs: timeout, cwd: work });
+        staged = still;
+      }
+      const frames = toFrame(shot.startMs + shot.durationMs) - toFrame(shot.startMs);
+      const out = join(work, `seg-${String(i).padStart(3, '0')}.mp4`);
+      const r = await runProcess(ffmpeg, beatSegmentArgs({ shot, sourcePath: staged, outPath: out, width: spec.width, height: spec.height, fps: spec.fps, frames, threads: this.o.encode?.threads }), { timeoutMs: timeout, cwd: work });
+      stderr += r.stderrTail;
+      segments.push(out);
+    }
+    const list = join(work, 'segments.txt');
+    await writeFile(list, segments.map((p) => `file '${p}'\n`).join(''));
+    const base = join(work, 'base.mp4');
+    await runProcess(ffmpeg, ['-hide_banner', '-nostdin', '-nostats', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file', '-i', list, '-c', 'copy', base], { timeoutMs: timeout, cwd: work });
+
+    const voices: { line: BeatLine; audio: Float32Array }[] = [];
+    for (const line of beat.lines) {
+      const what = `line ${line.sceneId} audio`;
+      const path = await this.locate(() => this.o.resolve(line.audioUri), what, line.audioUri);
+      if (verify) await this.verify(path, line.audioSha256, hashOf, what, line.audioUri);
+      voices.push({ line, audio: decodeWavMono48k(await readFile(path)) });
+    }
+    const totalSec = totalFrames / spec.fps;
+    const [L, R] = mixBeatAudio(beat, totalSec, voices);
+    const mix = join(work, 'mix.wav');
+    await writeFile(mix, encodeWavStereo16(L, R));
+
+    const framesDir = join(work, 'frames');
+    await mkdir(framesDir);
+    const fonts = this.o.fonts ?? {};
+    await writeBeatFrames({
+      dir: framesDir, width: spec.width, height: spec.height, fps: spec.fps, totalFrames, words: wordTimings(voices),
+      disclosures: spec.disclosures.map((d) => d.text), tags: beat.tags,
+      cta: spec.cta && beat.ctaAtMs !== null ? { text: spec.cta.text, atMs: beat.ctaAtMs } : null,
+      fonts: { family: fonts.family ?? (fonts.fontFile ? 'Noto Sans KR' : DEFAULT_FONT_FAMILY), fontFile: fonts.fontFile },
+    });
+    const tmpOut = join(work, 'out.mp4');
+    const enc = this.o.encode;
+    const r = await runProcess(ffmpeg, beatFinalArgs({
+      basePath: base, framesPattern: join(framesDir, '%05d.png'), mixPath: mix, outPath: tmpOut, fps: spec.fps, totalFrames,
+      preset: enc?.preset ?? 'slow', crf: enc?.crf ?? 17, audioBitrateKbps: enc?.audioBitrateKbps ?? 192, threads: enc?.threads,
+    }), { timeoutMs: timeout, cwd: work });
+    return { tmpOut, stderr: stderr + r.stderrTail };
   }
 
   private async locate(resolve: () => Promise<string>, what: string, uri: string): Promise<string> {

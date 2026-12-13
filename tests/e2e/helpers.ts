@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { DEMO, InMemoryStore, type Publisher, Studio, seedDemo } from '@acs/orchestrator';
+import { DEMO, InMemoryStore, type Publisher, Studio, type StudioOptions, seedDemo } from '@acs/orchestrator';
 import { type MockProvider, type ModelRegistry, createMockProviders, loadRegistryFile, mockRegistryEntries } from '@acs/providers';
 import { loadTemplateFile } from '@acs/workflows';
 
@@ -23,7 +23,7 @@ export class RecordingPublisher implements Publisher {
 export interface Rig { registry: ModelRegistry; studio: Studio; store: InMemoryStore; providers: Record<string, MockProvider>; publisher: RecordingPublisher; submits: () => number }
 
 /** Studio wired exactly like production, except: mock providers, mock renderer, in-memory store/queue. */
-export function rig(o: { paidCloud?: boolean; paidEnabled?: boolean; onlyRealRegistry?: boolean; withPublisher?: boolean } = {}): Rig {
+export function rig(o: { paidCloud?: boolean; paidEnabled?: boolean; onlyRealRegistry?: boolean; withPublisher?: boolean; renderer?: StudioOptions['renderer']; compositeBackgrounds?: StudioOptions['compositeBackgrounds'] } = {}): Rig {
   const store = new InMemoryStore();
   seedDemo(store, NOW);
   const providers = createMockProviders({ includePaidCloud: o.paidCloud });
@@ -32,6 +32,7 @@ export function rig(o: { paidCloud?: boolean; paidEnabled?: boolean; onlyRealReg
   const studio = new Studio({
     registry, providers, template: loadTemplateFile(resolve(ROOT, 'workflow-template.example.json')), store, now: () => NOW,
     paidProvidersEnabled: o.paidEnabled ?? false, publisher: o.withPublisher ? publisher : undefined,
+    renderer: o.renderer, compositeBackgrounds: o.compositeBackgrounds,
   });
   return { registry, studio, store, providers, publisher, submits: () => Object.values(providers).reduce((n, p) => n + p.submitCount(), 0) };
 }

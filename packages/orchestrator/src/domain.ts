@@ -9,9 +9,15 @@ export interface Actor { userId: string; workspaceId: string }
 /** clientId scopes a CLIENT_REVIEWER to one client's projects (commerce design §6, A29). */
 export interface Member { userId: string; workspaceId: string; role: Role; clientId?: string }
 export interface Asset { id: string; workspaceId: string; kind: 'PRODUCT_IMAGE' | 'CHARACTER' | 'MOTION_VIDEO' | 'EVIDENCE' | 'AUDIO'; mime: string; sha256: string; bytes: Uint8Array; rightsId: string }
+/**
+ * A registered original product photo (own photo or licensed image, never a provider reference image or a derivative) and
+ * the angle it was registered with. Used only as the edit source of APPROVED_GENERATIVE ad recipes; composites keep
+ * using variant.assetIds (approved cutouts / licensed images).
+ */
+export interface ProductReferenceImage { assetId: string; angle: string }
 export interface ProductVersion {
   id: string; workspaceId: string; productId: string; source: 'OWN' | 'CLIENT' | 'AFFILIATE'; name: string; category: ProductCategory;
-  brandVersionId: string; rightsRecordId: string; variants: { id: string; sku: string; assetIds: string[] }[]; attributes: Record<string, string>;
+  brandVersionId: string; rightsRecordId: string; variants: { id: string; sku: string; assetIds: string[]; referenceImages?: ProductReferenceImage[] }[]; attributes: Record<string, string>;
 }
 export interface BrandVersion { id: string; workspaceId: string; brandId: string; versionNo: number; name: string }
 export interface Campaign { id: string; workspaceId: string; productVersionId: string; brandVersionId: string; purpose: string; clientId: string | null; budgetKrw: number; status: 'ACTIVE' | 'PAUSED' | 'ENDED' }
@@ -28,6 +34,8 @@ export interface ProjectMeta {
 export interface MediaRef { uri: string; sha256: string; modelKey?: string; jobId?: string }
 export interface SceneState {
   sceneId: string; generationNo: number; keyframe?: MediaRef; media?: MediaRef; audio?: MediaRef; composite?: CompositeManifest;
+  /** Generated product-free backdrop of a LOCKED_COMPOSITE scene (the product itself is always the registered original). */
+  background?: MediaRef;
   qa?: { passed: boolean; score: number | null; hardFails: string[] };
   /**
    * Human scene feedback (docs/HUMAN_SCENE_FEEDBACK.md HF-03): the reviewer's own words for the NEXT generation of this
@@ -36,6 +44,17 @@ export interface SceneState {
    */
   humanDirection?: string;
   qaRetryIssues?: SceneVisualIssue[];
+  /** Recipe ads: per-shot media of this scene (keyframe, product check of the keyframe, clip, clip QA). */
+  shots?: Record<string, RecipeShotState>;
+  /** Recipe ads: the TTS round trip of this scene's line (STT of the take; only the error rate is kept, never the text). */
+  lineCheck?: { seed: number; cer: number; passed: boolean };
+}
+export interface RecipeShotState {
+  keyframe?: MediaRef;
+  keyframeCheck?: { seed: number; passed: boolean; codes: string[]; referenceAssetId: string; referenceSha256: string; modelKey?: string };
+  media?: MediaRef;
+  /** modelKey: the deterministic check that gated; hookStory: Qwen's logged note (never a gate, null when unavailable). */
+  qa?: { passed: boolean; score: number | null; hardFails: string[]; modelKey?: string; hookStory?: number | null };
 }
 export interface ProjectRecord {
   id: string; workspaceId: string; createdBy: string; request: ProjectRequest; state: ProjectState; stateReasons: string[]; version: number;

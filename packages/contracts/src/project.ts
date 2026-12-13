@@ -31,6 +31,10 @@ export const projectInputSchema = z.object({
   destinationId: id.optional(),
   presenterType: z.enum(PRESENTER_TYPES).optional(),
   productRenderMode: z.enum(PRODUCT_RENDER_MODES).optional(),
+  /** v2.1: a code-defined ad recipe (fixed shots, lines and edit) for APPROVED_GENERATIVE ads; see packages/orchestrator/src/recipes. */
+  adRecipeId: id.optional(),
+  /** v2.1: narration voice of the TTS profile (e.g. a Supertonic voice style "F4"); used by recipe ads. */
+  voiceProfileId: id.optional(),
 }).strict();
 
 function unique(a: string[]): boolean { return new Set(a).size === a.length; }
@@ -39,7 +43,7 @@ const COMMERCIAL_REQUIRED = ['productId', 'productVersionId', 'variantId', 'bran
   'claimIds', 'rightsRecordId', 'destinationId', 'productRenderMode'] as const;
 const ENTERTAINMENT_FORBIDDEN = ['productId', 'productVersionId', 'variantId', 'brandVersionId', 'campaignId',
   'claimIds', 'offerSnapshotId', 'affiliateLinkId', 'clientId', 'destinationId', 'productRenderMode',
-  'compositeBackgroundAssetId', 'compositeOcclusionAssetId'] as const;
+  'compositeBackgroundAssetId', 'compositeOcclusionAssetId', 'adRecipeId'] as const;
 
 /**
  * v2.x project creation contract (2.1 adds audioAssetId, STATIC_MOTION, 5–60s). Mirrors project.schema.json including its allOf conditionals;

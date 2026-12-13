@@ -20,7 +20,7 @@ import { IMAGE_MIMES, pngHasAlpha, safeFilename, sniff } from './upload';
  *    evidence, and only a human review makes it APPROVED.
  * Reads: OWNER/OPERATOR/VIEWER. Writes: OWNER/OPERATOR. Rights review and commerce accounts: OWNER.
  */
-export const ANGLES = ['FRONT', 'LEFT', 'RIGHT', 'BACK', 'DETAIL', 'PACKAGE', 'IN_USE'] as const;
+export const ANGLES = ['FRONT', 'LEFT', 'RIGHT', 'BACK', 'THREE_QUARTER', 'DETAIL', 'PACKAGE', 'IN_USE'] as const;
 export const RIGHTS_SUBJECTS = ['OWN_PHOTO', 'LICENSED_IMAGE', 'PRODUCT', 'CHARACTER', 'AUDIO', 'OTHER'] as const;
 const UPLOAD_KINDS = ['PRODUCT_IMAGE', 'EVIDENCE'] as const;
 const DAY = 86_400_000;

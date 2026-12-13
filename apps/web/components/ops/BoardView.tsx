@@ -8,7 +8,11 @@ import { useIsMobile, usePolling } from '../../lib/hooks';
 import { BOARD_COLUMNS, EXECUTION_LABEL, PURPOSE_LABEL, STATE_LABEL, stateTone } from '../../lib/labels';
 import { useSession } from '../../lib/session-context';
 import { Alert, Badge, Button, Card, Chip, EmptyState, ErrorState, Loading, Modal, PageHeader, Select, Tabs } from '../ui';
+import { InferenceBadge } from './InferenceBadge';
 import s from './ops.module.css';
+
+const gib = (b: number | null | undefined) => (typeof b === 'number' ? `${(b / 2 ** 30).toFixed(1)} GiB` : '—');
+const NODE_LABEL: Record<string, string> = { plan: '대본', audio: '음성', generate: '배경·영상', composite: '제품 합성', scene_qa: '장면 검수', render: '렌더' };
 
 const LOCATION_LABEL: Record<BoardCard['location'], string> = { LOCAL: '로컬', CLOUD: '클라우드', HYBRID: '혼합' };
 function since(sec: number): string {
@@ -69,6 +73,7 @@ export function BoardView() {
   const header = (
     <PageHeader title="제작 보드" actions={(
       <>
+        <InferenceBadge detail />
         <Select label="목적" value={purpose} onChange={(e) => setPurpose(e.target.value)}>
           <option value="">전체</option>
           {['ENTERTAINMENT', 'OWN_PRODUCT', 'AFFILIATE', 'EXTERNAL'].map((p) => <option key={p} value={p}>{PURPOSE_LABEL[p]}</option>)}
@@ -119,13 +124,21 @@ export function BoardView() {
         <>
           <p className={`muted ${s.small}`}>
             {queue.worker.device ?? '장치 정보 없음'} · 전역 동시성 {queue.worker.concurrency}
+            {queue.worker.status === 'connected' && <> · 메모리 압력 {queue.worker.memoryPressure ?? '—'} · 스왑 {gib(queue.worker.swapBytes)}</>}
             {queue.worker.status === 'disconnected' && <> · 마지막 신호 {queue.worker.lastHeartbeatAt ? relative(queue.worker.lastHeartbeatAt) : '없음'}</>}
           </p>
           {queue.running.length === 0 ? <p className={`muted ${s.small}`}>실행 중인 작업 없음</p> : queue.running.map((r) => (
-            <div key={r.projectId} className={s.queueRunning}>
-              <strong>실행 중</strong> · {r.modelKey}<br />
+            <div key={r.projectId} className={s.queueRunning} data-testid="gpu-running">
+              <strong>실행 중</strong> · {r.nodeKey ? `${NODE_LABEL[r.nodeKey] ?? r.nodeKey} · ` : ''}{r.modelKey}<br />
               <span className="muted">{r.title ?? '제목 없음'}{r.sceneId ? ` · ${r.sceneId}` : ''} · 경과 {r.elapsedSec === null ? '—' : since(r.elapsedSec)}</span><br />
-              <span className="muted">메모리 압력 {queue.worker.memoryPressure ?? '—'}</span>
+              {r.worker ? (
+                <>
+                  <span className="muted">워커 {r.worker.state} · {Math.round(r.worker.progress * 100)}%</span>
+                  <div className={s.bar} role="progressbar" aria-label="GPU 작업 진행률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(r.worker.progress * 100)}>
+                    <div className={s.barFill} style={{ width: `${Math.round(r.worker.progress * 100)}%` }} />
+                  </div>
+                </>
+              ) : <span className="muted">진행률 정보 없음</span>}
             </div>
           ))}
           <h3 className={s.small} style={{ fontWeight: 700, margin: '8px 0 4px' }}>대기</h3>

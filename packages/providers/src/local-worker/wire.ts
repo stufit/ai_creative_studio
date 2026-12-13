@@ -60,7 +60,7 @@ export interface WorkerJobInput { role: string; assetId: string; sha256: string 
 export interface WorkerJobOutput { width?: number; height?: number; fps?: number; durationMs?: number }
 /** The only keys the schema allows under `parameters`. */
 export interface WorkerJobParameters {
-  prompt?: string; negativePrompt?: string; language?: string; voiceProfileId?: string; motionCaption?: string; seed?: number;
+  prompt?: string; negativePrompt?: string; language?: string; voiceProfileId?: string; motionCaption?: string; sampleEndMs?: number; seed?: number; requiredMarks?: string[];
 }
 
 /** `jobRequest` of local-worker.schema.json. */

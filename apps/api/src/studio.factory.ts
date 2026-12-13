@@ -19,12 +19,59 @@ export interface Runtime {
   studio: Studio; db?: PrismaClient; blobs?: AssetBlobStore;
   /** Where `acs-render://<hash>.mp4` render files live (FFmpeg output, or the mock stand-ins); unset = no playable files. */
   renderDir?: string;
+  /** Which execution backend this process wired (shown by GET /v1/health and the web). */
+  inference?: InferenceInfo;
+  /** Loopback client of the Local Inference Worker (GPU queue relay); present only when it answered at startup. */
+  localClient?: LocalWorkerClient;
+}
+
+/**
+ * Execution backend of a process. `ACS_INFERENCE=local` → Local Inference Worker profiles only (mock providers are
+ * never registered, so a missing local profile fails the node instead of silently falling back to a mock) and the
+ * FFmpeg renderer. `ACS_INFERENCE=mock` → mock providers only (ACS_LOCAL_INFERENCE_URL is ignored). Unset = legacy:
+ * the individual variables decide.
+ */
+export type InferenceMode = 'local' | 'mock' | 'legacy';
+export interface InferenceInfo {
+  mode: InferenceMode;
+  /** Local worker answered at startup with this many installed / routable profiles. */
+  worker: { url: string; status: 'connected' | 'unavailable' } | null;
+  localProfiles: { profileKey: string; capabilities: string[]; runnable: boolean }[];
+  mockProviders: boolean;
+  renderer: 'ffmpeg' | 'mock';
+}
+
+/** Normalise the environment for ACS_INFERENCE (pure). Throws on a contradictory local configuration. */
+export function inferenceEnv(env: NodeJS.ProcessEnv): { env: NodeJS.ProcessEnv; mode: InferenceMode } {
+  const raw = (env.ACS_INFERENCE ?? '').trim().toLowerCase();
+  if (!raw) return { env, mode: 'legacy' };
+  if (raw === 'mock') {
+    // Mock artifacts are not media files, so the FFmpeg renderer is not used either (ACS_MOCK_RENDER_VIDEO still applies).
+    const { ACS_LOCAL_INFERENCE_URL: _url, ACS_RENDERER: _renderer, ...rest } = env;
+    return { env: { ...rest, ACS_ALLOW_MOCK_PROVIDERS: 'true' }, mode: 'mock' };
+  }
+  if (raw === 'local') {
+    if (!env.ACS_LOCAL_INFERENCE_URL) throw new Error('ACS_INFERENCE=local needs ACS_LOCAL_INFERENCE_URL (loopback Local Inference Worker)');
+    return { env: { ...env, ACS_ALLOW_MOCK_PROVIDERS: 'false', ACS_RENDERER: 'ffmpeg' }, mode: 'local' };
+  }
+  throw new Error(`ACS_INFERENCE must be local or mock, got ${JSON.stringify(env.ACS_INFERENCE)}`);
+}
+
+function inferenceInfo(env: NodeJS.ProcessEnv, mode: InferenceMode, local: LocalInference | undefined): InferenceInfo {
+  return {
+    mode,
+    worker: env.ACS_LOCAL_INFERENCE_URL ? { url: env.ACS_LOCAL_INFERENCE_URL, status: local ? 'connected' : 'unavailable' } : null,
+    localProfiles: (local?.entries ?? []).map((e) => ({ profileKey: e.key, capabilities: [...e.capabilities], runnable: e.enabled })),
+    mockProviders: env.ACS_ALLOW_MOCK_PROVIDERS === 'true',
+    renderer: env.ACS_RENDERER === 'ffmpeg' ? 'ffmpeg' : 'mock',
+  };
 }
 const ROOT = resolve(__dirname, '../../..');
 
 /** Local Inference Worker wiring (services/local-inference/PROTOCOL.md §6). Present only when the worker answered at startup. */
 export interface LocalInference {
   provider: LocalWorkerProvider;
+  client: LocalWorkerClient;
   /** Registry rows built from the worker inventory; routed ahead of mock entries. */
   entries: ModelEntry[];
   /** Late binding: the asset source (in-memory store or PostgreSQL + blob store) is created after the provider. */
@@ -53,7 +100,7 @@ export async function loadLocalInference(env: NodeJS.ProcessEnv = process.env): 
     const allowList = (env.ACS_LOCAL_PROFILE_ALLOWLIST ?? '').split(',').map((k) => k.trim()).filter(Boolean);
     const entries = localWorkerRegistryEntries(models, { allowList });
     console.info(`[local-inference] ${client.baseUrl}: ${models.length} installed profile(s), ${entries.filter((e) => e.enabled).length} runnable`);
-    return { provider, entries, setResolveInput: (r) => { resolveInput = r; } };
+    return { provider, client, entries, setResolveInput: (r) => { resolveInput = r; } };
   } catch (e) {
     console.warn(`[local-inference] worker unavailable, continuing without local profiles: ${e instanceof Error ? e.message : String(e)}`);
     return undefined;
@@ -159,11 +206,16 @@ export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQu
     outDir: renderDir!,
     ffmpegPath: env.FFMPEG_PATH,
     ffprobePath: env.FFPROBE_PATH,
+    // Optional caption font (e.g. a Noto Sans KR variable font); the system font list is used when unset.
+    ...(env.ACS_RENDER_FONT_FILE ? { fonts: { fontFile: env.ACS_RENDER_FONT_FILE, ...(env.ACS_RENDER_FONT_FAMILY ? { family: env.ACS_RENDER_FONT_FAMILY } : {}) } } : {}),
   }) : renderDir ? new MockRenderer({ video: mockVideoWriter({ dir: renderDir, ffmpegPath: env.FFMPEG_PATH }) }) : undefined;
   return new Studio({
     registry, providers, store, persistence, queue, now, renderer,
     template: loadTemplateFile(env.ACS_WORKFLOW_TEMPLATE ?? resolve(ROOT, 'workflow-template.example.json')),
     paidProvidersEnabled: env.ACS_ALLOW_PAID_PROVIDERS === 'true',
+    // LOCKED_COMPOSITE scenes without a registered background get a product-free generated backdrop when real frames are
+    // rendered; ACS_COMPOSITE_BACKGROUND=none keeps the transparent canvas.
+    compositeBackgrounds: env.ACS_RENDERER === 'ffmpeg' && env.ACS_COMPOSITE_BACKGROUND !== 'none' ? 'GENERATED' : 'NONE',
   });
 }
 
@@ -173,10 +225,14 @@ export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQu
  * ACS_SEED_DEMO=true inserts the fictional demo fixtures once (never in production data).
  * ACS_LOCAL_INFERENCE_URL adds the Local Inference Worker's profiles (see loadLocalInference); unset = unchanged.
  */
-export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, queue?: JobQueue): Promise<Runtime & { close: () => Promise<void> }> {
+export async function createStudioFromEnv(given: NodeJS.ProcessEnv = process.env, queue?: JobQueue): Promise<Runtime & { close: () => Promise<void> }> {
+  const { env, mode } = inferenceEnv(given);
   const local = await loadLocalInference(env);
+  if (mode === 'local' && !local) console.error('[local-inference] ACS_INFERENCE=local but the worker is unavailable: every model node will fail until it is started and this process restarted');
+  const inference = inferenceInfo(env, mode, local);
+  console.info(`[inference] mode=${mode} renderer=${inference.renderer} mockProviders=${inference.mockProviders}`);
   const renderDir = renderDirFromEnv(env);
-  if (env.ACS_STORE !== 'prisma') return { studio: createStudio(env, queue, undefined, local), renderDir, close: async () => {} };
+  if (env.ACS_STORE !== 'prisma') return { studio: createStudio(env, queue, undefined, local), renderDir, inference, localClient: local?.client, close: async () => {} };
   if (!queue && env.ACS_QUEUE === 'bullmq') {
     // API as a pure producer: jobs go to Redis and a separate worker process executes them.
     const { BullMqQueue, redisConnection } = await import('../../worker/src/bullmq-queue');
@@ -186,5 +242,5 @@ export async function createStudioFromEnv(env: NodeJS.ProcessEnv = process.env, 
   const blobs = new LocalAssetStore(env.ACS_ASSET_DIR ?? resolve(ROOT, '.data/assets'));
   if (env.ACS_SEED_DEMO === 'true') { await seedDemoDatabase(db, blobs); await seedTestWorkspace(db, blobs); }
   local?.setResolveInput(prismaInputResolver(db, blobs, localWorkerDirs(env).artifactDir));
-  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), db, blobs, renderDir, close: () => db.$disconnect() };
+  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), db, blobs, renderDir, inference, localClient: local?.client, close: () => db.$disconnect() };
 }

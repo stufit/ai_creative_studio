@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from . import artifact_cache
 from . import store as st
 from .config import Settings
 from .host import GpuLockTimeout, ResourceSampler, host_gpu_lock
@@ -69,6 +70,7 @@ class _Active:
         self.proc: subprocess.Popen | None = None
         self.sampler: ResourceSampler | None = None
         self.watchdog: str | None = None
+        self.cache_key: str | None = None
 
 
 class Scheduler:
@@ -276,9 +278,16 @@ class Scheduler:
             "output": request["output"],
             "inputs": [{"role": i["role"], "assetId": i["assetId"], "path": i["path"]} for i in job.inputs],
             "outDir": str(out_dir),
-            "options": profile.options,
+            "options": artifact_cache.runner_options(profile.options),
         }
         input_path.write_text(json.dumps(runner_input, ensure_ascii=False, indent=2), encoding="utf-8")
+
+        if artifact_cache.enabled(profile.options):
+            active.cache_key = artifact_cache.cache_key(
+                profile.key, request["capability"], profile.options, job.inputs, request["output"], request["parameters"])
+            if not active.cancel.is_set() and artifact_cache.lookup(self.settings.artifact_cache_dir, active.cache_key, out_dir):
+                self._finish_cached(job_id, out_dir, active.cache_key)
+                return
 
         with contextlib.ExitStack() as stack:
             if active.cancel.is_set():
@@ -440,7 +449,30 @@ class Scheduler:
             elif result.error is not None:
                 self._finish_failed(job_id, result.error, metrics)
             else:
+                if active.cache_key:
+                    metrics["runner"] = {**runner_metrics, "cacheHit": False, "cacheKey": active.cache_key}
+                    artifact_cache.store(self.settings.artifact_cache_dir, active.cache_key, out_dir,
+                                         [str(a.get("file", "")) for a in result.artifacts])
                 self._finish_succeeded(job_id, out_dir, result, metrics)
+        finally:
+            shutil.rmtree(out_dir, ignore_errors=True)
+
+    def _finish_cached(self, job_id: str, out_dir: Path, key: str) -> None:
+        """Publish a stored artifact set for an identical deterministic request (no runner, no GPU)."""
+        started = time.monotonic()
+        try:
+            result = read_runner_result(out_dir)
+            if result is None or result.error is not None:
+                self._finish_failed(job_id, _error("OUTPUT_INVALID", "cached runner result is unusable"), {"runner": {"cacheHit": True, "cacheKey": key}})
+                return
+            log.info("job %s: artifact cache hit %s", job_id, key[:16])
+            # The worker's own fields describe this (instant) job; the stored runner metrics keep the original run's numbers.
+            metrics = {"loadSec": None, "inferenceSec": None, "mlxPeakBytes": None,
+                       "runner": {**result.metrics, "cacheHit": True, "cacheKey": key},
+                       "exitCode": 0, "wallSec": round(time.monotonic() - started, 3)}
+            self._finish_succeeded(job_id, out_dir, result, metrics)
+        except OutputInvalid as exc:
+            self._finish_failed(job_id, _error("OUTPUT_INVALID", f"cached runner result: {exc}"), {"runner": {"cacheHit": True, "cacheKey": key}})
         finally:
             shutil.rmtree(out_dir, ignore_errors=True)
 

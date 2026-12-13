@@ -37,6 +37,10 @@ export class MockProvider implements GenerationProvider {
   private readonly blobs = new Map<string, Uint8Array>();
   /** Override QUALITY_CHECK output per scene, e.g. to force a QA failure. */
   qualityOverride?: (req: GenerateRequest) => Record<string, unknown> | undefined;
+  /** STT transcript per request (default: an empty transcript). */
+  sttOverride?: (req: GenerateRequest) => Record<string, unknown> | undefined;
+  /** Replaces the mock storyboard (e.g. a fill-only draft as a local script model would return it). */
+  scriptOverride?: (req: GenerateRequest) => unknown;
   private seq = 0;
 
   constructor(private readonly opts: MockProviderOptions) {
@@ -87,8 +91,9 @@ export class MockProvider implements GenerationProvider {
     const actualCost: MoneyMicros = { currency: 'USD', micros: est.upperBoundMicros };
     const inputHash = hashJson({ c: req.capability, m: req.modelKey, i: req.inputAssetIds, p: req.prompt, o: req.options, s: req.seed, a: req.attemptId });
     let json: unknown;
-    if (req.capability === 'SCRIPT') json = mockStoryboard(req.options as any);
+    if (req.capability === 'SCRIPT') json = this.scriptOverride?.(req) ?? mockStoryboard(req.options as any);
     if (req.capability === 'QUALITY_CHECK') json = this.qualityOverride?.(req) ?? { hardFails: [], rubric: defaultRubric(req.options) };
+    if (req.capability === 'STT') json = this.sttOverride?.(req) ?? { text: '' };
     const bytes = new TextEncoder().encode(json ? JSON.stringify(json) : `MOCK-${req.capability}-${inputHash}`);
     const uri = `mock://${this.key}/${req.capability}/${inputHash.slice(0, 24)}`;
     this.blobs.set(uri, bytes);
@@ -113,7 +118,7 @@ function defaultRubric(options: Record<string, unknown>): Record<string, number>
     : { motionSimilarity: 4, character: 5, anatomy: 4, temporal: 4, fun: 4 };
 }
 
-const ALL_MEDIA: Capability[] = ['SCRIPT', 'IMAGE_GENERATE', 'IMAGE_EDIT', 'IMAGE_TO_VIDEO', 'MOTION_TRANSFER', 'CHARACTER_REPLACE', 'TTS', 'QUALITY_CHECK'];
+const ALL_MEDIA: Capability[] = ['SCRIPT', 'IMAGE_GENERATE', 'IMAGE_EDIT', 'IMAGE_TO_VIDEO', 'MOTION_TRANSFER', 'CHARACTER_REPLACE', 'TTS', 'STT', 'QUALITY_CHECK'];
 
 /** Registry rows for mock models. Injected only when mock providers are explicitly allowed (dev/test). */
 export function mockRegistryEntries(now: Date, opts: { includePaidCloud?: boolean } = {}): ModelEntry[] {

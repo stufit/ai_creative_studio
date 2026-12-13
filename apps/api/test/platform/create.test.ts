@@ -91,6 +91,24 @@ describe('platform create: concepts (W05) and automation rules (W13)', () => {
     expect(rule.status).toBe(422);
   });
 
+  it('APPROVED_GENERATIVE needs an ad recipe; the recipe fixes the length, offers its voices and sets a fictional presenter', async () => {
+    const gen = { ...PRODUCT, input: { ...PRODUCT.input, productRenderMode: 'APPROVED_GENERATIVE' } };
+    const none = await t.http().post('/v1/concepts').set('Cookie', op).send(gen);
+    expect(none.status).toBe(422);
+    expect(none.body.issues.map((i: { path: string }) => i.path)).toContain('input.adRecipeId');
+    const wrong = await t.http().post('/v1/concepts').set('Cookie', op)
+      .send({ ...gen, durationSec: 20, input: { ...gen.input, adRecipeId: 'osmo-pocket4-concept1', voiceProfileId: 'X9' } });
+    expect(wrong.status).toBe(422);
+    expect(wrong.body.issues.map((i: { path: string }) => i.path)).toEqual(expect.arrayContaining(['durationSec', 'input.voiceProfileId']));
+    const locked = await t.http().post('/v1/concepts').set('Cookie', op).send({ ...PRODUCT, input: { ...PRODUCT.input, adRecipeId: 'osmo-pocket4-concept1' } });
+    expect(locked.status).toBe(422);
+    const g = await concepts({ ...gen, input: { ...gen.input, adRecipeId: 'osmo-pocket4-concept1', voiceProfileId: 'M1' } });
+    const d = g.drafts[0]! as unknown as { script: { scenes: { product: boolean; locked: boolean }[] }; request: { adRecipeId: string; voiceProfileId: string } };
+    expect(d.script.scenes).toHaveLength(14);
+    expect(d.script.scenes.every((x) => x.product && !x.locked)).toBe(true);
+    expect(d.request).toMatchObject({ adRecipeId: 'osmo-pocket4-concept1', voiceProfileId: 'M1', productRenderMode: 'APPROVED_GENERATIVE' });
+  });
+
   it('viewer reads but cannot create, select or change rules (403); anonymous is 401', async () => {
     const g = await concepts(DANCE);
     expect((await t.http().post('/v1/concepts').set('Cookie', viewer).send(DANCE)).status).toBe(403);

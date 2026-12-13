@@ -4,7 +4,10 @@
 Input:   parameters.prompt, parameters.seed, output.width / output.height (multiples of 16).
          IMAGE_EDIT additionally needs inputs[role=source_image] (the reference image the prompt edits).
 Options: steps, guidance (1.0 for the distilled Klein checkpoints), computePrecision (null or "float16"),
-         mlxCacheLimitGb, vaeTiling, vaeTileSize, defaultSeed. All fixed per profile.
+         mlxCacheLimitGb, vaeTiling, vaeTileSize, defaultSeed, sourceFit. All fixed per profile.
+         sourceFit {aspect: [w, h], size: [W, H]} (IMAGE_EDIT only): the source photo is EXIF-rotated, centre-cropped to
+         the aspect and resized to the size (LANCZOS) before the edit, so a registered product photo of any shape gives
+         the same reference framing. The derived reference is written without metadata.
 Output:  image.png (role "image", image/png), exactly output.width x output.height, no embedded metadata.
 
 parameters.negativePrompt is ignored: distilled FLUX.2 Klein has no negative branch.
@@ -18,6 +21,30 @@ import _light_common as rc  # must be imported before any model library
 DIM_MULTIPLE = 16
 
 
+def fit_source(path, fit: dict, target):
+    """EXIF transpose -> centre crop to fit.aspect -> LANCZOS resize to fit.size. Plain PNG save (no metadata)."""
+    from PIL import Image, ImageOps
+
+    try:
+        aw, ah = (int(v) for v in fit["aspect"])
+        sw, sh = (int(v) for v in fit["size"])
+    except (KeyError, TypeError, ValueError):
+        raise rc.RunnerError("INVALID_REQUEST", "options.sourceFit needs aspect [w, h] and size [W, H]") from None
+    with Image.open(path) as raw:
+        image = ImageOps.exif_transpose(raw).convert("RGB")
+    w, h = image.size
+    if w * ah > h * aw:  # wider than the aspect: crop the width
+        cw = int(h * aw / ah)
+        x0 = (w - cw) // 2
+        image = image.crop((x0, 0, x0 + cw, h))
+    else:
+        ch = int(w * ah / aw)
+        y0 = (h - ch) // 2
+        image = image.crop((0, y0, w, y0 + ch))
+    image.resize((sw, sh), Image.LANCZOS).save(target, format="PNG")
+    return target
+
+
 def run(job: rc.Job) -> None:
     job.require_capability("IMAGE_GENERATE", "IMAGE_EDIT")
     model_dir = job.require_model_dir()
@@ -25,6 +52,8 @@ def run(job: rc.Job) -> None:
     opt = job.options
     editing = job.capability == "IMAGE_EDIT"
     source_image = job.input_path("source_image") if editing else None
+    if source_image is not None and opt.get("sourceFit"):
+        source_image = fit_source(source_image, opt["sourceFit"], job.out_dir.parent / "source-fit.png")
 
     try:
         width, height = int(job.output["width"]), int(job.output["height"])

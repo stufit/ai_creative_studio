@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Inspect sampled frames of staged video with the offline Qwen3.5 vision model."""
+"""Inspect sampled frames of staged video with the offline Qwen3.5 vision model.
+
+The candidate (role "video") may also be a still image (PNG/JPEG keyframe): it is then inspected as one frame.
+parameters.sampleEndMs (optional) limits candidate frame sampling to [0, sampleEndMs): the part of a clip the edit uses.
+"""
 from __future__ import annotations
 
 import math
@@ -11,7 +15,12 @@ import _light_common as rc
 from mlx_lm_script import extract_json
 
 
-def frames(video: Path, prefix: str, output: Path, count: int) -> list[str]:
+STILL_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def frames(video: Path, prefix: str, output: Path, count: int, end_ms: float | None = None) -> list[str]:
+    if video.suffix.lower() in STILL_SUFFIXES:
+        return [str(video)]
     probe = rc.ensure_tool_on_path("ffprobe")
     ffmpeg = rc.ensure_tool_on_path("ffmpeg")
     try:
@@ -21,6 +30,8 @@ def frames(video: Path, prefix: str, output: Path, count: int) -> list[str]:
         ], stderr=subprocess.DEVNULL, timeout=20))
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError("non-positive duration")
+        if end_ms is not None:
+            duration = min(duration, max(0.1, end_ms / 1000))
         paths = []
         for index in range(count):
             path = output / f"{prefix}-{index}.png"
@@ -60,8 +71,12 @@ def run(job: rc.Job) -> None:
     before_load = time.monotonic()
     sample_dir = job.out_dir / "qa-samples"
     sample_dir.mkdir(exist_ok=True)
-    images = frames(job.input_path("video"), "candidate", sample_dir, 4)
-    context = "The first four images are chronologically ordered frames from the candidate."
+    end_ms = job.parameters.get("sampleEndMs")
+    if end_ms is not None and (not isinstance(end_ms, int) or end_ms <= 0):
+        raise rc.RunnerError("INVALID_REQUEST", "parameters.sampleEndMs must be a positive integer")
+    images = frames(job.input_path("video"), "candidate", sample_dir, 4, end_ms)
+    context = ("The first image is the candidate keyframe (a still)." if len(images) == 1
+               else "The first four images are chronologically ordered frames from the candidate.")
     if any(asset.get("role") == "reference_video" for asset in job.inputs):
         images.extend(frames(job.input_path("reference_video"), "reference", sample_dir, 4))
         context += " The next four images show the chronologically ordered motion reference."

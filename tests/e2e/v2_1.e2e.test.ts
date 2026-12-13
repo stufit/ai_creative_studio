@@ -2,6 +2,7 @@ import { sha256Hex } from '@acs/contracts';
 import { MockProvider, LOCAL_WORKER_PROVIDER_KEY } from '@acs/providers';
 import { describe, expect, it } from 'vitest';
 import { DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
+import { AD_MOOD_SHOTS } from '@acs/orchestrator';
 
 /** Contract v2.1: licensed soundtrack, STATIC_MOTION product ads, 5–60 second pieces. */
 describe('v2.1 dance with a licensed soundtrack', () => {
@@ -80,6 +81,39 @@ describe('v2.1 duration range 5–60s', () => {
   });
 });
 
+it('a fill-only ad draft drops a failing mood line, keeps claim lines verbatim and takes generated picture prompts from the mood library', async () => {
+  const setup = async (moodLine: string, imagePrompt = 'open sky over a calm horizon') => {
+    const r = rig();
+    const original = r.providers['mock-local']!;
+    const local = new MockProvider({ key: LOCAL_WORKER_PROVIDER_KEY, location: 'LOCAL', billing: 'FREE', capabilities: await original.capabilities() });
+    r.providers[LOCAL_WORKER_PROVIDER_KEY] = local;
+    for (const model of r.registry.models) if (model.provider === original.key) model.provider = LOCAL_WORKER_PROVIDER_KEY;
+    local.scriptOverride = (req) => {
+      const n = Number(/Return exactly (\d+) scenes/.exec(req.prompt ?? '')?.[1]);
+      return { title: 'T', scenes: Array.from({ length: n }, (_, i) => ({
+        sceneId: `s${i + 1}`, visualDescription: 'v', dialogue: i === 0 ? moodLine : i === n - 1 ? '자세한 정보는 프로필에서' : i === n - 2 ? '흔들림 없이 선명해요' : '바람이 좋네요', imagePrompt: i === 0 ? imagePrompt : 'open sky', videoPrompt: 'slow push-in',
+      })) };
+    };
+    return { r, p: await createAndRun(r, example('own_product')) };
+  };
+  const { r, p } = await setup('새벽 안개가 호수 위로緩緩히 퍼지네요');
+  expect(p.state).toBe('REVIEW_REQUIRED');
+  expect(p.storyboard!.scenes[0]).toMatchObject({ dialogue: '', onScreenText: '', audioStrategy: 'SILENT' });
+  // The CTA line is spoken and shown (as the CTA button).
+  expect(p.storyboard!.scenes.at(-1)).toMatchObject({ purpose: 'CTA', dialogue: '자세한 정보는 프로필에서', onScreenText: '자세한 정보는 프로필에서' });
+  // Claim scenes speak the approved text, never the model's "흔들림 없이 선명해요".
+  expect(p.storyboard!.scenes.filter((x) => x.claimIds.length).map((x) => x.dialogue)).toEqual(['가죽 케이스']);
+  expect(r.store.audit.filter((a) => a.action === 'storyboard.mood_line_dropped').map((a) => a.data)).toEqual([{ sceneId: 's1', codes: ['SCRIPT_LANGUAGE_MIXED:s1'] }]);
+  // The model's picture prompt for a generated scene is never used: the engine takes the fixed mood shot instead.
+  const replaced = await setup('바람이 좋네요', 'a hand holding a small camera');
+  expect(replaced.p.state).toBe('REVIEW_REQUIRED');
+  expect(replaced.p.storyboard!.scenes[0]).toMatchObject({ dialogue: '바람이 좋네요', onScreenText: '바람이 좋네요' });
+  const generated = replaced.p.storyboard!.scenes.filter((x) => x.renderStrategy === 'GENERATIVE');
+  expect(generated.length).toBeGreaterThan(0);
+  generated.forEach((x, i) => expect({ imagePrompt: x.imagePrompt, videoPrompt: x.videoPrompt }).toEqual(AD_MOOD_SHOTS[i % AD_MOOD_SHOTS.length]));
+  expect(generated.some((x) => /camera|hand/.test(x.imagePrompt))).toBe(false);
+});
+
 it('passes explicit motion roles and structured script and QA prompts to the local worker provider', async () => {
   const r = rig();
   const original = r.providers['mock-local']!;
@@ -105,8 +139,11 @@ it('passes explicit motion roles and structured script and QA prompts to the loc
   const ad = example('own_product');
   await createAndRun(r, ad);
   const adScript = local.submits.filter((req) => req.capability === 'SCRIPT').at(-1)?.prompt;
-  expect(adScript).toContain(ad.input.claimIds[0]);
-  expect(adScript).toContain('productAssetIds');
+  // Ads are fill-only: the engine fixes timing, strategy and product/claim bindings; the model sees the approved text, not IDs.
+  expect(adScript).toContain('Return exactly 8 scenes');
+  expect(adScript).toContain('"onScreenText":"가죽 케이스"');
+  expect(adScript).not.toContain(ad.input.claimIds[0]);
+  expect(adScript).not.toContain('productAssetIds');
   const adQuality = local.submits.filter((req) => req.capability === 'QUALITY_CHECK').at(-1)?.prompt;
   expect(adQuality).toContain('mediaQuality');
   expect(adQuality).not.toContain('productAccuracy');

@@ -6,3 +6,4 @@ export * from './polling';
 export * from './engine';
 export * from './studio';
 export * from './fixtures';
+export * from './recipes';

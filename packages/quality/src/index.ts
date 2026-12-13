@@ -47,6 +47,32 @@ export function sceneVisualIssues(codes: readonly string[]): SceneVisualIssue[] 
   return [...new Set(codes.filter((code): code is SceneVisualIssue => Object.hasOwn(SCENE_VISUAL_CHECKS, code)))];
 }
 
+/**
+ * Keyframe product check of an APPROVED_GENERATIVE recipe shot (a still compared with the registered product photo it was
+ * edited from). Only these codes count; anything else in the answer is ignored, and an answer without a valid list is
+ * QA_INVALID_RESPONSE (the shot is not regenerated on an unreadable answer).
+ */
+export const KEYFRAME_PRODUCT_CHECKS = {
+  PRODUCT_IDENTITY_CHANGED: SCENE_VISUAL_CHECKS.PRODUCT_IDENTITY_CHANGED,
+  PRODUCT_LOGO_CHANGED: 'Logos and printed text on the product appear in the same places as on the reference, with the same marks; no extra, missing or garbled marks.',
+} as const;
+export type KeyframeProductIssue = keyof typeof KEYFRAME_PRODUCT_CHECKS;
+export function keyframeProductIssues(codes: readonly string[]): KeyframeProductIssue[] {
+  return [...new Set(codes.filter((code): code is KeyframeProductIssue => Object.hasOwn(KEYFRAME_PRODUCT_CHECKS, code)))];
+}
+/**
+ * Deterministic scene-QA gate of an APPROVED_GENERATIVE recipe clip (Apple Vision clip check). Only these codes count;
+ * shape drift, such as a body that turns to another side, is not among them and stays a human review item.
+ */
+export const RECIPE_CLIP_CHECKS = {
+  ...KEYFRAME_PRODUCT_CHECKS,
+  MOTION_DISCONTINUITY: SCENE_VISUAL_CHECKS.MOTION_DISCONTINUITY,
+} as const;
+export type RecipeClipIssue = keyof typeof RECIPE_CLIP_CHECKS;
+export function recipeClipIssues(codes: readonly string[]): RecipeClipIssue[] {
+  return [...new Set(codes.filter((code): code is RecipeClipIssue => Object.hasOwn(RECIPE_CLIP_CHECKS, code)))];
+}
+
 export function meanQaScore(scores: readonly number[]): number | null {
   return scores.length ? Math.round(10 * scores.reduce((sum, score) => sum + score, 0) / scores.length) / 10 : null;
 }
