@@ -1,5 +1,6 @@
 import { type Scene, type Storyboard, hashJson, sha256Hex } from '@acs/contracts';
 import { DELIVERY_SPEC, type MediaProbe } from '@acs/quality';
+import type { BeatEdit } from './beat';
 
 export interface Transform2D { x: number; y: number; scale: number; rotationDeg: number }
 
@@ -41,6 +42,11 @@ export interface EditSpec {
   /** Licensed soundtrack laid under the whole timeline (project.input.audioAssetId). */
   soundtrack: { assetId: string; sha256: string } | null;
   safeZoneProfile: string;
+  /**
+   * Recipe ads: a beat-grid shot timeline with word-level captions, synthesized music and SFX (see beat.ts). When present
+   * the renderer cuts the video from these shots and the clips above only describe the narration scenes.
+   */
+  beat?: BeatEdit;
 }
 export const EDIT_TEMPLATE_VERSION = 'edit-template-1';
 
@@ -89,5 +95,6 @@ export * from './errors';
 export * from './process';
 export * from './probe';
 export * from './text';
+export * from './beat';
 export * from './ffmpeg-renderer';
 export * from './mock-video';
