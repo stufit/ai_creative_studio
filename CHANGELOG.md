@@ -1,3 +1,8 @@
+# 원격 GPU 워커 설계 (2026-12-13)
+
+- [ADR-0013](docs/adr/0013-remote-gpu-worker.md)(제안): 웹·API·DB·큐·게시는 소유자 Oracle Cloud 서버에서, 모델 추론과 FFmpeg 렌더는 소유자 Mac에서 돌린다. Mac은 인바운드 포트 없이 아웃바운드 HTTPS로 작업을 lease한다(PostgreSQL `remote_jobs`, lease 60초, renew 20초, fencing, 멱등 키, 15분 재회수). Tailscale·WireGuard로 현재 HTTP 어댑터를 재사용하는 안은 임시 시연용으로만 남겼다.
+- 산출물은 Oracle Object Storage의 산출물별 사전 서명 PUT/GET으로 주고받고, sha256을 Mac과 서버 양쪽에서 검증한다. 승인은 서버가 검증한 렌더 해시에 묶인다. 보존·lifecycle, 백업, 서버 크기, 이행 단계(R0~R5)와 작업 RW-01~RW-14를 추가했다. 코드 변경은 없다.
+
 # v2.1 설계 개편 (2026-12-12)
 
 - 광고·커머스와 엔터테인먼트의 동시 MVP를 유지하면서 일반 영상 LTX Distilled MLX, 모션 전이·교체 Wan Animate, 음성 Qwen3-TTS MLX를 우선 검증 대상으로 지정했다.

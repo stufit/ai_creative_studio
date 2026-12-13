@@ -119,6 +119,99 @@ LOCAL_ONLY도 SNS 게시·온라인 트렌드 수집은 별도 인터넷 기능�
 
 운영: API·DB·큐·객체 저장소를 상시 서버에 배포하고, GPU Worker만 분리한다. Mac의 절전·재부팅·외부 인터넷 상태에 실제 고객 작업이 종속되지 않게 한다. 향후 NVIDIA GPU Worker는 동일 API 계약으로 추가한다.
 
+#### 2.2.1 원격 GPU 워커 배치 (Oracle 서버 + 소유자 Mac)
+
+2026-12-13 설계, [ADR-0013](docs/adr/0013-remote-gpu-worker.md). 소유자의 Oracle Cloud 서버가 웹·API·DB·큐·게시를 맡고, 모델 추론과 렌더는 소유자 MacBook(M1 Max 64 GB)이 맡는다. Mac은 인바운드 포트를 열지 않고 **아웃바운드 HTTPS pull**로 작업을 lease한다. 사설 오버레이 망(Tailscale/WireGuard)으로 현재 HTTP 어댑터를 재사용하는 안은 검토 후 임시 시연용으로만 남겼다(비교는 ADR-0013).
+
+```mermaid
+flowchart LR
+  subgraph User[소유자 브라우저 · 모바일]
+    B[웹 UI]
+  end
+  subgraph OCI[Oracle Cloud VM · Ampere A1]
+    CD[Caddy · HTTPS · 도메인]
+    W[Next.js 웹]
+    API[NestJS API<br/>사업 API + /worker/v1]
+    ORC[서버 오케스트레이터<br/>BullMQ 소비자 · DAG · 라우팅 · 권리 · 예산]
+    PUB[게시 워커]
+    PG[(PostgreSQL 17<br/>remote_jobs · workers)]
+    RD[(Redis 7.4 / BullMQ)]
+    CLD[Cloud 어댑터<br/>HYBRID 승인 시]
+  end
+  subgraph OS[Oracle Object Storage · S3 호환]
+    BK[(산출물 버킷<br/>inputs · jobs · renders)]
+    BKB[(백업 버킷)]
+  end
+  subgraph MAC[소유자 MacBook M1 Max · 인바운드 포트 없음]
+    AG[GPU 워커 에이전트<br/>apps/gpu-agent]
+    INF[Python 추론 서버<br/>127.0.0.1 전용]
+    FF[FFmpeg 렌더 · 잠금 합성]
+    CA[(입력 캐시<br/>sha256 주소)]
+  end
+  B -->|HTTPS| CD --> W --> API
+  CD --> API
+  API --> PG
+  API --> RD
+  RD --> ORC
+  ORC --> PG
+  ORC --> CLD
+  PUB --> PG
+  AG -->|HTTPS 아웃바운드<br/>lease · renew · complete · fail · heartbeat| CD
+  AG -->|서명 GET 입력| BK
+  AG -->|서명 PUT 산출물 + sha256| BK
+  AG -->|loopback| INF
+  AG --> FF
+  AG --> CA
+  API -->|complete 시 재해시 · 서명 GET 재생| BK
+  PUB -->|YouTube 업로드 스트림| BK
+  PUB -->|Instagram: 렌더 1개의 임시 공개 URL| BK
+  PG -.->|일일 덤프| BKB
+```
+
+| 위치 | 구성 요소 | 비고 |
+|---|---|---|
+| Oracle 서버 | Caddy(TLS, ACME), Next.js, NestJS API, 서버 오케스트레이터(현 `apps/worker`), 게시 워커, PostgreSQL 17, Redis 7.4, 클라우드 어댑터 | 공개 포트 443(80은 ACME). DB·Redis는 내부 바인딩. 서버는 AI 추론을 하지 않는다 |
+| 소유자 Mac | GPU 워커 에이전트, Python 추론 서버(loopback), FFmpeg 렌더·잠금 합성 | 아웃바운드만. launchd LaunchAgent. 작업 중 `caffeinate -i` |
+| Object Storage | 입력 원본, 중간 산출물, 최종 렌더, DB 백업 | 비공개 버킷. 접근은 서명 URL만 |
+
+핵심 규칙(상세는 ADR-0013, [로컬 추론 §원격 GPU 워커](LOCAL_INFERENCE_DESIGN.md#원격-gpu-워커-adr-0013)):
+
+- 원격 작업 큐는 PostgreSQL `remote_jobs`다. lease TTL 60초, renew 20초, 만료 시 `QUEUED`로 복귀하며 같은 워커는 15분 안에 재회수할 수 있다. 재배달은 새 attempt·재예약을 만들지 않는다. 워커당 활성 lease 1개로 GPU 동시성 1을 지킨다.
+- 산출물은 서버가 발급한 산출물별 사전 서명 PUT으로 올리고, sha256을 Mac과 서버(complete 시 재해시) 양쪽에서 확인해 렌더 manifest에 기록한다. 승인(ADR-0010)은 서버가 검증한 렌더 해시에 묶인다.
+- Mac이 꺼져 있거나 잠들어 있으면 작업은 큐에서 기다린다(큐 기한 기본 72시간, 실행 기한은 첫 lease부터). 웹·승인·게시는 Mac과 무관하게 동작한다.
+- LOCAL_ONLY는 "AI 추론은 소유자 워크스페이스에 등록된 기기에서만"이다. 서버와 객체 저장소는 소유자 테넌시의 오케스트레이션·보관 계층이다.
+- 취소는 renew 응답의 `cancel` 신호와 단계별 재확인, 취소 뒤 원격 작업 생성 금지(조건부 INSERT)로 막는다.
+
+서버 크기와 비용(가격·한도는 계정 콘솔과 공식 가격표로 확인한다. 아래는 설계 기준):
+
+| 항목 | 권장 | 근거·메모 |
+|---|---|---|
+| VM | `VM.Standard.A1.Flex` 2~4 OCPU, 12~24 GB, Ubuntu arm64 | Node 22·PostgreSQL 17·Redis·Caddy 모두 arm64 공식 이미지·패키지가 있다. 렌더는 Mac에서 하므로 서버 CPU는 API·게시 스트리밍·해시 검증 정도다. Always Free 범위(A1 합계 4 OCPU/24 GB)에 들어간다 |
+| 블록 볼륨 | 부트 50 GB + 데이터 50~100 GB | DB와 게시 임시 파일. 영상 본체는 객체 저장소에 둔다 |
+| Object Storage | Standard 등급 버킷 1 + 백업 버킷 1 | 월 60편 × (최종 30 MB + 중간 산출물 약 100 MB) ≈ 8 GB/월. 30일 lifecycle 적용 시 상시 10~20 GB 수준(추정, RW-12에서 실측) |
+| 전송 | Instagram은 객체 저장소에서 직접 가져가고, YouTube 업로드는 서버 egress | 쇼츠 1편 수십 MB 수준이라 egress 무료 한도 안쪽으로 예상(확인 필요) |
+| 위험 | Always Free A1 용량 부족(리전별), 유휴 인스턴스 회수 정책 | 회수 위험이 운영에 문제가 되면 유료(Pay As You Go) 계정으로 전환한다. 같은 형상의 유료 비용은 월 수십 달러 이하로 예상(콘솔 확인) |
+
+백업과 복구:
+
+- PostgreSQL: 매일 `pg_dump -Fc`를 백업 버킷(버전 관리, 일 14개 + 주 8개)에 올린다. 필요해지면 WAL 보관(pgBackRest)으로 넘어간다. OCI 블록 볼륨 백업 정책을 함께 쓴다. 월 1회 새 VM에 복원 리허설을 하고, 복원 뒤 `artifact_objects`의 sha256을 표본 재해시해 확인한다(P1-OPS, RW-12).
+- Object Storage: 산출물 버킷에 버전 관리를 켜고, 승인 렌더에는 보존 규칙을 건다. 리전 간 복제는 선택이다.
+- Redis: 원천 데이터가 아니다(GPU 대기열과 상태는 PostgreSQL, 누락 enqueue는 outbox가 복구). AOF만 켠다.
+- 비밀: 서버 `.env`는 저장소 밖에서 권한 600으로 두거나 OCI Vault에 둔다. 워커 토큰은 Mac 키체인에 둔다. 백업에 비밀을 넣지 않는다.
+
+이행(단계별 작업 ID는 [IMPLEMENTATION_TASKS](docs/IMPLEMENTATION_TASKS.md#원격-gpu-워커-2026-12-13-adr-0013)):
+
+| 단계 | 내용 | 그동안 동작 |
+|---|---|---|
+| R0 (현재) | 단일 Mac. `ACS_GPU_MODE=inline`(기본): 공유 파일 시스템, `LocalWorkerProvider`, 프로세스 내 FFmpeg | 그대로 |
+| R1 | `ArtifactStore` 추상화와 서명 URL 재생(RW-01·02). 단일 Mac에서 `LocalFsArtifactStore`로 먼저 전환 | 단일 Mac |
+| R2 | `remote_jobs`·워커 API·`RemoteWorkerProvider`·`RemoteRenderer`·GPU 에이전트(RW-03~07). `ACS_GPU_MODE=remote`로 **한 Mac에서** 서버 스택과 에이전트를 함께 실행해 프로토콜 검증 | 단일 Mac(원격 모드) |
+| R3 | 상태 API·보드·알림·워커 관리 화면, 자격 증명 회전·폐기(RW-08~10) | 단일 Mac(원격 모드) |
+| R4 | Oracle 배포(compose arm64, Caddy, 보안 목록, DNS), 백업·lifecycle(RW-11·12), 전환(RW-13): 큐 드레인 → DB 덤프·복원 → 기존 에셋·렌더를 해시 검증하며 버킷으로 이전 → DNS 전환 → Mac은 에이전트만 남김 | Oracle 서버 + Mac |
+| R5 (선택) | ADR-0012 (b)로 이동: 원격 대기 노드를 poll job으로 중단·재개(RW-14) | 동일 |
+
+개발 모드: `ACS_GPU_MODE=inline`은 계속 지원하며 CI의 기본이다. `remote`에서도 한 Mac에서 전부 돌 수 있다. 에이전트는 운영에서 HTTPS 서버 URL만 받고, loopback HTTP(`http://127.0.0.1:<port>`)는 개발 플래그를 켰을 때만 허용한다.
+
 ## 3. 로컬 설치 및 모델 구성
 
 Apple Silicon 호스트에 `MLX_NATIVE`, `COMFY_UI`, `OLLAMA`, `LOCAL_HTTP`, `LOCAL_CLI` 경로를 배치한다. `CLOUD_API`와 `MOCK`은 공통 어댑터를 통해 연결한다. GPU 동시성 1을 호스트 전체에 적용한다. 모형 선택과 로딩·해제, 설치·헬스는 [M1 Max 설치 가이드](LOCAL_MODEL_INSTALLATION.md)와 [추론 프로토콜](LOCAL_INFERENCE_DESIGN.md)에 따른다.
@@ -410,6 +503,8 @@ registry의 IMAGE_GENERATE_EDIT와 SCRIPT_QA는 각각 IMAGE_GENERATE/IMAGE_EDIT
 
 라우터는 권리/정책 → 모드 → capability → 입력 제한 → 접근 가능 여부 → QA 검증 → 예상 원가/지연 순서로 후보를 걸러낸다. 동일 capability를 지원해도 결과가 동등하다는 가정 금지. 결정 이유, 제외된 후보와 모델 버전을 audit log에 기록한다.
 
+원격 GPU 워커 배치(§2.2.1)에서도 엔진은 이 인터페이스만 부른다. `RemoteWorkerProvider`(`location=LOCAL`)는 `submit`을 `remote_jobs` 조건부 INSERT로, `status`를 행 조회로, `result`를 서버가 검증한 `acs-obj://` 산출물로, `cancel`을 취소 신호로 바꾼다. 실제 추론 서버 호출(`LocalWorkerClient`, 입력 스테이징)은 Mac 에이전트가 한다. 접근 가능 여부에는 소유자 워크스페이스에 등록된 워커가 해당 프로필 revision·digest를 보고했는지가 포함된다. 워커가 지금 OFFLINE인 것은 후보 제외 사유가 아니다(작업은 큐에서 기다린다).
+
 ## 9. NestJS 모듈·저장소·DB 설계
 
 ### 9.1 모노레포
@@ -513,7 +608,7 @@ DRAFT -> VALIDATING -> READY -> GENERATING -> QUALITY_CHECK -> RENDERING
 | commerce-sync / report-import | I/O 1 | 공급자 quota 기준 |
 | compliance / composite | 1 | 1~2 |
 
-큐별 concurrency=1만으로는 여러 큐의 GPU 동시 실행을 막지 못한다. 별도 `local-gpu` 단일 큐 또는 heartbeat·lease 기반 전역 GPU semaphore를 사용한다. GPU 작업 대기는 worker thread를 점유하지 않도록 설계. 공급자 quota와 실제 비용 측정 결과로 조정한다.
+큐별 concurrency=1만으로는 여러 큐의 GPU 동시 실행을 막지 못한다. 별도 `local-gpu` 단일 큐 또는 heartbeat·lease 기반 전역 GPU semaphore를 사용한다. 원격 GPU 워커 배치(§2.2.1, ADR-0013)에서는 GPU·렌더 작업이 Redis가 아닌 PostgreSQL `remote_jobs`에서 lease되고, 워커당 활성 lease 1개가 이 전역 semaphore 역할을 한다. Mac은 Redis에 접속하지 않는다. GPU 작업 대기는 worker thread를 점유하지 않도록 설계. 공급자 quota와 실제 비용 측정 결과로 조정한다.
 
 Job ID는 project/scene/capability/input hash의 안전한 해시로 생성. BullMQ의 job ID 문자 제한과 제거 정책을 고려하고, DB unique key를 최종 멱등성 방어로 사용한다. DB 트랜잭션과 queue enqueue 사이 누락을 transactional outbox로 복구. polling은 지수 backoff(예: 5→10→20→최대60초 + jitter) 적용. 외부 webhook은 이벤트 중복 가능하므로 event key unique 및 공급자 결과 조회로 확인한다.
 
@@ -551,6 +646,8 @@ ffmpeg -i generated.mp4 -i licensed-audio.wav \
   -c:a aac -ar 48000 -b:a 192k -shortest -movflags +faststart final.mp4
 ffprobe -v error -show_format -show_streams -of json final.mp4
 ```
+
+원격 GPU 워커 배치에서는 렌더·잠금 합성이 Mac 에이전트의 `RENDER`·`COMPOSITE` 작업으로 실행된다. 렌더 manifest에는 객체 키, Mac이 계산한 sha256, 서버가 업로드 뒤 다시 계산한 sha256과 확인 시각, 워커 ID를 기록하며, 승인은 서버 확인 해시에 묶인다(ADR-0013).
 
 예시는 영상 길이를 기준으로 audio padding/trimming하는 단일 클립 렌더다. 다중 장면은 clip normalize→concat 또는 Remotion composition. 음악의 박자와 대사 길이 조정은 별도 edit spec이 필요하며 실제 운영에서는 2-pass loudnorm을 고려한다. concat demuxer는 코덱/속성이 동일한 경우만 사용. 생성 영상에 유해하거나 권리 없는 음성이 있으면 제거한다.
 
@@ -608,7 +705,7 @@ GET /{media_id}?fields=id,permalink,media_type
   -> 발행 결과 검증
 ```
 
-호스트와 API 버전은 선택한 로그인 방식의 공식 문서에서 확인한다. signed URL은 Meta의 영상 다운로드·처리 동안 유효해야 하며 외부에서 접근 테스트를 수행한다. 실패·만료된 컨테이너는 상태를 확인 후 다시 생성한다. 예약은 자체 scheduler가 실행하고 실제 예약 시간 직전에 유효한 컨테이너를 준비한다. 플랫폼 측 공식 자동화만 허용; 비공식 웹 자동화로 권한 제한 우회 금지. AI 공개 필드/API 지원 여부를 버전별 확인하고, 미지원일 때는 사람이 앱에서 정책에 맞게 처리하는 승인 플로우를 둔다. [S17]
+`video_url`은 Object Storage의 해당 렌더 객체 하나에 대한 임시 공개 HTTPS URL이다. 철회 가능한 pre-authenticated request(만료 2시간, 컨테이너 `FINISHED` 뒤 삭제)를 권장한다(ADR-0013). 호스트와 API 버전은 선택한 로그인 방식의 공식 문서에서 확인한다. signed URL은 Meta의 영상 다운로드·처리 동안 유효해야 하며 외부에서 접근 테스트를 수행한다. 실패·만료된 컨테이너는 상태를 확인 후 다시 생성한다. 예약은 자체 scheduler가 실행하고 실제 예약 시간 직전에 유효한 컨테이너를 준비한다. 플랫폼 측 공식 자동화만 허용; 비공식 웹 자동화로 권한 제한 우회 금지. AI 공개 필드/API 지원 여부를 버전별 확인하고, 미지원일 때는 사람이 앱에서 정책에 맞게 처리하는 승인 플로우를 둔다. [S17]
 
 ### 12.3 통계·기획 개선
 

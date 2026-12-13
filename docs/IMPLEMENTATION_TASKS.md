@@ -47,6 +47,7 @@
 | P0-V21 | 계약 v2.1: `audioAssetId`, `STATIC_MOTION`, 5~60초, DB 마이그레이션 | ✅ 완료 | `tests/e2e/v2_1.e2e.test.ts` |
 | P1-RIGHTS | 권리 묶음 모델(얼굴·안무·음원·영상 개별 권리) | C11 | 자산별 권리 범위 |
 | P1-OPS | 일·월 예산, 관측 지표, 백업 복원 리허설, v1.1→v2 변환 | P1-DB-REPO | ARCH §14.3 |
+| P2-REMOTE-GPU | 원격 GPU 워커(Oracle 서버 + 소유자 Mac). 아래 RW-01~RW-14로 나눈다. [ADR-0013](adr/0013-remote-gpu-worker.md) | P1-LOCAL-ADAPTERS, P1-POLL | 아래 표의 인수 테스트 |
 
 ### P1-WEB 세분화 (2026-12-12, [플랫폼 웹 설계 §10](PLATFORM_WEB_DESIGN.md#10-구현-순서-제안))
 
@@ -85,6 +86,29 @@ P1-WEB 남은 과제:
 - 트랜잭션 밖에 남은 것: `publishNow`(외부 호출이 있어 Studio 단위 안에서 직접 처리), 승인 후 추적 링크 발급(커밋 뒤 이벤트로 실행, 실패 시 자동 재시도 없음). 메모리 저장소 모드는 트랜잭션 없음. 고객 승인은 durable 모드에서 저장되지 않음(B2B 범위 밖).
 - 스케줄러는 API 프로세스 하나에 붙어 있음(워커 분리·리더 선출 없음, advisory lock으로 중복만 방지). 실제 게시 어댑터가 생기면 예약 게시 작업을 큐로 옮길 것.
 - 체크리스트 응답 저장, 라이브러리·성과 필터 일부(상품 출처·시리즈·기간), 영상 상세 이력·게시물별 성과 탭, 랜딩 카드 썸네일.
+
+### 원격 GPU 워커 (2026-12-13, ADR-0013)
+
+설계: [ADR-0013](adr/0013-remote-gpu-worker.md), [ARCH §2.2.1](../AI_CREATIVE_STUDIO_ARCHITECTURE.md#221-원격-gpu-워커-배치-oracle-서버--소유자-mac), [로컬 추론 §원격 GPU 워커](../LOCAL_INFERENCE_DESIGN.md#원격-gpu-워커-adr-0013). 단계 R1~R5는 ARCH §2.2.1의 이행 표를 따른다. 모든 작업에서 `ACS_GPU_MODE=inline`(현재 단일 Mac 경로)이 계속 통과해야 한다. GPU를 쓰는 검증은 별도 실기 단계에서 하고, 계약·통합 테스트는 가짜 추론 서버와 가짜 객체 저장소로 한다.
+
+| ID | 작업 | 선행 | 인수 테스트 | 상태 |
+|---|---|---|---|---|
+| RW-01 | `ArtifactStore` 추상화(`presignPut/presignGet/head/openRead/delete`), `LocalFsArtifactStore`(HMAC 서명 경로), `S3ArtifactStore`(Oracle S3 호환), `acs-obj://` URI, 기존 `acs-render://`·`acs-local://`·`LocalAssetStore` 읽기 호환 | — | 두 구현이 같은 계약 테스트를 통과. 만료·크기·contentType 불일치 PUT 거부. 서버 재해시가 다르면 등록 안 됨. `..`·절대 키 거부. 실제 버킷 수동 smoke(사전 서명 PUT/GET, Range, checksum 헤더 지원 여부 기록) | ⬜ |
+| RW-02 | 재생·다운로드를 서명 GET 302로(`/v1/review/:id/renders/:renderId/content`, 게시용 다운로드), 게시 워커가 객체에서 스트리밍, 게시 직전 렌더 재해시 | RW-01 | 권한 없는 사용자 403이며 URL 미발급. TTL 뒤 403. Range 재생과 "끝까지 재생 후 승인"(P1-WEB-07) 유지. 렌더 객체 바이트가 바뀌면 게시 거부 + 승인 폐기(A09·A22) | ⬜ |
+| RW-03 | 마이그레이션: `workers`, `worker_credentials`, `remote_jobs`(idempotency unique, 워커당 활성 lease 1 부분 unique), `artifact_objects` | — | 마이그레이션 왕복, 제약 위반 테스트(같은 멱등 키 2행, 한 워커 활성 lease 2개 거부) | ⬜ |
+| RW-04 | 워커 API `/worker/v1`: enroll, heartbeat, lease(long-poll, `SKIP LOCKED`, fencing), renew(`cancel` 신호), 산출물 서명 PUT, complete(HEAD + 재해시, 원자 등록), fail. 사업 API와 분리된 가드·rate limit | RW-01, RW-03 | 동시 lease 요청 10개 → 1개만 배정(PostgreSQL 실제 병렬). 같은 `requestId` 재요청 → 같은 lease. 만료 → `QUEUED`, `deliveryCount+1`. 15분 안 같은 워커 재회수 성공, 다른 워커 배정 뒤 재회수 409. 오래된 fencing의 complete 409. 같은 `Idempotency-Key` 반복 시 같은 응답. lease하지 않은 작업의 서명 PUT/GET 403. 해시 불일치 complete 거부 + 객체 미등록 | ⬜ |
+| RW-05 | 서버 쪽 `RemoteWorkerProvider`·`RemoteRenderer`, 큐 기한·실행 기한 분리, 취소 경쟁 수정(어느 상태에서든 `CANCEL_REQUESTED` 접수, 조건부 INSERT, 취소 시 `QUEUED`→`CANCELED`·`LEASED`→`CANCEL_REQUESTED`), 프로젝트 상태를 lease 발급 시 재확인 | RW-04, P1-POLL | ADR-0012 테스트를 원격 경로로 이식(T04·T05·A28). VALIDATING 중 취소 202. `CANCELED` 뒤 `remote_jobs` INSERT 0건(OSMO 3·12회차 재현 시나리오). 재배달해도 `generation_attempts` 1행, 예약 1회. 큐 대기 73시간 → `FAILED/WORKER_QUEUE_TIMEOUT` + 예약 해제, `POLL_TIMEOUT` 아님. 부분 재생성 1묶음에서 원격 작업 수 = 실패 장면 수, 정상·잠금 합성 장면 재호출 0 | ⬜ |
+| RW-06 | GPU 워커 에이전트 `apps/gpu-agent`: 등록(키체인 보관), lease 루프, 입력 다운로드·sha256 캐시·`stageInputFile`, `LocalWorkerClient`(loopback 강제 유지)로 제출·폴링·취소, 단계별 renew·취소 확인, 업로드, complete/fail, SQLite 일지와 재회수, `BUSY` 중 `caffeinate`, launchd plist | RW-04 | 가짜 서버·가짜 추론 서버: renew에서 `cancel=true` → 추론 서버 cancel 호출, 업로드 0, 다음 renew 주기 안에 종료. lease 90초 정지(절전 모사) → 재회수 또는 로컬 정리. 입력 해시 불일치 → `INVALID_ASSET`, 추론 제출 0. 비-loopback 추론 URL 거부. 에이전트 프로세스에 리스닝 소켓 없음. 서명 URL 호스트가 설정된 저장소가 아니면 거부, 리디렉트 거부 | ⬜ |
+| RW-07 | 렌더·잠금 합성을 에이전트 작업(`RENDER`·`COMPOSITE`)으로: `FfmpegRenderer` 재사용, 렌더 manifest에 워커·서버 해시 기록, 등록 원본 해시 확인 | RW-06, P1-RENDER-FFMPEG, P1-COMPOSITE | 렌더 sha256(Mac) = 서버 확인 해시 = 승인 바인딩 해시. 제품 원본 1바이트 변경 → 합성 거부. 생성 산출물이 잠금 합성 입력으로 들어가지 않음(A11·A12). A26 probe 유지 | ⬜ |
+| RW-08 | presence: heartbeat 상태 기계(ONLINE/BUSY/DRAINING/OFFLINE/REVOKED), 인벤토리 → 라우터 후보, lease 시 프로필 revision·digest 일치 확인, `PlatformScheduler`의 loopback 프로브를 `workers` 행 읽기로 교체 | RW-04 | 설치되지 않은 프로필 작업은 lease 안 됨. heartbeat 30초 끊김 → OFFLINE. OFFLINE은 라우팅 제외 사유가 아님(작업은 `QUEUED`). DRAINING은 새 lease 0 | ⬜ |
+| RW-09 | 웹: 제작 보드 GPU 워커 패널, 워커 관리(W16), 알림 3종([플랫폼 웹 §5.4·§5.14·§5.15](PLATFORM_WEB_DESIGN.md#54-w04-제작-보드-와이어프레임-boardhtml)) | RW-08, P1-WEB-03, P1-WEB-14 | 상태별 배지 스냅샷, 오프라인 알림 dedupe·자동 해소, 등록 코드 1회만 표시, VIEWER에게 워커 관리 메뉴 없음, `scripts/ui-flow.mjs`에 워커 오프라인 → 복귀 흐름 추가 | ⬜ |
+| RW-10 | 자격 증명: 등록 코드(10분·1회), 토큰 sha256 저장, scope 검사, 회전(겹침 24시간, 기본 90일), 즉시 폐기와 lease 회수, 감사 로그, 인증 실패 rate limit | RW-04 | 만료·재사용 등록 코드 거부. 폐기 직후 모든 호출 401 + 활성 lease `QUEUED` 복귀. 회전 겹침 중 두 토큰 모두 유효, 이후 이전 토큰 401. 로그·오류 본문에 토큰 원문 없음 | ⬜ |
+| RW-11 | 배포 구성: arm64 compose(웹·API·오케스트레이터·게시·PostgreSQL·Redis·Caddy), 내부 네트워크 바인딩, OCI 보안 목록(443/80, SSH 제한), 환경 변수 문서(`ACS_GPU_MODE`, `ACS_ARTIFACT_STORE`, 버킷·리전·namespace, 공개 URL), Mac 설치 런북 | RW-01~RW-08 | 외부 포트 스캔에서 443·80만 열림(22는 허용 IP만). 5432·6379 외부 접속 불가. Mac `lsof -iTCP -sTCP:LISTEN`이 loopback 추론 포트만. TLS 등급 확인 | ⬜ |
+| RW-12 | 백업·lifecycle: 일일 `pg_dump` → 백업 버킷(버전 관리, 14일 + 8주), 산출물 버킷 prefix별 lifecycle(ADR-0013 §3 표), 승인 렌더 보존 hold, 월 1회 복원 리허설 | RW-11, P1-OPS | 새 VM 복원 뒤 E2E 1건 통과, `artifact_objects` 표본 재해시 일치. lifecycle 규칙이 hold 중인 렌더를 지우지 않음. 미완료 multipart 1일 뒤 정리 | ⬜ |
+| RW-13 | 전환: 큐 드레인 → DB 덤프·복원 → 기존 `.data/assets`·`renders`·`artifacts`를 sha256 검증하며 버킷으로 이전·URI 갱신 → DNS 전환 → Mac은 에이전트·추론 서버만 | RW-11, RW-12 | 이전 전후 렌더·에셋 해시 100% 일치. 기존 승인은 해시가 같으므로 유지(A22). 전환 뒤 웹에서 생성 → Mac 처리 → 검수 → 비공개 테스트 게시 1건 | ⬜ |
+| RW-14 | (선택) ADR-0012 (b): 원격 작업 `QUEUED` 동안 노드를 poll job으로 중단·재개, 완료 이벤트로 깨움 | RW-05 | 오케스트레이터 프로세스 1개로 프로젝트 5개가 Mac 오프라인 대기, 복귀 뒤 모두 진행. 이중 제출·이중 정산 없음 | ⬜ |
+
+선행 묶음: RW-01 → RW-02(단일 Mac에서 먼저) / RW-03 → RW-04 → RW-05·RW-06 → RW-07 → RW-08 → RW-09·RW-10 → RW-11 → RW-12 → RW-13. 소유자 결정(도메인, 버킷, Always Free 여부, 연결 방식 확정)은 RW-11 전까지 필요하다.
 
 ## 인수 테스트 추적
 
