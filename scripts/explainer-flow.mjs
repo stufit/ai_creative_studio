@@ -171,9 +171,9 @@ async function click(label, opts = {}) {
     window.__clickTarget = el;
     return { x, y, direct: !!hit && (hit === el || el.contains(hit)) };
   }, label, opts).then((v) => (v === 'disabled' ? null : v)), { timeout: opts.timeout ?? 20000 });
-  if (r.direct) {
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
-  } else await evaluate('window.__clickTarget.click()');
+  // DOM click: synthetic CDP mouse events stopped reaching React in headless Chrome after a dev-server restart
+  // (2026-12-14), while element.click() always works; the click target is still the visible element found above.
+  await evaluate('window.__clickTarget.click()');
   await sleep(opts.after ?? 300);
 }
 /** Type into / choose in the field labelled `label`. */
@@ -250,7 +250,14 @@ await step('1 login', [], async () => {
 
 await step('2 새 영상: 엔터 × 만약에 + 브리프', ['me'], async () => {
   await go('/new');
-  await click('엔터', { selector: '[role=radio]' });
+  // Right after a dev-server start the first click can land before hydration: click until the radio is checked.
+  await waitFor('purpose selected', async () => {
+    if (await inPage(() => !!document.querySelector('[role=radio][aria-checked="true"]'))) return true;
+    await click('엔터', { selector: '[role=radio]', after: 700 }).catch(() => {});
+    // Fallback when the synthetic mouse event did not reach React (seen once after a dev-server restart).
+    await inPage(() => { const e = [...document.querySelectorAll('[role=radio]')].find((x) => x.innerText.includes('엔터')); if (e && e.getAttribute('aria-checked') !== 'true') e.click(); });
+    return false;
+  }, { timeout: 30000, interval: 500 });
   await click('다음');
   await fill('형식', 'WHAT_IF');
   await fill('스타일', 'ANIMATION_2D');

@@ -135,6 +135,23 @@ Qwen 3.5 9B 시각 QA는 사람이 통과시킨 키프레임 15장을 전부(프
 
 ADR-0014(브랜치 `stufit/docs-trend-topics`)의 초안은 "정지 키프레임 패닝·줌 기본, LTX는 빈 장소 샷 1개 이하"였다. 이번 구현은 작업 지시대로 비트마다 LTX 클립을 만들고 검사 실패 시에만 켄 번스로 대체한다. 카테고리별 `keyframeSource=MANUAL_UPLOAD`(Flow 수동 업로드)는 아직 없다.
 
+#### 설명형 실기 검증 (M1 Max 64 GB, 2026-12-14)
+
+웹 위저드(헤드리스 Chrome, `scripts/explainer-flow.mjs`)에서 "카피바라는 왜 모두와 친할까"(NATURE_ANIMAL, DIRECT, 비트 7개, 출처 3개) 브리프로 만들었다. 네 번째 실행이 REVIEW_REQUIRED까지 4,049초 걸렸고 검수 화면에서 끝까지 재생됐다(1080×1920, 30fps, 25.0초, H.264/AAC). 앞의 세 번은 위 대본·음성 규칙을 고친 실패다: 음절 상한 5.5로 대본 차단, TTS 시드 6개 부족, 고유어 수와 Whisper 숫자 표기 불일치.
+
+| 단계 | 프로필 | 작업 수 | 합계(초) | 최대 메모리 | 메모리 압력 | 스왑(MB) |
+|---|---|---|---|---|---|---|
+| 대본 | qwen35.9b.mlx | 1 | 15.6 | MLX 5.6 GiB | NORMAL | 5,918 |
+| 음성 | supertonic3.ko | 18 | 21.6 | RSS 0.5 GiB | NORMAL | 5,918 |
+| 음성 왕복 | whisper.local | 18 | 58.6 | MLX 2.3 GiB | NORMAL | 5,918 |
+| 키프레임 | flux2.klein4b.mlx | 7 | 300.9 | MLX 5.0 GiB | NORMAL | →8,137 |
+| 장면 검사 | applevision.scenecheck | 14 | 44.0 | RSS 0.27 GiB | NORMAL | →9,378 |
+| 클립 | ltx25.mlx.q8 704×1280 | 7 | 2,943.2 | MLX 26.7 GiB | WARN | →9,546 |
+
+- 아티팩트 캐시 적중 없음(FLUX·LTX `cacheHit` false). 시스템 여유 메모리 최저 28%(LTX 중).
+- 키프레임 7개 모두 첫 시드(7)에서 `FOREIGN_TEXT` 없음. 클립 7개 모두 첫 검사 통과(재시도·켄 번스 대체 0). TTS는 s02만 시드 6, 나머지 시드 0–4.
+- 사람이 봐야 잡히는 결함이 남았다: s02 그림 설명이 "a large rodent"라 햄스터처럼 그려졌고 s05는 수달처럼 보인다(종 일치 검사 없음). s04 대사 "십 마리에서 스물 마리"는 어색한 수 표현이다(문법 검사 없음). 훅 상단 태그가 작고 겹쳐 보인다.
+
 #### 설명형 장면 검사 (`applevision.scenecheck`)
 
 광고 제품 검사와 같은 컴파일 도구(`tools/productcheck`)를 쓰고 제품 측정은 무시한다(`runners/apple_vision_scenecheck.py`). 정지 이미지는 OCR만, 클립은 `[0, sampleEndMs)` 프레임 5장 OCR과 1/12초 간격 특징 거리·광류를 본다. 브랜드 목록은 프로필 `options.brands`, 브리프 금지어는 `parameters.forbiddenText`(영문·숫자가 있는 항목 최대 8개)로 받는다. 3자 이하 용어는 OCR 단어 단위로만 맞춘다("LG"가 "ALGEBRA"에 걸리지 않게). 실측(M1 Max, 2026-12-13): 정지 0.75초·RSS 79 MB, 3초 클립 7.6초·RSS 245 MB.
