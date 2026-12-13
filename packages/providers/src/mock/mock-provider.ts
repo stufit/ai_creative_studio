@@ -4,7 +4,7 @@ import {
   hashJson, sha256Hex,
 } from '@acs/contracts';
 import type { ModelEntry } from '../registry';
-import { mockStoryboard } from './mock-scripts';
+import { mockExplainerFill, mockStoryboard } from './mock-scripts';
 
 export interface MockProviderOptions {
   key: string;
@@ -91,7 +91,7 @@ export class MockProvider implements GenerationProvider {
     const actualCost: MoneyMicros = { currency: 'USD', micros: est.upperBoundMicros };
     const inputHash = hashJson({ c: req.capability, m: req.modelKey, i: req.inputAssetIds, p: req.prompt, o: req.options, s: req.seed, a: req.attemptId });
     let json: unknown;
-    if (req.capability === 'SCRIPT') json = this.scriptOverride?.(req) ?? mockStoryboard(req.options as any);
+    if (req.capability === 'SCRIPT') json = this.scriptOverride?.(req) ?? (Array.isArray(req.options.explainerBeats) ? mockExplainerFill(req.options.explainerBeats as any) : mockStoryboard(req.options as any));
     if (req.capability === 'QUALITY_CHECK') json = this.qualityOverride?.(req) ?? { hardFails: [], rubric: defaultRubric(req.options) };
     if (req.capability === 'STT') json = this.sttOverride?.(req) ?? { text: '' };
     const bytes = new TextEncoder().encode(json ? JSON.stringify(json) : `MOCK-${req.capability}-${inputHash}`);

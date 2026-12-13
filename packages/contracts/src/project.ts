@@ -4,6 +4,7 @@ import {
   PRODUCT_RENDER_MODES, PURPOSES, STYLES, isCommercial,
 } from './enums';
 import { DomainError, type Issue } from './errors';
+import { topicBriefSchema } from './topic-brief';
 
 const id = z.string().min(1).max(128);
 
@@ -35,6 +36,8 @@ export const projectInputSchema = z.object({
   adRecipeId: id.optional(),
   /** v2.1: narration voice of the TTS profile (e.g. a Supertonic voice style "F4"); used by recipe ads. */
   voiceProfileId: id.optional(),
+  /** v2.1: script brief (topic-brief/v1) of an ENTERTAINMENT × WHAT_IF narrated explainer; required for, and only for, WHAT_IF. */
+  topicBrief: topicBriefSchema.optional(),
 }).strict();
 
 function unique(a: string[]): boolean { return new Set(a).size === a.length; }
@@ -81,6 +84,8 @@ export const projectRequestSchema = z.object({
   if (p.purpose === 'CLIENT_AD') need('clientId', 'purpose=CLIENT_AD');
   if (p.format === 'DANCE') ['characterAssetId', 'motionAssetId', 'motionOperation', 'rightsRecordId'].forEach((f) => need(f, 'format=DANCE'));
   if (p.format === 'UGC') need('presenterType', 'format=UGC');
+  if (p.format === 'WHAT_IF') need('topicBrief', 'format=WHAT_IF');
+  else forbid('topicBrief', `format=${p.format}`);
   if (p.executionMode !== 'HYBRID' && p.allowCloudFallback) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['allowCloudFallback'], message: `must be false when executionMode=${p.executionMode}` });
   }

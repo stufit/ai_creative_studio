@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  AUDIO_STRATEGIES, RENDER_STRATEGIES, SCENE_PURPOSES, type BlockedState, type Capability, type CostEstimate, DomainError, type GenerationProvider, type MoneyMicros, type Platform, type ProjectState,
+  AUDIO_STRATEGIES, RENDER_STRATEGIES, SCENE_PURPOSES, type BlockedState, type TopicBrief, type Capability, type CostEstimate, DomainError, type GenerationProvider, type MoneyMicros, type Platform, type ProjectState,
   type ProviderArtifact, type ProviderTask, type Storyboard, SubmitUnknownError, type TaskState, TransientProviderError,
   assertTransition, canTransition, hashJson, isCommercial, parseStoryboard, sha256Hex,
 } from '@acs/contracts';
@@ -16,6 +16,10 @@ import { BEAT_EDIT_VERSION, type BeatEdit, type Renderer, buildEditSpec, lockedC
 import { type PlanNode, type WorkflowTemplate, compilePlan, conditionHolds, isSupported, nextNode } from '@acs/workflows';
 import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
+import {
+  EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
+  beatIssues, briefHash, briefIssues, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, forbiddenTermHits, gateCodes, readFill, repairLines, retime,
+} from './explainer';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
 
@@ -295,7 +299,8 @@ export class Engine {
     const s = this.d.store, w = p.workspaceId, i = p.request.input;
     const asset = (id?: string) => { const a = s.scoped(s.assets, w, id); return a ? { id: a.id, sha256: a.sha256, rightsId: a.rightsId } : null; };
     const rights = (id?: string) => { const r = s.scoped(s.rights, w, id); return r ? { id: r.id, status: r.status, expiresAt: r.expiresAt, commercialAllowed: r.commercialAllowed } : null; };
-    const base = { rights: rights(i.rightsRecordId), character: asset(i.characterAssetId), motion: asset(i.motionAssetId), audio: asset(i.audioAssetId) };
+    const base = { rights: rights(i.rightsRecordId), character: asset(i.characterAssetId), motion: asset(i.motionAssetId), audio: asset(i.audioAssetId),
+      ...(i.topicBrief && { topicBriefHash: briefHash(i.topicBrief) }) };
     if (!isCommercial(p.request.purpose)) return base;
     const pv = s.scoped(s.productVersions, w, i.productVersionId);
     const variant = pv?.variants.find((v) => v.id === i.variantId);
@@ -380,6 +385,14 @@ export class Engine {
     if (recipe && r.input.productRenderMode !== 'APPROVED_GENERATIVE') block('BLOCKED_UNSUPPORTED', [`AD_RECIPE_RENDER_MODE:${r.input.productRenderMode}`]);
     const supported = r.input.productRenderMode === 'LOCKED_COMPOSITE' || r.input.productRenderMode === 'STATIC_MOTION' || (!!recipe && r.input.productRenderMode === 'APPROVED_GENERATIVE');
     if (isCommercial(r.purpose) && !supported) block('BLOCKED_UNSUPPORTED', [`PRODUCT_RENDER_MODE:${r.input.productRenderMode}`]);
+    if (r.input.topicBrief) {
+      // NARRATED_EXPLAINER: the brief is the plan's structure; its semantic rules and topic gate run before any model call.
+      const issues = briefIssues(r.input.topicBrief, { durationSec: r.durationSec, language: r.language });
+      if (r.input.voiceProfileId && !(EXPLAINER.voice.voices as readonly string[]).includes(r.input.voiceProfileId)) issues.push(`EXPLAINER_VOICE:${r.input.voiceProfileId}`);
+      const policy = issues.filter((x) => x.startsWith('TOPIC_GATE:') || x === 'BRIEF_FORBIDDEN_TERM');
+      if (policy.length) block('BLOCKED_POLICY', policy);
+      if (issues.length) block('BLOCKED_UNSUPPORTED', issues);
+    }
     if (recipe) {
       const issues = recipeIssues(recipe, { durationSec: r.durationSec, language: r.language, references: this.referenceImages(p), claimTexts: this.projectClaims(p).map((c) => c.approvedText), voiceProfileId: r.input.voiceProfileId });
       if (issues.length) block('BLOCKED_UNSUPPORTED', issues);
@@ -513,6 +526,7 @@ export class Engine {
       p.draftScript = recipeStoryboard(recipe, { views: this.recipeViews(p), claims: this.projectClaims(p) });
       return;
     }
+    if (this.briefOf(p)) return this.explainerPlan(p);
     const r = p.request, w = p.workspaceId;
     const claims = (r.input.claimIds ?? []).map((id) => this.d.store.claims.find((c) => c.workspaceId === w && c.claimId === id)!)
       .map((c) => ({ claimId: c.claimId, approvedText: c.approvedText }));
@@ -567,6 +581,13 @@ export class Engine {
     if (draft !== p.draftScript && isFillOnly(p.draftScript)) this.dropFailingMoodLines(p, sb, claims.map((c) => c.approvedText));
     const language = scriptLanguageIssues(sb, p.request.language);
     if (language.length) block('BLOCKED_POLICY', language);
+    const brief = this.briefOf(p);
+    if (brief) {
+      // Gate 3 once more on exactly the text that will be spoken and drawn (the plan node checked each beat already).
+      const codes = sb.scenes.flatMap((s) => [...gateCodes(s.dialogue).map((c) => `TOPIC_GATE:${c}:${s.sceneId}`),
+        ...(forbiddenTermHits(`${s.dialogue}\n${s.imagePrompt}\n${s.onScreenText}`, brief.forbiddenTerms).length ? [`FORBIDDEN_TERM:${s.sceneId}`] : [])]);
+      if (codes.length) block('BLOCKED_POLICY', codes.map((c) => `EXPLAINER_SCRIPT:${c}`));
+    }
     if (isCommercial(p.request.purpose)) {
       // Every rule that can be decided from the storyboard alone runs here, before any media is generated.
       const approvedTexts = this.d.store.claims.filter((c) => c.workspaceId === p.workspaceId && (p.request.input.claimIds ?? []).includes(c.claimId)).map((c) => c.approvedText);
@@ -596,6 +617,7 @@ export class Engine {
   private async nAudio(p: ProjectRecord): Promise<void> {
     const recipe = this.recipeOf(p);
     if (recipe) return this.recipeAudio(p, recipe);
+    if (this.briefOf(p)) return this.explainerAudio(p);
     for (const s of p.storyboard!.scenes.filter((x) => x.audioStrategy === 'TTS')) {
       const st = p.scenes[s.sceneId]!;
       const a = await this.call(p, { nodeKey: 'audio', sceneId: s.sceneId, capability: 'TTS', inputAssetIds: [], prompt: s.dialogue, durationSec: s.durationMs / 1000, options: { language: p.request.language }, generationNo: st.generationNo });
@@ -697,6 +719,7 @@ export class Engine {
   private async nGenerate(p: ProjectRecord): Promise<void> {
     const recipe = this.recipeOf(p);
     if (recipe) return this.recipeGenerate(p, recipe);
+    if (this.briefOf(p)) return this.explainerGenerate(p);
     for (const s of p.storyboard!.scenes.filter((x) => x.renderStrategy === 'GENERATIVE')) {
       const st = p.scenes[s.sceneId]!;
       if (st.media) continue;
@@ -768,6 +791,7 @@ export class Engine {
     this.path(p, ['QUALITY_CHECK']);
     const recipe = this.recipeOf(p);
     if (recipe) return this.recipeSceneQa(p, recipe);
+    if (this.briefOf(p)) return this.explainerSceneQa(p);
     const ad = isCommercial(p.request.purpose);
     const failed: SceneState[] = [];
     for (const s of p.storyboard!.scenes) {
@@ -967,6 +991,8 @@ export class Engine {
     });
     const recipe = this.recipeOf(p);
     if (recipe) spec.beat = this.recipeBeat(p, recipe);
+    const brief = this.briefOf(p);
+    if (brief) spec.beat = this.explainerEdit(p, brief.hook);
     const soundtrackBytes = spec.soundtrack && this.d.store.scoped(this.d.store.assets, p.workspaceId, spec.soundtrack.assetId)?.bytes;
     const output = await this.d.renderer.render(spec, soundtrackBytes || undefined);
     const version = [...this.d.store.renders.values()].filter((r) => r.projectId === p.id).length + 1;
@@ -1026,7 +1052,8 @@ export class Engine {
     // Fully deterministic renders (STATIC_MOTION) have no model-scored scene; they pass on the technical gate and go to human review.
     const scored = Object.values(p.scenes).some((s) => !s.composite);
     // Recipe ads are gated by the deterministic scene checks (no model score): every scene must have passed them.
-    const recipeGate = this.recipeOf(p) ? Object.values(p.scenes).every((s) => s.qa?.passed) : null;
+    // Explainers too: every scene passed its deterministic checks (a Ken Burns fallback counts, and is recorded on the scene).
+    const recipeGate = this.recipeOf(p) || this.briefOf(p) ? Object.values(p.scenes).every((s) => s.qa?.passed) : null;
     p.finalQa = { technical, score, passed: technical.length === 0 && (recipeGate ?? (scored ? score !== null && score >= pass : true)) };
     if (technical.length) throw new Halt('FAILED', technical.map((t) => `FINAL_QA:${t}`));
     if (!p.finalQa.passed) throw new Halt('FAILED', [`FINAL_QA_SCORE:${score}<${pass}`]);
@@ -1046,6 +1073,206 @@ export class Engine {
       ctaDestinationId: render.editSpec.cta?.destinationId, snapshotDestinationId: p.request.input.destinationId,
     });
     if (!p.compliance.passed) block('BLOCKED_POLICY', p.compliance.hardFailCodes.map((c) => `AD_HARD_FAIL:${c}`));
+  }
+
+  // ------------------------------------------------------------------ narrated explainer (ENTERTAINMENT × WHAT_IF)
+  /** The script brief of a NARRATED_EXPLAINER project (validated in nValidate), else undefined. */
+  private briefOf(p: ProjectRecord): TopicBrief | undefined {
+    return p.request.format === 'WHAT_IF' ? p.request.input.topicBrief : undefined;
+  }
+
+  /**
+   * Explainer script: the engine skeleton from the brief, the local script model fills narration + picture description
+   * per beat (fill-only prompt, brief fields as data, no source links), and gate 3 checks every beat. Beats that fail get
+   * one more model answer with the fixed repair lines of their codes only (never the model's own text); passing beats
+   * are kept. Still failing → BLOCKED_POLICY with the codes; no usable JSON twice → FAILED SCRIPT_OUTPUT_INVALID.
+   */
+  private async explainerPlan(p: ProjectRecord): Promise<void> {
+    const brief = this.briefOf(p)!;
+    const skeleton = explainerSkeleton(brief, p.request.durationSec);
+    const beats = skeleton.filter((s) => s.beat !== null);
+    const attempts: { seed: number; codes: string[] }[] = [];
+    let merged: Record<string, FilledBeat> | null = null;
+    let failing: Record<string, string[]> = {};
+    for (const [n, seed] of EXPLAINER.scriptSeeds.entries()) {
+      const repair = n === 0 ? [] : repairLines(merged ? Object.values(failing).flat() : ['SCRIPT_OUTPUT_INVALID']);
+      const localPrompt = explainerFillPrompt(brief, skeleton, repair);
+      const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt: localPrompt, localPrompt,
+        options: { seed, explainerBeats: beats.map((s) => ({ beatId: s.sceneId, maxSyllables: s.maxSyllables, hint: brief.beats[s.beat!]!.hint, hook: s.beat === 0 })) },
+        generationNo: n, modelKey: EXPLAINER.profiles.script });
+      const fill = readFill(art.json, skeleton);
+      if (!fill) { attempts.push({ seed, codes: ['SCRIPT_OUTPUT_INVALID'] }); continue; }
+      const next: Record<string, FilledBeat> = { ...(merged ?? {}) };
+      for (const s of beats) if (!merged || failing[s.sceneId]) next[s.sceneId] = fill[s.sceneId]!;
+      merged = next;
+      failing = {};
+      for (const s of beats) { const c = beatIssues(s, merged[s.sceneId]!, brief); if (c.length) failing[s.sceneId] = c; }
+      attempts.push({ seed, codes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) });
+      if (!Object.keys(failing).length) break;
+    }
+    p.explainer = { ...p.explainer, briefHash: briefHash(brief), script: attempts };
+    if (!merged) throw new Halt('FAILED', ['SCRIPT_OUTPUT_INVALID']);
+    if (Object.keys(failing).length) block('BLOCKED_POLICY', Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `EXPLAINER_SCRIPT:${id}:${c}`)));
+    p.draftScript = explainerStoryboard(brief, skeleton, merged);
+  }
+
+  /**
+   * Explainer narration: every line (fixed hook and CTA, model lines) on Supertonic with the project voice, then the
+   * Whisper round trip; the first seed within EXPLAINER.ttsMaxCer is kept (only the error rate and the take length are
+   * stored). Then the scenes are re-timed from the takes so the lines fit (retime); a take that cannot fit fails.
+   */
+  private async explainerAudio(p: ProjectRecord): Promise<void> {
+    const sb = p.storyboard!;
+    const voiceProfileId = p.request.input.voiceProfileId ?? EXPLAINER.voice.voiceProfileId;
+    for (const s of sb.scenes) {
+      const st = p.scenes[s.sceneId]!;
+      if (st.audio && st.lineCheck?.passed) continue;
+      for (const seed of EXPLAINER.ttsSeeds) {
+        const a = await this.call(p, { nodeKey: 'audio', sceneId: s.sceneId, capability: 'TTS', inputAssetIds: [], prompt: s.dialogue,
+          options: { language: p.request.language, voiceProfileId, seed }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.tts });
+        const t = await this.call(p, { nodeKey: 'audio', sceneId: s.sceneId, capability: 'STT', inputAssetIds: [a.sha256],
+          options: { language: p.request.language, purpose: 'TTS_ROUND_TRIP' }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.stt });
+        const j = (t.json ?? {}) as { text?: unknown; durationSec?: unknown };
+        const heard = typeof j.text === 'string' ? j.text : null;
+        const cer = heard === null ? 1 : characterErrorRate(sttNormalise(s.dialogue, EXPLAINER.sttEquivalents), sttNormalise(heard, EXPLAINER.sttEquivalents));
+        st.lineCheck = { seed, cer: Math.round(cer * 1000) / 1000, passed: cer <= EXPLAINER.ttsMaxCer };
+        st.takeMs = typeof j.durationSec === 'number' && j.durationSec > 0 ? Math.round(j.durationSec * 1000) : undefined;
+        if (st.lineCheck.passed) { st.audio = { uri: a.uri, sha256: a.sha256, modelKey: a.modelKey }; break; }
+      }
+      if (!st.lineCheck?.passed) throw new Halt('FAILED', [`TTS_ROUND_TRIP_FAILED:${s.sceneId}:cer=${st.lineCheck?.cer}`]);
+    }
+    try {
+      const timing = retime(sb.scenes, Object.fromEntries(sb.scenes.map((s) => [s.sceneId, p.scenes[s.sceneId]!.takeMs])), sb.durationMs);
+      for (const t of timing ?? []) { const sc = sb.scenes.find((x) => x.sceneId === t.sceneId)!; sc.startMs = t.startMs; sc.durationMs = t.durationMs; }
+    } catch (e) {
+      if (e instanceof RetimeError) throw new Halt('FAILED', e.codes);
+      throw e;
+    }
+  }
+
+  /** The deterministic scene check (Apple Vision, no prompt): the codes it returned, or FAILED `unavailable` when unreadable. */
+  private async explainerCheck(p: ProjectRecord, st: SceneState, roles: Record<string, string>, options: Record<string, unknown>, unavailable: string[]): Promise<string[]> {
+    const brief = this.briefOf(p)!;
+    let a: Artifact;
+    try {
+      a = await this.call(p, { nodeKey: options.rubric === 'EXPLAINER_CLIP' ? 'scene_qa' : 'generate', sceneId: st.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: Object.keys(roles),
+        inputRoles: roles, localInputAssetIds: Object.keys(roles),
+        // Only the brief's forbidden terms (fixed, human-approved text) are sent, as strings to look for with OCR.
+        options: { ...options, forbiddenText: brief.forbiddenTerms.filter((x) => /[A-Za-z0-9]/.test(x)).slice(0, 8).map((x) => x.slice(0, 32)) },
+        generationNo: st.generationNo, modelKey: EXPLAINER.profiles.check });
+    } catch (e) {
+      if (e instanceof Halt && e.state === 'BLOCKED_UNSUPPORTED' && e.reasons[0] === 'NO_RUNNABLE_MODEL:QUALITY_CHECK') throw new Halt('FAILED', [...unavailable, ...e.reasons.slice(1)]);
+      throw e;
+    }
+    const j = (a.json ?? {}) as { hardFails?: unknown };
+    if (!Array.isArray(j.hardFails) || !j.hardFails.every((c) => typeof c === 'string')) throw new Halt('FAILED', unavailable);
+    st.checkModelKey = a.modelKey;
+    return j.hardFails as string[];
+  }
+
+  /**
+   * Explainer pictures: per beat a FLUX.2 Klein text-to-image keyframe (pinned, 704×1280, seeds by generation) from the
+   * fixed illustration template, checked for brand / forbidden text (next seed on a failure, FAILED when all fail), then
+   * an LTX Q8 clip with the fixed motion prompt (a QA retry adds only the fixed repair lines of its codes). A beat that
+   * fell back to Ken Burns keeps its keyframe and gets no clip. The CTA shows the payoff picture.
+   */
+  private async explainerGenerate(p: ProjectRecord): Promise<void> {
+    const sb = p.storyboard!;
+    const beats = sb.scenes.filter((s) => s.purpose !== 'CTA');
+    for (const s of beats) {
+      const st = p.scenes[s.sceneId]!;
+      if (!st.keyframe) {
+        const tried: string[] = [];
+        for (const base of EXPLAINER.keyframeSeeds) {
+          const seed = base + st.generationNo * 1000;
+          const kf = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_GENERATE', inputAssetIds: [], prompt: s.imagePrompt,
+            options: { seed, shotId: s.sceneId }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.keyframe, ...EXPLAINER.keyframeSize });
+          const codes = explainerCodes(await this.explainerCheck(p, st, { [kf.sha256]: 'video' }, { rubric: 'EXPLAINER_KEYFRAME', sceneId: s.sceneId, shotId: s.sceneId },
+            [`KEYFRAME_CHECK_UNAVAILABLE:${s.sceneId}`]), EXPLAINER_KEYFRAME_CHECKS);
+          st.keyframeCheck = { seed, passed: codes.length === 0, codes, modelKey: st.checkModelKey };
+          if (!codes.length) { st.keyframe = { uri: kf.uri, sha256: kf.sha256, modelKey: kf.modelKey }; break; }
+          tried.push(`${seed}:${codes.join('+')}`);
+        }
+        if (!st.keyframe) throw new Halt('FAILED', [`KEYFRAME_CHECK_FAILED:${s.sceneId}:${tried.join(',')}`]);
+      }
+      if (!st.media && !st.fallback) {
+        const plan = clipPlan(s.durationMs);
+        const seed = EXPLAINER.videoSeeds[st.generationNo] ?? EXPLAINER.videoSeeds[EXPLAINER.videoSeeds.length - 1]! + st.generationNo;
+        const prompt = st.qaRetryIssues ? motionPrompt(EXPLAINER_MOTION_PROMPT, st.qaRetryIssues) : EXPLAINER_MOTION_PROMPT;
+        const vid = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_TO_VIDEO', inputAssetIds: [st.keyframe!.sha256],
+          prompt: EXPLAINER_MOTION_PROMPT, localPrompt: prompt, providerPrompt: prompt, durationSec: plan.clipMs / 1000,
+          options: { seed, shotId: s.sceneId }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.video, ...EXPLAINER.keyframeSize });
+        st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
+      }
+    }
+    this.explainerCta(p);
+  }
+  /** The CTA scene shows the payoff picture (its clip's last used frame, or its keyframe after a fallback). */
+  private explainerCta(p: ProjectRecord): void {
+    const sb = p.storyboard!;
+    const payoff = p.scenes[sb.scenes[sb.scenes.length - 2]!.sceneId]!, cta = p.scenes[sb.scenes[sb.scenes.length - 1]!.sceneId]!;
+    cta.keyframe = payoff.keyframe;
+    cta.media = payoff.fallback ? payoff.keyframe : payoff.media;
+    cta.qa = payoff.qa ? { passed: payoff.qa.passed, score: null, hardFails: [] } : undefined;
+  }
+
+  /**
+   * Explainer scene QA: the deterministic clip check (Apple Vision, clip mode against the clip's own keyframe, the part
+   * the edit uses): no jump cut or sustained reversal (MOTION_DISCONTINUITY), no brand or forbidden text (FOREIGN_TEXT).
+   * No product checks (no product). Failures: the project's one retry batch regenerates only the failed clips (a text
+   * failure remakes the keyframe too); clips still failing after it fall back to a Ken Burns move over their keyframe,
+   * recorded on the scene (`fallback`) and audited. An unreadable check stops the project (SCENE_QA_UNAVAILABLE).
+   */
+  private async explainerSceneQa(p: ProjectRecord): Promise<void> {
+    const sb = p.storyboard!;
+    const failed: SceneState[] = [];
+    for (const s of sb.scenes.filter((x) => x.purpose !== 'CTA')) {
+      const st = p.scenes[s.sceneId]!;
+      if (st.qa?.passed) continue;
+      if (st.fallback) { st.qa = { passed: true, score: null, hardFails: [] }; continue; }
+      if (!st.media || !st.keyframe) throw new Error(`Scene ${s.sceneId} has no media`);
+      const plan = clipPlan(s.durationMs);
+      const sampleEndMs = Math.min(plan.clipMs, Math.ceil(s.durationMs / (plan.stretch ?? 1)));
+      const codes = explainerCodes(await this.explainerCheck(p, st, { [st.media.sha256]: 'video', [st.keyframe.sha256]: 'keyframe' },
+        { rubric: 'EXPLAINER_CLIP', sceneId: s.sceneId, shotId: s.sceneId, sampleEndMs }, [`SCENE_QA_UNAVAILABLE:${s.sceneId}`]), EXPLAINER_CLIP_CHECKS);
+      st.qa = { passed: codes.length === 0, score: null, hardFails: codes };
+      if (codes.length) failed.push(st);
+    }
+    if (failed.length && p.qaRetries < MAX_QA_RETRIES_PER_PROJECT) {
+      p.qaRetries += 1;
+      for (const st of failed) {
+        const codes = st.qa!.hardFails;
+        st.generationNo += 1;
+        st.qaRetryIssues = sceneVisualIssues(codes);
+        st.media = undefined; st.qa = undefined; st.humanDirection = undefined;
+        if (codes.includes('FOREIGN_TEXT')) { st.keyframe = undefined; st.keyframeCheck = undefined; }
+      }
+      this.setState(p, 'GENERATING', ['QA_RETRY']);
+      this.reopen(p, ['generate', 'scene_qa']);
+      p.plan!.nodes.find((n) => n.key === 'scene_qa')!.status = 'PENDING';
+      return;
+    }
+    for (const st of failed) {
+      // After the retry batch: the still keyframe (which passed its own check) with a Ken Burns move replaces the clip.
+      st.fallback = { kind: 'KEN_BURNS', codes: st.qa!.hardFails, clipSha256: st.media!.sha256, generationNo: st.generationNo };
+      st.media = st.keyframe;
+      st.qa = { passed: true, score: null, hardFails: [] };
+      this.d.store.audit.push({ workspaceId: p.workspaceId, actorId: 'system', action: 'scene.ken_burns_fallback', entityId: p.id, at: this.d.now().toISOString(), data: { sceneId: st.sceneId, codes: st.fallback.codes } });
+    }
+    this.explainerCta(p);
+  }
+
+  /** Beat edit of an explainer from the scene media (clip or Ken Burns still) and the narration takes. */
+  private explainerEdit(p: ProjectRecord, hook: string): BeatEdit {
+    const sb = p.storyboard!;
+    const media: Record<string, ExplainerShotMedia> = {};
+    for (const s of sb.scenes) {
+      if (s.purpose === 'CTA') continue;
+      const st = p.scenes[s.sceneId]!;
+      media[s.sceneId] = st.fallback ? { kind: 'still', uri: st.keyframe!.uri, sha256: st.keyframe!.sha256 } : { kind: 'clip', uri: st.media!.uri, sha256: st.media!.sha256 };
+    }
+    const audio = Object.fromEntries(sb.scenes.map((s) => [s.sceneId, { uri: p.scenes[s.sceneId]!.audio!.uri, sha256: p.scenes[s.sceneId]!.audio!.sha256 }]));
+    return explainerBeat({ scenes: sb.scenes, media, audio, hook, payoffSceneId: sb.scenes[sb.scenes.length - 2]!.sceneId });
   }
 
   // ------------------------------------------------------------------ provider call (the only path to a model)

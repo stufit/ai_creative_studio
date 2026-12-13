@@ -48,6 +48,17 @@ export interface SceneState {
   shots?: Record<string, RecipeShotState>;
   /** Recipe ads: the TTS round trip of this scene's line (STT of the take; only the error rate is kept, never the text). */
   lineCheck?: { seed: number; cer: number; passed: boolean };
+  /** Explainers: length of the accepted narration take (from the STT round trip), used to re-time the scenes. */
+  takeMs?: number;
+  /** Explainers: the deterministic keyframe check of the scene's keyframe (brand / forbidden text). */
+  keyframeCheck?: { seed: number; passed: boolean; codes: string[]; modelKey?: string };
+  /** Explainers: profile of the last deterministic check that answered for this scene. */
+  checkModelKey?: string;
+  /**
+   * Explainers: the clip of this beat failed its check after the project's retry batch, so the beat shows its keyframe
+   * with a Ken Burns move instead. Kept as a record (codes of the last clip, its hash) and shown on the review screen.
+   */
+  fallback?: { kind: 'KEN_BURNS'; codes: string[]; clipSha256: string; generationNo: number };
 }
 export interface RecipeShotState {
   keyframe?: MediaRef;
@@ -63,6 +74,8 @@ export interface ProjectRecord {
   finalQa?: { technical: string[]; score: number | null; passed: boolean }; routeAudit: RouteDecision[]; qaRetries: number;
   /** Raw SCRIPT output awaiting validation by the storyboard node. */
   draftScript?: unknown;
+  /** Narrated explainers: hash of the brief and the script attempts (seed + failure codes only, never model text). */
+  explainer?: { briefHash?: string; script?: { seed: number; codes: string[] }[] };
   /** Why the next render is made (set by regenerate / feedback / caption; consumed by the render node). */
   nextRenderCause?: RenderCause;
   createdAt: string; updatedAt: string;

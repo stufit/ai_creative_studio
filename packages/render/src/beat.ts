@@ -51,6 +51,11 @@ export interface BeatEdit {
   tags: BeatTag[];
   /** The CTA button (text from `EditSpec.cta`) appears at this time and stays to the end. */
   ctaAtMs: number | null;
+  /**
+   * CTA button text for an edit without a commercial CTA destination (narrated explainers: a fixed follow line). Ignored
+   * when `EditSpec.cta` is set. Fixed policy text, never model output.
+   */
+  ctaText?: string;
   /** Upscale method; the only one is Lanczos 2× + contrast-adaptive sharpening. */
   upscale: 'lanczos2x-cas';
 }
@@ -74,6 +79,7 @@ export function validateBeat(beat: BeatEdit, durationMs: number): void {
   }
   if (t !== durationMs) bad(`shots last ${t} ms, the video ${durationMs} ms`);
   for (const l of beat.lines) if (!(l.atMs >= 0 && l.atMs < durationMs && l.captionEndMs > l.atMs)) bad(`line ${l.sceneId} timing`);
+  if (beat.ctaText !== undefined && !(typeof beat.ctaText === 'string' && beat.ctaText.length >= 1 && beat.ctaText.length <= 40)) bad('ctaText');
   for (const e of beat.sfx) if (!BEAT_SFX.includes(e.sound) || !(e.atMs >= 0 && e.atMs < durationMs) || !(e.gain >= 0 && e.gain <= 1)) bad('invalid sfx');
 }
 

@@ -28,6 +28,8 @@ export const SUPPORT_MATRIX: ReadonlyArray<{ purpose: Purpose; format: Format }>
   { purpose: 'OWN_PRODUCT', format: 'PRODUCT_SHOWCASE' },
   { purpose: 'OWN_PRODUCT', format: 'MINIATURE' },
   { purpose: 'ENTERTAINMENT', format: 'DANCE' },
+  // Narrated explainer (variant NARRATED_EXPLAINER, project.input.topicBrief): ADR-0014 §8, TT-09.
+  { purpose: 'ENTERTAINMENT', format: 'WHAT_IF' },
 ];
 export const isSupported = (purpose: Purpose, format: Format): boolean =>
   SUPPORT_MATRIX.some((s) => s.purpose === purpose && s.format === format);
