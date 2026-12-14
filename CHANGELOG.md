@@ -1,3 +1,10 @@
+# 트렌드 주제 발굴 설계 (2026-12-13)
+
+- 소유자 결정 반영(2026-12-13): 주제 승인 + 최종 승인(게시 30편 뒤 자동 승인 재검토), `ENTERTAINMENT × WHAT_IF(NARRATED_EXPLAINER)` 개방(키프레임 기본 로컬 FLUX, 품질 부족 카테고리만 수동 Flow 업로드, 구현은 TT-09), 정보·상식 전용 채널과 카테고리 가중치 `topic-weights/1`. 키 발급(YouTube·Naver)·Trends API 알파 신청은 소유자 작업, 허용 카테고리·하루 수량·제외 소스는 권장값을 시작 가정으로 둔 열린 결정이다.
+- [ADR-0014](docs/adr/0014-trend-topic-discovery.md)(제안): 데일리 쇼츠의 주제를 공식 소스에서 자동으로 고른다. 서버가 Google Trends RSS(KR)·위키 상위 문서·Wikidata·시즌 캘린더로 수집하고, 허용 카테고리 기본 안전·권리 게이트(참사·정치·일반인·사생활·의료·금융·미성년자·성인·영상/음원 재사용·명예훼손 거부, 실존 인물·브랜드는 이름 없는 일반 주제만)와 점수(속도·강도·교차 소스·형식 적합·쇼츠 적합·새로움·위험)를 거쳐 주제 인박스에 올린다. 각도 생성은 Mac 로컬 Qwen 원격 작업(`TOPIC_ANGLE`)이며 외부 기사 텍스트를 모델에 넣지 않는다.
+- 소유자는 주제 인박스(W17)에서 각도를 승인하고 최종 영상을 승인한다. 승인된 주제는 `topic-brief/v1`로 고정되어 대본 단계에 들어간다. 트렌드 주제를 만들 형식으로 `ENTERTAINMENT × WHAT_IF`의 내레이션 설명형을 새로 제안했다(미개방).
+- YouTube Data API·Naver DataLab은 검증 소스(무료 키 필요), X·Reddit·Instagram 해시태그·언론사 RSS는 제외. 키 없는 공식 엔드포인트로 2026-12-13 표본을 만들어 ADR에 요약했다(가져온 데이터는 커밋하지 않음). ARCH §18, 플랫폼 웹 §5.16·D12·D13, 작업 TT-01~TT-14를 추가했다. 코드 변경은 없다.
+
 # 원격 GPU 워커 설계 (2026-12-13)
 
 - [ADR-0013](docs/adr/0013-remote-gpu-worker.md)(제안): 웹·API·DB·큐·게시는 소유자 Oracle Cloud 서버에서, 모델 추론과 FFmpeg 렌더는 소유자 Mac에서 돌린다. Mac은 인바운드 포트 없이 아웃바운드 HTTPS로 작업을 lease한다(PostgreSQL `remote_jobs`, lease 60초, renew 20초, fencing, 멱등 키, 15분 재회수). Tailscale·WireGuard로 현재 HTTP 어댑터를 재사용하는 안은 임시 시연용으로만 남겼다.
