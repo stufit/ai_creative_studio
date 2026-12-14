@@ -5,6 +5,7 @@
  * version they were judged with, and decisions record it.
  */
 export const POLICY_VERSION = 'topic-gate/yt-1';
+export const PUBLIC_POLICY_VERSION = 'topic-gate/multi-1';
 export const WEIGHTS_VERSION = 'topic-weights/1';
 export const BRIEF_SCHEMA = 'topic-brief/v1';
 export const SOURCE_YOUTUBE = 'YOUTUBE_DATA';

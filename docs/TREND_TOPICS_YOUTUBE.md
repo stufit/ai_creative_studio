@@ -1,8 +1,33 @@
-# 트렌드 주제 인박스: YouTube 단일 소스 첫 단계
+# 트렌드 주제 인박스
 
-[ADR-0014](adr/0014-trend-topic-discovery.md)(트렌드 주제 발굴, PR #6)의 가장 작은 동작 조각이다. 소스는 YouTube Data API v3 하나뿐이다. 이 문서는 무엇이 구현됐고, 실제 실행에서 무엇이 나왔고, 어디서 멈추는지를 적는다.
+[ADR-0014](adr/0014-trend-topic-discovery.md)(PR #6)의 구현 기록이다. YouTube 단일 소스의 첫 실측은 아래에 보존했다.
 
-## 흐름
+## 한국어 위키백과·Google Trends 한국 추가 (2026-12-14)
+
+- 공통 수집은 워커의 BullMQ 일일 작업, `scripts/trend-collect.mts`, OWNER 전용 `POST /v1/trend-sources/collect`에서 실행한다. `ACS_TREND_COLLECT=on`이 스케줄을 켜고 기본 시각은 09:45 KST다. YouTube 키가 없으면 공개 소스 두 개만 수집한다. 이전 `POST /v1/trend-sources/youtube/collect`는 YouTube 단독 수집이다. 각 제공자의 호출 결과·건수·오류 코드는 `trend_runs`와 `GET /v1/trend-sources`에 따로 기록한다.
+- **한국어 위키백과**는 Wikimedia Pageviews의 `top/ko.wikipedia/all-access`를 식별 가능한 User-Agent로 순차 호출한다. 조회수는 전 세계에서 발생한 한국어 위키백과 문서 조회다(`GLOBAL`, `ko`, `PAGEVIEWS`). UTC 기준 전일(D−1)과 그 전날(D−2)을 비교한다. D−1 응답이 404 또는 빈 데이터이면 D−2를 저장하고 `DATA_DELAYED`와 속도 미확인을 표시한다. 별도 30분 재시도 큐는 아직 없다. 직전 순위에 없는 문서는 직전 표본이 1,000건일 때만 최저 조회수로 변화율 하한을 구한다. 더 짧은 응답에서는 속도를 비워 둔다. 비문서 네임스페이스, 동음이의 표지를 가진 문서, 대문·방송사·포털 등 고정 잡음 목록을 제외한다. [Wikimedia Pageviews](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html) · [접근 정책과 CC0](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/documentation/access-policy.html)
+- **Google Trends 한국**은 Trending Now의 `geo=KR` RSS를 쓴다. 검색어와 시작 시각, `ht:approx_traffic`의 버킷 하한(`APPROX_SEARCHES`), 관련 기사 제목·HTTPS 링크를 최대 3개 저장한다. 검색어는 언어 미지정이며, 피드가 반환한 타임존으로 시각을 읽는다. 시작한 지 24시간 이상 지난 항목과 미래 날짜는 제외하고, 같은 검색어는 최근 항목으로 묶는다. 같은 시작 시각의 이전 시 버킷과 비교할 수 있을 때만 등급 변화를 계산한다. RSS 단독 후보는 시작 시각부터 24시간까지 유효하다. RSS 전용 SLA와 고정 스키마 계약은 확인되지 않았다. [Google Trends Trending Now 도움말](https://support.google.com/trends/answer/3076011?hl=ko)
+- 공개 소스 관측은 위키 UTC 날짜와 RSS KST 시 버킷별로 중복 저장하지 않는다. 세 제공자 모두 API 호스트·HTTPS 제한, 리디렉트 거부, 20초 제한, 10MiB 응답 상한을 적용한다. XML DTD는 거부한다. 서버는 위키 문서 본문과 RSS 기사를 열지 않는다. 관측과 후보 근거는 30일, 표시용 제목·채널명과 RSS 기사 목록은 7일 보존한다.
+- 공개 소스끼리는 전체 제목의 NFKC·대소문자·공백/밑줄 정규화가 같을 때 병합한다. YouTube와는 공개 제목이 단일 단어이고 기존 단일 키워드 클러스터와 정확히 같을 때 연결한다. 문서 괄호 구분을 보존한다. 병합한 후보에는 서로 다른 발견 소스가 두 개 이상일 때 교차 소스 점수 1을 주고 관측을 연결한다. Wikidata·유사도 기반 병합은 후속이다.
+- `topic-weights/1`의 가중치를 적용한다. YouTube는 기존 조회수·시간당 조회수 변환을 쓰고, 위키는 `log10(1+조회수)/4.5`, RSS는 `log10(1+10×검색량 하한)/4.5`로 각각 변환한다. 공개 소스 속도는 `log2(전회 대비 배율)/3`이다. 항목마다 0~1로 제한한 값 중 가장 큰 값을 사용하고, 원본 단위를 각각 저장한다. 결측은 null이다.
+- `topic-gate/multi-1`은 기존 거부 어휘·차단 목록·허용 카테고리를 쓰고, 공개 제목에서 이름·작품·동음이의 구분을 해소할 수 없으면 보류한다. 소스별 게이트를 통과한 강한 신호가 다른 소스의 거부 판정을 덮을 수 없다. 로컬 각도의 게이트 2, 사람의 승인, 하루 승인 3건과 생성 2건 상한을 적용한다.
+- 웹 카드의 **발견 출처**에서 제공자·원본 단위·관련 링크를 확인한다. 승인 시 발견 URL은 `discoverySources`에 고정한다. 제작 요청은 사람이 별도로 입력한 문서·기사와 비트별 발췌를 검증하고, 트렌드 지표 페이지 URL은 사실 발췌 출처로 거부한다. 위키 문서 자체나 관련 기사도 발췌 입력과 검증을 거쳐야 한다.
+
+### 공개 소스 실측
+
+2026-12-14 22:21 KST, PostgreSQL `55468`, API `44768`, 웹 `32768`의 별도 시험 스택에서 OWNER 공통 수집을 실행했다. 위키 12월 13일 UTC 차트는 988개 항목을 반환했고 20개를 제외했다. 전일 비교용 12월 12일 UTC 차트도 200 응답을 받았으며 996건이어서 순위권 밖 문서의 속도는 비워 뒀다. 같은 시험 스택의 별도 워크스페이스에서 키 없이 CLI를 실행했을 때도 위키 968건·RSS 10건·통과 11건을 확인했다.
+
+| 발견 소스 | 저장 관측 | 통과 | 보류 | 거부 | 잡음 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 한국어 위키백과 | 968 | 11 | 805 | 135 | 17 |
+| Google Trends 한국 | 10 | 0 | 8 | 2 | 0 |
+
+- 상위 카드는 신라(42.8), 고구려(42.1), 고려(40.7), 영어(37.5), 백제(36.7), 한글(36.2), 이순신(36.1), 크리스마스(35.5), 동지(33.3), 조선(33.0)이었다. 브라우저에서 `오늘`의 신라 카드 위키 링크·일별 조회(424회), `보류`의 토스트 카드 Google 검색량 등급(200+)·Google 링크·기사 링크 3개를 펼쳐 확인했다. Google의 도심·토스트는 동물 밖 관심 신호이며 이 실행에서는 보류였다.
+- 합성 응답으로 세 출처 중복 병합, 단위별 점수, 만료·비문서 처리, 피드 형식 오류, 위키 지연, 키 없음, 부분 장애, 기존 YouTube·승인·발췌 흐름을 검증했다. 공개 소스 실측에는 YouTube 키를 넣지 않았고, 각도 생성과 영상 렌더는 실행 범위에서 제외했다. 실응답·DB·브라우저 기록은 시험 스택에서만 사용했다.
+
+## YouTube 단일 소스 초기 구현
+
+### 흐름
 
 1. **수집** (`apps/api/src/platform/topics/youtube.ts`, `collect.ts`)
    - `videos.list chart=mostPopular regionCode=KR`: 전체 차트 1회와 카테고리 차트 11개(1, 2, 15, 17, 20, 22, 23, 24, 25, 26, 28), 차트당 최대 50개. 19·27은 KR에서 404라 뺐다.
@@ -47,7 +72,7 @@
 - 엔진은 대본 전에 주장 판정 모델로 각 주장이 발췌에 있는지 다시 본다. SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`로 멈춘다. 자세한 검사는 [장면 품질](SCENE_QUALITY.md)의 "설명형 사실·문장·종 검사"다.
 - 웹 `/topics`: 승인한 카드에 "출처 붙여 설명형으로 제작" 버튼(시트, JSON 붙여넣기 가능), 소비된 카드에는 제작 보드 링크.
 
-## 스케줄
+### 초기 스케줄
 
 - 워커 `apps/worker/src/trend-job.ts`: BullMQ 큐 `acs-trend-collect`, 반복 작업 `trend-collect-daily`.
 - 기본은 꺼져 있다. `ACS_TREND_COLLECT=on`일 때만 등록하고, 꺼져 있으면 기존 스케줄을 지운다.
@@ -56,7 +81,7 @@
 - 수동 실행: `scripts/trend-collect.mts --workspace <id> [--angles] [--max-validations N] [--report <저장소 밖 경로>]`, 또는 웹의 OWNER 전용 `POST /v1/trend-sources/youtube/collect`.
 - 보존 기간: 관측과 후보 근거는 30일 뒤 삭제하고, 제목·채널명은 7일 뒤 지운다.
 
-## 실제 실행 결과 (2026-12-14 KST, 태평양 날짜 2026-12-13)
+### YouTube 단독 실측 (2026-12-14 KST, 태평양 날짜 2026-12-13)
 
 사용한 할당량은 1,553 units로 예산 2,024 안이다.
 
@@ -117,7 +142,7 @@
 - HISTORY, SCIENCE, LANGUAGE, HERITAGE_PLACE 같은 정보 카테고리는 인기 차트에 거의 나오지 않는다. 인물·방송 클립이 대부분이다.
 - 각도 품질은 보통이고 사실이 틀린 것도 있다. 사람의 사실 확인이 꼭 필요하다.
 
-## ADR-0014 작업 상태 (이 조각 기준)
+## ADR-0014 초기 작업 상태 (YouTube 단독 실측 시점)
 
 번호는 [IMPLEMENTATION_TASKS](IMPLEMENTATION_TASKS.md#트렌드-주제-발굴-2026-12-13-adr-0014)의 TT 표를 따른다.
 
@@ -138,9 +163,9 @@
 
 ## 후속 작업
 
-- 소스를 늘린다(ADR-0014의 다른 소스). YouTube만으로는 카테고리 다양성이 없다.
+- 시즌 캘린더와 Naver DataLab 검증 소스를 검토한다.
 - 인물·작품 판정을 위한 엔티티 게이트(Wikidata)를 만든다.
 - 정책 버전이 바뀌면 READY 후보를 다시 판정한다. 모델 병합 제안도 붙인다.
-- 전날 관측과 비교해 실제 속도를 구한다. 지금은 시간당 조회수 대용치다.
+- YouTube 검증은 게시 후 시간당 조회수 대용치를 쓰므로 실제 조회 변화율은 후속이다.
 - 각도 품질을 높이고 사실 확인 흐름을 만든다. 카테고리 가중치와 차단 목록 설정 화면을 만든다.
-- 운영 켜기: `ACS_STORE=prisma`, `ACS_TREND_COLLECT=on`, 워크스페이스 ID와 키 설정.
+- 운영 설정은 `ACS_STORE=prisma`, `ACS_TREND_COLLECT=on`, 워크스페이스 ID를 사용한다. YouTube 키는 선택이다.

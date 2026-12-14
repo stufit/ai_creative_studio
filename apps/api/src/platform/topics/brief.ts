@@ -7,7 +7,7 @@ import { needsFactCheck } from './score';
 /**
  * Script brief `topic-brief/v1` (ADR-0014 §7), frozen at approval with its hash. This is the hand-off point to the
  * NARRATED_EXPLAINER format (TT-09, built separately): the format's script step reads `title`, `hook` and `beats` and the
- * format skeleton only. `factCheckSources` is for the human review screen and must not reach any prompt.
+ * format skeleton only. Claim requires the operator to supply factual excerpts separately.
  */
 export interface TopicBriefV1 {
   schema: typeof BRIEF_SCHEMA;
@@ -25,6 +25,8 @@ export interface TopicBriefV1 {
   hook: string;
   beats: { purpose: string; intent: string; hint: string }[];
   forbiddenTerms: string[];
+  discoverySources?: string[];
+  /** Legacy inbox briefs may list discovery URLs here. The claim uses operator-supplied excerpts. */
   factCheckSources: string[];
   factCheckRequired: boolean;
   disclosure: 'AI_GENERATED_IMAGERY';
@@ -42,7 +44,7 @@ export function buildBrief(i: {
     category: i.category, path: i.path, purpose: ANGLE_FORMAT.purpose, format: ANGLE_FORMAT.format, variant: ANGLE_FORMAT.variant,
     durationSec: i.durationSec ?? ANGLE_FORMAT.durationSec, language: 'ko-KR', title: i.title, hook: i.hook,
     beats: BEAT_SKELETON.map((b, n) => ({ ...b, hint: i.hints[n] ?? '' })),
-    forbiddenTerms: i.forbiddenTerms, factCheckSources: i.sources.slice(0, 3), factCheckRequired: needsFactCheck(i.category),
+    forbiddenTerms: i.forbiddenTerms, discoverySources: i.sources, factCheckSources: [], factCheckRequired: needsFactCheck(i.category),
     disclosure: 'AI_GENERATED_IMAGERY',
   };
 }

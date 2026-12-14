@@ -75,6 +75,16 @@ describe('topic brief claim → narrated explainer', () => {
     expect((await claim({ ...good, subject: { ko: '펭귄', en: 'penguin' } })).body.issues.map((i: { message: string }) => i.message)).toContain('FACT_SOURCE:SUBJECT_NOT_IN_SOURCES');
   });
 
+  it('rejects discovery metric URLs even when a claim supplies a plausible excerpt', async () => {
+    for (const url of ['https://trends.google.com/trending?geo=KR', 'https://wikimedia.org/api/rest_v1/metrics/pageviews/top/ko.wikipedia/all-access/2026/12/13']) {
+      const r = await claim({ ...good, sources: [{ ...good.sources[0]!, url }] });
+      expect(r.status).toBe(422);
+      expect(r.body.reason).toBe('FACT_SOURCES_INSUFFICIENT');
+      expect(r.body.issues).toContainEqual({ path: 'topicBrief.factCheckSources.0.url', message: 'FACT_SOURCE:DISCOVERY_METRICS' });
+    }
+    expect((await t.ctx.store.topicBriefs.get('ws_demo', briefId))!.handoffState).toBe('READY_FOR_FORMAT');
+  });
+
   it('viewer cannot claim; a backed claim creates and starts the project and consumes the brief once', async () => {
     expect((await claim(good, viewer)).status).toBe(403);
     const r = await claim(good);

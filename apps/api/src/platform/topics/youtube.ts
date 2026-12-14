@@ -1,4 +1,6 @@
 import { YOUTUBE_BUDGET } from './policy';
+import { type FetchLike, readSource, SourceError } from './source-http';
+export type { FetchLike } from './source-http';
 
 /**
  * YouTube Data API v3 source adapter (ADR-0014 §2, TT-08). Official API only: one allowlisted host, no redirects,
@@ -7,8 +9,6 @@ import { YOUTUBE_BUDGET } from './policy';
  */
 export const YOUTUBE_HOST = 'www.googleapis.com';
 const BASE = `https://${YOUTUBE_HOST}/youtube/v3/`;
-const MAX_BYTES = 10 * 1024 * 1024;
-const TIMEOUT_MS = 20_000;
 
 export interface YtVideo {
   id: string;
@@ -44,8 +44,6 @@ export class YouTubeError extends Error {
   constructor(readonly code: 'QUOTA_BUDGET' | 'QUOTA_EXCEEDED' | 'HTTP' | 'TIMEOUT' | 'TOO_LARGE' | 'BAD_RESPONSE' | 'NOT_FOUND' | 'NO_KEY', message: string) { super(message); }
 }
 
-export type FetchLike = (url: string, init: { signal: AbortSignal; redirect: 'error'; headers: Record<string, string> }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
-
 /** ISO-8601 duration (PT1M5S) → seconds. */
 export function isoDurationSec(d: string | undefined): number | null {
   const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(d ?? '');
@@ -57,6 +55,7 @@ const num = (v: unknown): number | null => (typeof v === 'string' && /^\d+$/.tes
 
 interface RawVideo { id?: unknown; snippet?: Record<string, unknown>; statistics?: Record<string, unknown>; contentDetails?: Record<string, unknown> }
 export function parseVideo(raw: RawVideo, seenOn: string): YtVideo | null {
+  if (!raw) return null;
   const s = raw.snippet ?? {};
   if (typeof raw.id !== 'string' || typeof s.title !== 'string') return null;
   return {
@@ -68,7 +67,7 @@ export function parseVideo(raw: RawVideo, seenOn: string): YtVideo | null {
 }
 
 export class YouTubeClient {
-  constructor(private readonly key: string, readonly budget: QuotaBudget, private readonly fetchImpl: FetchLike = fetch as unknown as FetchLike) {
+  constructor(private readonly key: string, readonly budget: QuotaBudget, private readonly fetchImpl: FetchLike = fetch) {
     if (!key) throw new YouTubeError('NO_KEY', 'YouTube API key is not configured');
   }
 
@@ -83,20 +82,26 @@ export class YouTubeClient {
     url.searchParams.set('key', this.key);
     const rec: CallRecord = { endpoint, detail, units, ok: false };
     this.budget.record(rec);
-    let res: Awaited<ReturnType<FetchLike>>;
+    let res: Awaited<ReturnType<typeof readSource>>;
     try {
-      res = await this.fetchImpl(url.toString(), { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'error', headers: { Accept: 'application/json' } });
+      res = await readSource(url, { Accept: 'application/json' }, this.fetchImpl);
     } catch (e) {
-      rec.reason = (e as Error)?.name === 'TimeoutError' ? 'TIMEOUT' : 'NETWORK';
-      throw new YouTubeError(rec.reason === 'TIMEOUT' ? 'TIMEOUT' : 'HTTP', `${endpoint} failed: ${rec.reason}`);
+      if (!(e instanceof SourceError)) throw e;
+      rec.reason = e.code;
+      throw new YouTubeError(e.code === 'TIMEOUT' || e.code === 'TOO_LARGE' ? e.code : 'HTTP', endpoint + ': ' + e.code);
     }
     rec.status = res.status;
-    const text = await res.text();
-    if (text.length > MAX_BYTES) { rec.reason = 'TOO_LARGE'; throw new YouTubeError('TOO_LARGE', `${endpoint} response too large`); }
     let body: Record<string, unknown>;
-    try { body = JSON.parse(text) as Record<string, unknown>; } catch { rec.reason = 'BAD_JSON'; throw new YouTubeError('BAD_RESPONSE', `${endpoint} returned non-JSON`); }
+    try {
+      body = JSON.parse(res.body) as Record<string, unknown>;
+      if (!body || typeof body !== 'object' || Array.isArray(body) || (res.ok && !Array.isArray(body.items))) throw new Error();
+    } catch {
+      rec.reason = res.ok ? 'BAD_JSON' : `HTTP_${res.status}`;
+      throw new YouTubeError(res.status === 404 ? 'NOT_FOUND' : res.ok ? 'BAD_RESPONSE' : 'HTTP', endpoint + ': ' + rec.reason);
+    }
     if (!res.ok) {
-      const reason = String(((body.error as { errors?: { reason?: string }[] } | undefined)?.errors?.[0]?.reason) ?? `HTTP_${res.status}`);
+      const reported = (body.error as { errors?: { reason?: string }[] } | undefined)?.errors?.[0]?.reason;
+      const reason = reported === 'quotaExceeded' || reported === 'dailyLimitExceeded' ? reported : `HTTP_${res.status}`;
       rec.reason = reason;
       if (reason === 'quotaExceeded' || reason === 'dailyLimitExceeded') throw new YouTubeError('QUOTA_EXCEEDED', `${endpoint}: ${reason}`);
       if (res.status === 404) throw new YouTubeError('NOT_FOUND', `${endpoint}: ${reason}`);
@@ -132,7 +137,7 @@ export class YouTubeClient {
       part: 'id', q: query, type: 'video', regionCode: 'KR', relevanceLanguage: 'ko', videoDuration: 'short', order: 'viewCount',
       safeSearch: 'strict', publishedAfter: publishedAfter.toISOString(), maxResults: '25',
     }, YOUTUBE_BUDGET.costs.search, 'validate');
-    const ids = ((body.items as { id?: { videoId?: string } }[] | undefined) ?? []).map((i) => i.id?.videoId).filter((x): x is string => typeof x === 'string');
+    const ids = ((body.items as { id?: { videoId?: string } }[] | undefined) ?? []).map((i) => i?.id?.videoId).filter((x): x is string => typeof x === 'string');
     if (!ids.length) return [];
     const stats = await this.call('videos.list', 'videos', { part: 'snippet,statistics,contentDetails', id: ids.join(','), maxResults: '50' }, YOUTUBE_BUDGET.costs.videos, 'validate stats');
     return ((stats.items as RawVideo[] | undefined) ?? []).map((it) => parseVideo(it, 'SEARCH')).filter((v): v is YtVideo => !!v);

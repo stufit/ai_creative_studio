@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AngleGenerator } from '../../src/platform/topics/angles';
 import { collectYouTubeTopics, generateTopicAngles } from '../../src/platform/topics/collect';
 import { fakeYouTube } from './topics-fixtures';
@@ -49,7 +49,8 @@ describe('topic inbox API', () => {
     expect(r.body.brief).toMatchObject({ schema: 'topic-brief/v1', handoffState: 'READY_FOR_FORMAT', consumer: 'ENTERTAINMENT/WHAT_IF/NARRATED_EXPLAINER' });
     expect(r.body.brief.briefHash).toMatch(/^[0-9a-f]{64}$/);
     expect(r.body.brief.brief).toMatchObject({ category: 'NATURE_ANIMAL', path: 'DIRECT', durationSec: 25, beats: expect.any(Array) });
-    expect(r.body.brief.brief.factCheckSources[0]).toMatch(/^https:\/\/www\.youtube\.com\/watch/);
+    expect(r.body.brief.brief.factCheckSources).toEqual([]);
+    expect(r.body.brief.brief.discoverySources[0]).toMatch(/^https:\/\/www\.youtube\.com\/watch/);
     const again = await approve(op, { ...c, version: c.version + 1 });
     expect(again.status).toBe(409);
     const detail = await t.http().get(`/v1/topics/${c.id}`).set('Cookie', viewer);
@@ -125,4 +126,45 @@ describe('topic inbox API', () => {
     }
     expect((await t.http().post('/v1/trend-sources/youtube/collect').set('Cookie', op)).status).toBe(403);
   });
+
+  it('collects public sources through the shared OWNER route with no YouTube key and shows them to members', async () => {
+    const now = t.ctx.now();
+    const requests: string[] = [];
+    vi.stubEnv('ACS_YOUTUBE_TREND_API_KEY', '');
+    vi.stubEnv('ACS_TOPIC_ANGLE_PYTHON', '');
+    vi.stubGlobal('fetch', async (target: string) => {
+      const url = new URL(target);
+      requests.push(url.hostname);
+      if (url.hostname === 'wikimedia.org') {
+        const [, year, month, day] = url.pathname.match(/(\d{4})\/(\d{2})\/(\d{2})$/)!;
+        return Response.json({ items: [{ year, month, day, project: 'ko.wikipedia', access: 'all-access',
+          articles: [{ article: '경복궁', rank: 1, views: 500 }] }] });
+      }
+      if (url.hostname === 'trends.google.com') return new Response(
+        `<rss xmlns:t="https://trends.google.com/trending/rss"><channel><title>Fixture</title><item><title>경복궁</title><t:approx_traffic>500+</t:approx_traffic><pubDate>${now.toUTCString()}</pubDate></item></channel></rss>`,
+      );
+      throw new Error('unexpected source');
+    });
+    try {
+      expect((await t.http().post('/v1/trend-sources/collect').set('Cookie', op)).status).toBe(403);
+      expect(requests).toHaveLength(0);
+      const collected = await t.http().post('/v1/trend-sources/collect').set('Cookie', owner);
+      expect(collected.status).toBe(200);
+      expect(collected.body.publicRuns).toMatchObject([
+        { sourceKey: 'WIKIPEDIA_KO_TOP', observations: 1 }, { sourceKey: 'GOOGLE_TRENDS_RSS', observations: 1 },
+      ]);
+      expect(requests.sort()).toEqual(['trends.google.com', 'wikimedia.org', 'wikimedia.org']);
+      const topic = await byLabel('경복궁');
+      const detail = await t.http().get(`/v1/topics/${topic.id}`).set('Cookie', viewer);
+      expect(detail.body).toMatchObject({
+        sourceKeys: ['WIKIPEDIA_KO_TOP', 'GOOGLE_TRENDS_RSS'], policyVersion: 'topic-gate/multi-1',
+        evidence: [{ signal: 500, signalUnit: 'PAGEVIEWS' }, { signal: 500, signalUnit: 'APPROX_SEARCHES' }],
+        scoreBreakdown: { crossSource: 1, velocity: 0 },
+      });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
 });

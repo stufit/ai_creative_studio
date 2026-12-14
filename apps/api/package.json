@@ -16,7 +16,8 @@
     "rxjs": "^7.8.2",
     "@acs/workflows": "workspace:*",
     "@acs/db": "workspace:*",
-    "@acs/persistence": "workspace:*"
+    "@acs/persistence": "workspace:*",
+    "saxes": "^6.0.0"
   },
   "devDependencies": {
     "@nestjs/testing": "^11.2.12"

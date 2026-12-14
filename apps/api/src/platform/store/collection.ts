@@ -22,8 +22,8 @@ export interface Collection<T extends Row> {
   findAnyWorkspace(where: Where<T>, o?: FindOptions<T>): Promise<T[]>;
   /** id and timestamps are filled when missing. A unique-key clash is CONFLICT/DUPLICATE. */
   insert(row: Omit<T, 'id' | 'createdAt' | 'updatedAt'> & Partial<Pick<T, 'id'>> & Partial<Record<'createdAt' | 'updatedAt', Date>>): Promise<T>;
-  /** Patch one row of the workspace; NOT_FOUND when it is not there. */
-  update(workspaceId: string, id: string, patch: Partial<T>): Promise<T>;
+  /** Patch one row of the workspace; a supplied guard restricts the update to the expected row state. */
+  update(workspaceId: string, id: string, patch: Partial<T>, guard?: Where<T>): Promise<T>;
   delete(workspaceId: string, id: string): Promise<boolean>;
   count(workspaceId: string, where?: Where<T>): Promise<number>;
 }
@@ -40,6 +40,7 @@ export interface CollectionSpec<T> {
 
 const duplicate = (name: string) => new DomainError('CONFLICT', `${name}: a row with the same unique key exists`, [], 'DUPLICATE');
 const notFound = () => new DomainError('NOT_FOUND', 'Not found');
+const changed = () => new DomainError('CONFLICT', 'The row changed; reload', [], 'VERSION_CONFLICT');
 const matches = <T>(row: T, where: Where<T> = {}): boolean =>
   Object.entries(where).every(([k, v]) => {
     if (v === undefined) return true;
@@ -88,9 +89,10 @@ export class MemoryCollection<T extends Row> implements Collection<T> {
     this.rows.set(row.id, clone(row));
     return clone(row);
   }
-  async update(workspaceId: string, id: string, patch: Partial<T>) {
+  async update(workspaceId: string, id: string, patch: Partial<T>, guard?: Where<T>) {
     const cur = this.rows.get(id);
     if (!cur || cur.workspaceId !== workspaceId) throw notFound();
+    if (guard && !matches(cur, guard)) throw changed();
     guardAppendOnly(this.spec, patch, cur);
     const next = { ...cur, ...patch, id: cur.id, workspaceId: cur.workspaceId, ...(this.spec.updatedAt ? { updatedAt: this.now() } : {}) } as T;
     if (this.clash(next, id)) throw duplicate(this.spec.name);
@@ -169,12 +171,13 @@ export class PrismaCollection<T extends Row> implements Collection<T> {
   async insert(input: Parameters<Collection<T>['insert']>[0]) {
     return this.guard(async () => (await this.d.create({ data: toData({ ...input, id: input.id ?? randomUUID() } as Record<string, unknown>, this.spec.jsonFields ?? []) })) as T);
   }
-  async update(workspaceId: string, id: string, patch: Partial<T>) {
+  async update(workspaceId: string, id: string, patch: Partial<T>, guard?: Where<T>) {
     const { id: _i, workspaceId: _w, createdAt: _c, updatedAt: _u, ...data } = patch as Record<string, unknown>;
     if (this.spec.appendOnly) guardAppendOnly(this.spec, data as Partial<T>, await this.get(workspaceId, id));
     return this.guard(async () => {
-      const n = isUuid(id) && isUuid(workspaceId) ? await this.d.updateMany({ where: { id, workspaceId }, data: toData(data, this.spec.jsonFields ?? []) }) : { count: 0 };
-      if (n.count !== 1) throw notFound();
+      const where = toPrismaWhere({ ...guard, id, workspaceId }, this.uuidFields);
+      const n = where ? await this.d.updateMany({ where, data: toData(data, this.spec.jsonFields ?? []) }) : { count: 0 };
+      if (n.count !== 1) throw guard && await this.get(workspaceId, id) ? changed() : notFound();
       return (await this.get(workspaceId, id))!;
     });
   }

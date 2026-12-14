@@ -181,7 +181,7 @@ ADR-0014 첫 단계(YouTube Data API 단일 소스). 수집 → 정규화·클�
 | 테이블 | 상태 | 설명 |
 |---|---|---|
 | [`trend_runs`](#trend_runs) | 사용 중 | 트렌드 수집 1회의 기록 |
-| [`trend_observations`](#trend_observations) | 사용 중 | 소스에서 본 관측 1건(YouTube 영상 1개, 시간 버킷 단위) |
+| [`trend_observations`](#trend_observations) | 사용 중 | 소스에서 본 관측 1건(YouTube 영상, 위키 문서 또는 Google Trends 검색어) |
 | [`topic_candidates`](#topic_candidates) | 사용 중 | 주제 후보(클러스터 1개, KST 날짜별 1행) |
 | [`topic_candidate_members`](#topic_candidate_members) | 사용 중 | 후보를 이루는 관측(근거 추적) |
 | [`topic_angles`](#topic_angles) | 사용 중 | 후보의 각도(로컬 모델이 고정 스키마로 채움, 후보당 최대 3개) |
@@ -1546,7 +1546,7 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 
 **사용 중** · 트렌드 주제 발굴
 
-소스에서 본 관측 1건(YouTube 영상 1개, 시간 버킷 단위). 추가 전용이며 30일 뒤 삭제한다(YouTube 개발자 정책).
+소스에서 본 관측 1건(YouTube 영상, 위키 문서 또는 Google Trends 검색어). 위키 `PAGEVIEWS`는 UTC 날짜, RSS `APPROX_SEARCHES`와 YouTube `VIEWS`는 KST 시 버킷으로 구분한다. 값과 출처를 함께 기록하고, 관측은 30일 뒤 삭제한다(ADR-0014).
 
 | 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
 |---|---|---|---|---|---|
@@ -1571,7 +1571,7 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 
 **사용 중** · 트렌드 주제 발굴
 
-주제 후보(클러스터 1개, KST 날짜별 1행). 게이트 상태·사유 코드·점수·근거 링크를 가진다. 48시간 안에 승인되지 않으면 EXPIRED.
+주제 후보(클러스터 1개, KST 날짜별 1행). 게이트 상태·사유 코드·점수·근거 링크를 가진다. 미승인 후보는 기본 48시간, Google RSS만 발견한 후보는 검색 관심 시작부터 24시간 뒤 EXPIRED.
 
 | 컬럼 | 타입 | NULL | 기본값 | 키 | 설명 |
 |---|---|---|---|---|---|

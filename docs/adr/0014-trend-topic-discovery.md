@@ -310,6 +310,10 @@ PR #7(`stufit/feat-narrated-explainer`)이 TT-09·TT-10·TT-14를 로컬로 구�
 - **생성 상한**: 기본 2(`ACS_TOPIC_DAILY_GENERATIONS`는 시험 스택용). 키프레임·클립 작업(`IMAGE_GENERATE`·`IMAGE_EDIT`·`IMAGE_TO_VIDEO`·`MOTION_TRANSFER`)을 하나도 시작하지 않고 `FAILED`/`BLOCKED_*`로 끝난 claim은 세지 않는다(소유자 결정 2026-12-14).
 - **소스**: YouTube Data API 하나만(TT-08 일부). 나머지 소스·Wikidata 게이트·원격 `TOPIC_ANGLE`은 후속이다. 상세는 [TREND_TOPICS_YOUTUBE](../TREND_TOPICS_YOUTUBE.md), [SCENE_QUALITY](../SCENE_QUALITY.md) "설명형 쇼츠".
 
+## 공개 소스 구현 (2026-12-14)
+
+공통 CLI·OWNER 수동 수집·BullMQ 일일 작업에 `WIKIPEDIA_KO_TOP`과 `GOOGLE_TRENDS_RSS`를 추가했다. UTC 위키 전일 데이터가 늦으면 한 실행에서 전전일로 대체하고 속도는 비운다. 일일 공통 스케줄을 사용하므로 §9의 개별 수집 주기와 §12의 30분 간격 재시도는 후속이다. 한국 RSS는 시작 시각 24시간 이내만 채택한다. 같은 제목은 정규화 키로 병합하고 YouTube 결합은 단일 키워드 정확 일치만 허용한다. 원본 수량을 더하지 않고 §6의 변환을 단위별로 적용한 최대 강도·속도와 교차 소스 점수를 사용한다. 인박스의 발견 링크는 승인 브리프에 `discoverySources`로 보존하고, claim의 사실 근거는 사람이 넣는 발췌로 검증한다. 실제 수집 결과와 남은 Wikidata·정책 작업은 [트렌드 주제 인박스](../TREND_TOPICS_YOUTUBE.md)에 기록했다.
+
 ## 결과
 
 - 소유자는 매일 아침 휴대폰으로 오늘의 주제 10개를 보고 1~3개를 누른다. 그 뒤는 지금의 생성·검수·승인·예약 흐름이다.

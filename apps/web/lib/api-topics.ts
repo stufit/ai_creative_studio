@@ -5,19 +5,30 @@ import { apiFetch, newIdempotencyKey } from './api';
 export type TopicCategory = 'HISTORY' | 'SCIENCE' | 'NATURE_ANIMAL' | 'LANGUAGE' | 'SEASON_CULTURE' | 'MYTH_FOLKLORE' | 'HERITAGE_PLACE' | 'FOOD' | 'TECH_EXPLAINER' | 'SPORTS_SCIENCE';
 export type TopicTab = 'today' | 'hold' | 'rejected' | 'past';
 export interface TopicAngle { id: string; position: number; format: string; durationSec: number; title: string; hook: string; beats: string[]; shortability: string | null; state: 'DRAFT' | 'SELECTED' | 'REJECTED_BY_CHECK'; checkCodes: string[]; modelRef: string }
-export interface ScoreBreakdown { velocity: number | null; strength: number | null; crossSource: number; formatFit: number | null; shortability: number | null; novelty: number; risk: number; score: number; medianViewsPerHour?: number | null; views?: number | null; members?: number; angleError?: string; weightsVersion?: string }
+export interface PublicMetrics {
+  wikipedia: { views: number; date: string; ratio: number | null; ratioLowerBound?: boolean } | null;
+  google: { searchesLowerBound: number; startedAt: string; ratio: number | null } | null;
+}
+export interface ScoreBreakdown { publicMetrics?: PublicMetrics; velocity: number | null; strength: number | null; crossSource: number; formatFit: number | null; shortability: number | null; novelty: number; risk: number; score: number; medianViewsPerHour?: number | null; views?: number | null; members?: number; angleError?: string; weightsVersion?: string }
 export interface TopicItem {
   id: string; day: string; label: string; keywords: string[]; category: TopicCategory | null; path: 'DIRECT' | 'ABSTRACTED' | null;
   gateState: 'PASS' | 'ABSTRACT_ONLY' | 'HOLD' | 'REJECTED' | 'NOISE'; gateCodes: string[]; policyVersion: string; score: number | null; scoreBreakdown: ScoreBreakdown;
   state: 'NEW' | 'ANGLES_PENDING' | 'READY' | 'APPROVED' | 'DISMISSED' | 'EXPIRED'; sourceKeys: string[]; firstSeenAt: string; lastSeenAt: string; expiresAt: string; version: number;
   forbiddenTerms: string[]; validation: { query: string; results: number; views: number; medianViewsPerHour: number | null } | null;
-  evidence: { url: string; title: string | null; channelTitle: string | null; views: number | null; publishedAt: string | null }[];
+  evidence: {
+    sourceKey: string; url: string; title: string | null; channelTitle: string | null; views: number | null; publishedAt: string | null;
+    metricDate: string | null; signal: number | null; signalUnit: string | null; relatedLinks: { url: string; title: string }[];
+  }[];
   angles: TopicAngle[];
+}
+interface SourceRun {
+  id: string; sourceKey: string; state: string; startedAt: string; unitsSpent: number;
+  counts: { videos?: number; observations?: number }; errorCode: string | null;
 }
 export interface TopicList {
   day: string; tab: TopicTab; policyVersion: string; weightsVersion: string; limits: { inbox: number; approvals: number; generations: number }; approvalsToday: number;
   formatReady: boolean; formatKey: string; totals: Record<string, number>;
-  lastRun: { id: string; state: string; startedAt: string; unitsSpent: number; counts: { videos?: number; usable?: number; validated?: number }; errorCode: string | null } | null;
+  lastRuns?: SourceRun[];
   items?: TopicItem[]; byCode?: Record<string, number>;
 }
 export interface RejectedList extends TopicList { byCode: Record<string, number>; items: never }
@@ -47,8 +58,12 @@ export const CODE_LABEL: Record<string, string> = {
   TRAGEDY_DISASTER: '사고·재난·범죄', POLITICS_ELECTION: '정치·선거·사법', REAL_PRIVATE_INDIVIDUAL: '일반인', REAL_PERSON_PRIVATE_LIFE: '실존 인물 사생활',
   DEFAMATION_RISK: '의혹·수사·재판', MEDICAL_CLAIM: '의료 효능 주장', FINANCIAL_CLAIM: '투자·금융', MINORS: '미성년자', ADULT: '성인', LIVE_EVENT_FOOTAGE: '경기·방송 장면',
   COPYRIGHTED_MEDIA: '음악·게임·방송 저작물', REAL_PERSON: '실존 인물·크리에이터', BRAND_IP: '브랜드·채널·상표', NEWS_SOURCE: '뉴스 보도', NOISE: '잡음',
-  UNCLASSIFIED: '카테고리 판정 불가', BLOCKLIST: '차단어', VALIDATION: '검증 검색 결과', ANGLES_REJECTED: '각도 모두 검사 실패', OWNER_CLASSIFIED: '소유자가 분류',
+  UNCLASSIFIED: '카테고리 판정 불가', ENTITY_UNRESOLVED: '인물·작품 등 확인 필요', BLOCKLIST: '차단어', VALIDATION: '검증 검색 결과', ANGLES_REJECTED: '각도 모두 검사 실패', OWNER_CLASSIFIED: '소유자가 분류',
   FORBIDDEN_TERM: '금지어 포함',
+};
+
+export const SOURCE_LABEL: Record<string, string> = {
+  YOUTUBE_DATA: 'YouTube', WIKIPEDIA_KO_TOP: '한국어 위키백과', GOOGLE_TRENDS_RSS: 'Google Trends 한국',
 };
 
 const enc = encodeURIComponent;
