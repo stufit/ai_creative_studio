@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AngleGenerator } from '../../src/platform/topics/angles';
-import { subjectFor } from '../../src/platform/topics/claim';
+import { countsTowardCap, subjectFor } from '../../src/platform/topics/claim';
 import { DAILY, dailyGenerations } from '../../src/platform/topics/policy';
 import { collectYouTubeTopics, generateTopicAngles } from '../../src/platform/topics/collect';
 import { fakeYouTube } from './topics-fixtures';
@@ -96,5 +96,21 @@ describe('topic brief claim → narrated explainer', () => {
     expect(dailyGenerations({})).toBe(2);
     expect(dailyGenerations({ ACS_TOPIC_DAILY_GENERATIONS: '3' })).toBe(3);
     for (const v of ['0', '-1', '2.5', 'many', '']) expect(dailyGenerations({ ACS_TOPIC_DAILY_GENERATIONS: v })).toBe(2);
+  });
+
+  it('does not count a claim whose project failed or was blocked before any picture or clip job (owner decision 2026-12-14)', () => {
+    const textOnly = [{ capability: 'SCRIPT' }, { capability: 'SCRIPT' }, { capability: 'TTS' }, { capability: 'STT' }, { capability: 'QUALITY_CHECK' }];
+    // The real stops of 2026-12-14: 호랑이 FAILED on the line judge, 판다 BLOCKED on an over-long line, both before media.
+    expect(countsTowardCap({ project: { state: 'FAILED' }, jobs: textOnly })).toBe(false);
+    expect(countsTowardCap({ project: { state: 'BLOCKED_POLICY' }, jobs: textOnly.slice(0, 2) })).toBe(false);
+    expect(countsTowardCap({ project: { state: 'BLOCKED_BUDGET' }, jobs: [] })).toBe(false);
+  });
+
+  it('still counts a claim that reached media generation, is still running, or was canceled', () => {
+    for (const capability of ['IMAGE_GENERATE', 'IMAGE_TO_VIDEO', 'IMAGE_EDIT', 'MOTION_TRANSFER']) {
+      expect(countsTowardCap({ project: { state: 'FAILED' }, jobs: [{ capability: 'SCRIPT' }, { capability }] })).toBe(true);
+      expect(countsTowardCap({ project: { state: 'BLOCKED_POLICY' }, jobs: [{ capability }] })).toBe(true);
+    }
+    for (const state of ['VALIDATING', 'GENERATING', 'REVIEW_REQUIRED', 'APPROVED', 'CANCELED']) expect(countsTowardCap({ project: { state }, jobs: [] })).toBe(true);
   });
 });

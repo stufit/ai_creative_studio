@@ -22,8 +22,27 @@ import { dailyGenerations } from './policy';
  *    claim is not supported by its excerpts (BLOCKED_POLICY FACT_REVIEW_REQUIRED).
  * A passing claim creates the concept and the project through the same path as the create wizard (one fixed concept,
  * selected at once), starts it, and records the brief as CONSUMED with the project id. At most dailyGenerations() (DAILY.generations unless ACS_TOPIC_DAILY_GENERATIONS) per
- * KST day.
+ * KST day; claims whose project stopped before any picture or clip job do not count (countsTowardCap).
  */
+/** Capabilities that make a picture or a clip: once any job of these started, the claim spent media generation. */
+export const MEDIA_CAPABILITIES: readonly string[] = ['IMAGE_GENERATE', 'IMAGE_EDIT', 'IMAGE_TO_VIDEO', 'MOTION_TRANSFER'];
+
+/**
+ * Does a claimed brief count toward the daily generation cap? Owner decision (2026-12-14): a project that FAILED or is
+ * BLOCKED_* before any keyframe or clip job was started does not count (the script, judges, TTS and STT are not media
+ * generation here). Everything else counts: running projects (they may still reach media), projects that reached a
+ * picture or clip job in any state, canceled projects, and briefs whose project cannot be read. A blocked project
+ * that is resumed and reaches media counts again at the next claim, since this is decided at claim time.
+ */
+export function countsTowardCap(i: { project: { state: string }; jobs: readonly { capability: string }[] }): boolean {
+  const stopped = i.project.state === 'FAILED' || i.project.state.startsWith('BLOCKED_');
+  return !stopped || i.jobs.some((j) => MEDIA_CAPABILITIES.includes(j.capability));
+}
+async function claimCounts(ctx: PlatformContext, actor: Actor, projectId: string | null | undefined): Promise<boolean> {
+  if (!projectId) return true;
+  try { return countsTowardCap(await ctx.studio.inspect(actor, projectId)); } catch { return true; }
+}
+
 export interface ClaimBody {
   title?: string; hook?: string; beats?: ExplainerBrief['beats']; sources: ExplainerBrief['factCheckSources']; subject?: BriefSubject;
   durationSec?: number; voiceProfileId?: string;
@@ -97,7 +116,9 @@ export async function claimBriefForExplainer(ctx: PlatformContext, actor: Actor,
     const row = await ctx.store.topicBriefs.get(ws, id);
     if (!row) throw new DomainError('NOT_FOUND', 'Not found');
     if (row.handoffState === 'CONSUMED') throw new DomainError('CONFLICT', 'Brief already consumed', [], 'ALREADY_CONSUMED');
-    const today = (await ctx.store.topicBriefs.find(ws, { handoffState: 'CONSUMED' })).filter((x) => x.consumedAt && kstDay(x.consumedAt) === kstDay(now)).length;
+    const consumedToday = (await ctx.store.topicBriefs.find(ws, { handoffState: 'CONSUMED' })).filter((x) => x.consumedAt && kstDay(x.consumedAt) === kstDay(now));
+    let today = 0;
+    for (const x of consumedToday) if (await claimCounts(ctx, actor, x.projectId)) today++;
     const cap = dailyGenerations();
     if (today >= cap) throw new DomainError('BUDGET', `오늘 생성 상한(${cap}편)에 도달했습니다.`, [], 'DAILY_GENERATION_CAP');
     const candidate = await ctx.store.topicCandidates.get(ws, row.candidateId);

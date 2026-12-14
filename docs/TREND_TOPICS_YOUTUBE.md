@@ -41,7 +41,8 @@ ADR-0014(트렌드 주제 발굴, 아직 develop에 없는 PR #6)의 가장 작�
 
 - 승인된 브리프는 `handoff_state = READY_FOR_FORMAT`로 저장된다(형식이 열려 있으면. 아니면 이전처럼 `WAITING_FORMAT`).
 - `POST /v1/topic-briefs/:id/claim`(OPERATORS)이 입구다(`apps/api/src/platform/topics/claim.ts`). 본문은 제목, 훅 질문, 주인공 동물 `{ko, en}`, 비트 6–9개, 출처 `{url, title, excerpt}`다. 인박스 브리프의 각도·금지어·분류는 그대로 쓰고, 사람이 각 비트의 주장과 그 주장을 담은 출처 원문 발췌를 붙인다. YouTube 영상 링크는 사실 출처로 쓰지 않는다.
-- claim은 하루 생성 상한(기본 2편, 시험 스택만 `ACS_TOPIC_DAILY_GENERATIONS`로 변경), 계약 스키마와 설명형 브리프 검사(`briefIssues`, 결정적 출처 게이트 포함)를 한 번에 돌리고, 문제가 하나라도 있으면 422 `FACT_SOURCES_INSUFFICIENT`(또는 `BRIEF_INVALID`)와 이슈 목록을 돌려준다. 이때 프로젝트를 만들지 않고 브리프는 `READY_FOR_FORMAT`에 남는다.
+- 하루 생성 상한은 기본 2편이다(시험 스택만 `ACS_TOPIC_DAILY_GENERATIONS`로 바꾼다). 오늘(KST) 소비된 브리프를 세는데, 프로젝트가 키프레임·클립 작업(`IMAGE_GENERATE`, `IMAGE_EDIT`, `IMAGE_TO_VIDEO`, `MOTION_TRANSFER`)을 하나도 시작하지 않고 `FAILED`나 `BLOCKED_*`로 멈췄으면 세지 않는다(소유자 결정 2026-12-14, `countsTowardCap`). 대본·판정·TTS·STT만 돈 실패는 매체 생성이 아니다. 진행 중이거나 취소된 프로젝트, 그림·클립 작업에 들어간 프로젝트, 읽을 수 없는 프로젝트는 센다. 막힌 프로젝트를 재개해 매체까지 가면 다음 claim부터 다시 센다.
+- claim은 하루 생성 상한, 계약 스키마와 설명형 브리프 검사(`briefIssues`, 결정적 출처 게이트 포함)를 한 번에 돌리고, 문제가 하나라도 있으면 422 `FACT_SOURCES_INSUFFICIENT`(또는 `BRIEF_INVALID`)와 이슈 목록을 돌려준다. 이때 프로젝트를 만들지 않고 브리프는 `READY_FOR_FORMAT`에 남는다.
 - 통과하면 `ENTERTAINMENT/WHAT_IF/ANIMATION_2D/LOCAL_ONLY` 프로젝트를 만들고 시안을 고른 뒤 브리프를 `CONSUMED`와 `project_id`로 표시한다. 브리프에는 `inboxBriefId`·`inboxBriefHash`가 들어간다.
 - 엔진은 대본 전에 주장 판정 모델로 각 주장이 발췌에 있는지 다시 본다. SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`로 멈춘다. 자세한 검사는 [장면 품질](SCENE_QUALITY.md)의 "설명형 사실·문장·종 검사"다.
 - 웹 `/topics`: 승인한 카드에 "출처 붙여 설명형으로 제작" 버튼(시트, JSON 붙여넣기 가능), 소비된 카드에는 제작 보드 링크.
