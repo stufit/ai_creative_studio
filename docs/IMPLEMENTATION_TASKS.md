@@ -48,6 +48,7 @@
 | P1-RIGHTS | 권리 묶음 모델(얼굴·안무·음원·영상 개별 권리) | C11 | 자산별 권리 범위 |
 | P1-OPS | 일·월 예산, 관측 지표, 백업 복원 리허설, v1.1→v2 변환 | P1-DB-REPO | ARCH §14.3 |
 | P2-REMOTE-GPU | 원격 GPU 워커(Oracle 서버 + 소유자 Mac). 아래 RW-01~RW-14로 나눈다. [ADR-0013](adr/0013-remote-gpu-worker.md) | P1-LOCAL-ADAPTERS, P1-POLL | 아래 표의 인수 테스트 |
+| P2-TREND | 트렌드 주제 발굴(데일리 쇼츠): 서버 수집·게이트·점수, Mac 각도 생성, 주제 인박스, 대본 브리프. 아래 TT-01~TT-14. [ADR-0014](adr/0014-trend-topic-discovery.md) | P1-WEB-15, RW-04(원격 작업) 또는 inline 모드 | 아래 표의 인수 테스트 |
 
 ### P1-WEB 세분화 (2026-12-12, [플랫폼 웹 설계 §10](PLATFORM_WEB_DESIGN.md#10-구현-순서-제안))
 
@@ -109,6 +110,29 @@ P1-WEB 남은 과제:
 | RW-14 | (선택) ADR-0012 (b): 원격 작업 `QUEUED` 동안 노드를 poll job으로 중단·재개, 완료 이벤트로 깨움 | RW-05 | 오케스트레이터 프로세스 1개로 프로젝트 5개가 Mac 오프라인 대기, 복귀 뒤 모두 진행. 이중 제출·이중 정산 없음 | ⬜ |
 
 선행 묶음: RW-01 → RW-02(단일 Mac에서 먼저) / RW-03 → RW-04 → RW-05·RW-06 → RW-07 → RW-08 → RW-09·RW-10 → RW-11 → RW-12 → RW-13. 소유자 결정(도메인, 버킷, Always Free 여부, 연결 방식 확정)은 RW-11 전까지 필요하다.
+
+### 트렌드 주제 발굴 (2026-12-13, ADR-0014)
+
+설계: [ADR-0014](adr/0014-trend-topic-discovery.md), [ARCH §18](../AI_CREATIVE_STUDIO_ARCHITECTURE.md#18-트렌드-주제-발굴-데일리-쇼츠), [플랫폼 웹 §5.16](PLATFORM_WEB_DESIGN.md#516-w17-주제-인박스). 모든 소스 테스트는 저장된 가짜 응답(fixture)으로 하고 CI는 외부 호출 0이다. fixture에 실제 기사 제목·인물명을 넣지 않는다(합성 데이터). 실제 소스 smoke는 별도 수동 단계이며 결과 파일을 커밋하지 않는다.
+
+| ID | 작업 | 선행 | 인수 테스트 | 상태 |
+|---|---|---|---|---|
+| TT-01 | 마이그레이션: `trend_sources`, `trend_observations`, `topic_candidates`, `topic_candidate_members`, `topic_angles`, `topic_decisions`(불변 트리거), `topic_blocklist`, 기존 테이블 컬럼 추가. `DB_SCHEMA.md` 갱신 | — | 왕복 마이그레이션. 관측 unique(source, key, bucket) 중복 거부. `topic_decisions` UPDATE·DELETE 거부. 30일 지난 관측 정리 작업이 승인된 후보의 구성원 링크는 남김(근거는 지움) **구현(2026-12-14, PR #7·YouTube 조각): `trend_sources` 대신 `trend_runs`. `concept_drafts`·`projects` FK 없음. 브리프 인계 컬럼 `handoff_state`·`project_id` 추가** | 🟡 |
+| TT-02 | 소스 어댑터 계약 + `GOOGLE_TRENDS_RSS`(XML 파싱, `ht:approx_traffic` 정수화, 기사 최대 3건), 허용 호스트·리디렉트 거부·크기/시간 제한 | TT-01 | 형식 변경 fixture → 오류 코드, 다른 소스 계속. 비허용 호스트 URL 호출 0. 근거 URL을 서버가 열지 않음(네트워크 모의로 확인) | ⬜ |
+| TT-03 | `WIKIPEDIA_KO_TOP` + Wikidata 해석(`wbgetentities` 50개 묶음, User-Agent 고정), 상시 문서 NOISE 목록 | TT-01 | 전일 상위 밖 문서의 velocity가 하한값으로 표시됨. Wikidata 실패 시 후보 `HOLD`(통과 0). User-Agent 누락 요청 0 | ⬜ |
+| TT-04 | `SEASON_CALENDAR`: 소유자 편집 목록(날짜·반복 규칙·카테고리), D+3까지 후보 생성 | TT-01 | 반복 규칙(매년, 음력 제외 1차) 계산, 캘린더 항목도 게이트 통과 필요 | ⬜ |
+| TT-05 | 게이트 1·2·3: 허용 카테고리 기본, 거부 코드 표(ADR-0014 §5), Wikidata 규칙(P31·P570·P569·P106), 차단어, `forbidden_terms` 변형(띄어쓰기·대소문자·초성), 정책 버전 재판정 | TT-03 | 코드별 합성 fixture 표(최소 코드당 3건 + 허용 3건). 판정 불가 → HOLD. 사망 100년 미만 인물 → ABSTRACT_ONLY. 정책 버전 변경 시 `READY` 재판정. 게이트 2 실패 각도만 제외되고 모델 텍스트가 어떤 다음 프롬프트에도 들어가지 않음 **구현(2026-12-14, PR #7·YouTube 조각): 게이트 1·2는 어휘·YouTube 차트 기반(`topic-gate/yt-1`). Wikidata 규칙·정책 버전 재판정 없음. 게이트 3은 설명형 엔진의 출처·문장 검사로 대신함(TT-09)** | 🟡 |
+| TT-06 | 클러스터 1단계(정규화 키·QID·Wikidata 링크)와 점수(ADR-0014 §6, 가중치 정책 버전), 정보·상식 채널 카테고리 가중치 `topic-weights/1`(결정 8), novelty(30일 게시 이력) | TT-05 | 같은 QID 두 소스 → 한 후보 + crossSource 1. 30일 안 게시한 QID → novelty 0. 결측 신호는 null로 남고 0으로 바뀌지 않음. 다른 항목이 같으면 `HISTORY` 후보가 `SPORTS_SCIENCE` 후보보다 위. 가중치 변경 시 정책 버전이 바뀌고 `READY` 후보 재점수 **구현(2026-12-14, PR #7·YouTube 조각): 결정적 제목 키워드 클러스터와 `topic-weights/1` 점수. QID·crossSource·novelty 없음** | 🟡 |
+| TT-07 | `TOPIC_ANGLE` 원격 작업: 서버가 구조화 입력 생성(라벨·카테고리·짧은 설명·형식·금지어, 근거 텍스트 없음), Mac 로컬 Qwen 고정 스키마 출력, 1회 재시도, 큐 기한 12시간. inline 모드에서는 `LocalWorkerProvider` SCRIPT로 | TT-06, RW-04 또는 inline | 입력 JSON에 근거 제목·URL 문자열이 없음(스냅샷). 스키마 밖 필드·길이 초과 → 거부. Mac 오프라인 → `ANGLES_PENDING`, 서버 템플릿 각도 0 **구현(2026-12-14, PR #7·YouTube 조각): inline 로컬 러너(Qwen3.5 9B MLX)로 고정 스키마 각도. `TOPIC_ANGLE` 원격 작업은 아님** | 🟡 |
+| TT-08 | 검증 어댑터 `YOUTUBE_DATA`(검색·통계, 일 예산 2,024 units, 30일 삭제)와 `NAVER_DATALAB`(최대 5그룹/요청, 상대 비율). 키 없으면 `DISABLED` | TT-06, 소유자 키 | 예산 초과 호출 0. 할당량 오류 → 신호 null. 30일 지난 YouTube 제목·ID 삭제 작업. 키 값이 로그·응답에 없음 **구현(2026-12-14, PR #7·YouTube 조각): YouTube만(`YOUTUBE_DATA`, 일 2,024 units, 키 값 비노출, 관측 30일·제목 7일 삭제). Naver DataLab 없음** | 🟡 |
+| TT-09 | **(결정 5, 2026-12-13: 개방. 별도 작업자 구현)** 새 형식 `ENTERTAINMENT × WHAT_IF`의 `NARRATED_EXPLAINER`: 25초 5비트 엔진 골격, 채우기 전용 대본 프롬프트, 키프레임 기본 로컬 FLUX(`flux2.klein4b.mlx`), 카테고리별 `keyframeSource=MANUAL_UPLOAD`이면 키프레임 단계 `WAITING_HUMAN` + 수동 Flow 이미지 업로드(권리·해시 기록, Flow 자동 조작 없음), 정지 키프레임 패닝·줌 기본, LTX는 검증된 빈 장소 샷 1개 이하, TTS + Whisper CER 검사, 자막·AI 고지. 실행 매트릭스 개방([SCENE_QUALITY](SCENE_QUALITY.md) 반영) | P1-LOCAL-RUNNERS, P1-RENDER-FFMPEG | 형식별 E2E(mock + 실기 1편). 장면 QA 실패 시 실패 장면만 한 묶음 재생성, 정상 장면·음성·자막 재호출 0. 사람·동물 장면이 LTX 생성으로 배정되지 않음 **구현(2026-12-14, PR #7·YouTube 조각): 25초 5비트 대신 **20~30초(기본 25) 6~9비트**. 비트마다 엔진이 숏(구도·카메라 움직임)을 정하고 **비트마다 LTX Q8 클립**을 만들며 켄 번스는 검사 실패 시 대체로만 쓴다(소유자 작업 지시. 동물 주인공은 종 검사 `SUBJECT_MISMATCH`로 막음). `keyframeSource=MANUAL_UPLOAD`(수동 Flow 업로드)는 **미구현**. 사실 게이트(결정적 출처 검사 + 주장 판정 + 문장 판정 + 한국어 규칙)와 스타일 코드 1회 수리, 실기 2편(고양이·상어). 상세는 [SCENE_QUALITY](SCENE_QUALITY.md) "설명형 쇼츠"** | ✅ |
+| TT-10 | 브리프 `topic-brief/v1` 고정·해시, 프로젝트 `input.topicBriefId`(v2.2 추가형 제안), 승인 바인딩 스냅샷에 브리프 해시 | TT-07, TT-09 | 브리프 수정 → 새 해시 → 기존 승인 무효(A09 확장). `factCheckSources`가 대본 프롬프트에 없음 **구현(2026-12-14, PR #7·YouTube 조각): `input.topicBriefId` 대신 프로젝트 브리프에 `input.topicBrief`를 넣고 `inboxBriefId`·`inboxBriefHash`로 인박스 브리프를 가리킨다. 승인 바인딩 스냅샷에 브리프 해시. `factCheckSources`는 `{url,title,excerpt}`이며 대본 프롬프트에는 없고 주장 판정에만 쓴다** | ✅ |
+| TT-11 | 주제 승인 API(§10): 일일 상한, 형식 지원 확인, `주제만` OWNER 확인, 승인 1회 = `concept_drafts` SELECTED 1행 + 프로젝트 1개 + 예산 예약 1회. 48시간 만료 | TT-10, P1-WEB-04 | 동시 승인 2요청 → 프로젝트 1개. 상한 초과 429. 만료 후보 승인 409. VIEWER 403 **구현(2026-12-14, PR #7·YouTube 조각): 승인과 생성이 나뉜다. 승인은 브리프만 고정(`READY_FOR_FORMAT`, 일일 승인 상한 3, `주제만` OWNER 확인). 생성은 `POST /v1/topic-briefs/:id/claim`(사람이 비트별 주장·출처 발췌 첨부, 일일 생성 상한 2, 키프레임·클립 작업 전에 실패·막힘이면 상한에서 제외)이 시안 SELECTED + 프로젝트 1개를 만든다. 48시간 만료·동시 claim 테스트는 후속** | 🟡 |
+| TT-12 | 게시 직전 preflight에 "같은 클러스터 최신 관측 재게이트" 추가 | TT-05, P1-PUBLISH | 승인 뒤 같은 QID에 `TRAGEDY_DISASTER` 관측이 생기면 게시 보류 + 알림, 자동 재시도 없음 | ⬜ |
+| TT-13 | 웹 W17 주제 인박스 + 설정 > 트렌드 소스(카테고리별 키프레임 경로·가중치 표시) + 알림 2종(P1-WEB-18) | TT-11, P1-WEB-14 | `scripts/ui-flow.mjs`에 인박스 → 승인 → 보드 카드 흐름. 모바일 360px. 성인 코드 라벨 미표시. 키프레임 경로 변경은 OWNER만 **구현(2026-12-14, PR #7·YouTube 조각): `/topics` 인박스 4탭, 승인·제외·차단, "출처 붙여 설명형으로 제작" 시트, 소비된 카드의 보드 링크. 설정 > 트렌드 소스·알림 없음** | 🟡 |
+| TT-14 | 검수 화면(W08) 체크리스트에 "사실 확인(출처 링크)" 항목, 역사·신화 카테고리는 체크 없이 승인 불가 | TT-10, P1-WEB-05 | 체크 없는 승인 409. 링크는 브리프의 `factCheckSources`만 **구현(2026-12-14, PR #7·YouTube 조각): 설명형 브리프는 출처 발췌 없이는 claim 자체가 422 `FACT_SOURCES_INSUFFICIENT`이고, 엔진 주장 판정이 SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`. 검수 화면(W08)에 출처·"사실 확인" 체크, 역사·신화(또는 발췌 없는 주제)는 체크 없는 승인 409 `FACT_CHECK_REQUIRED`. 남은 스타일 메모도 표시** | ✅ |
+
+선행 묶음: TT-01 → TT-02·TT-03·TT-04 → TT-05 → TT-06 → TT-07 → TT-11 → TT-13. TT-09(새 형식, 소유자가 개방 결정)는 PR #7에서 로컬 구현됐다(2026-12-14). 인박스 승인은 브리프를 고정하고, 승인한 카드의 "출처 붙여 설명형으로 제작"(claim)이 프로젝트를 만든다. 형식이 실행 매트릭스에서 닫혀 있으면 브리프는 `WAITING_FORMAT`에 머문다. TT-08은 소유자가 YouTube·Naver 키를 만든 뒤(ADR-0014 열린 결정 2·3, 소유자 작업).
 
 ## 인수 테스트 추적
 
