@@ -27,6 +27,7 @@ function Checklist({ items }: { items: CheckItem[] }) {
 const LINE_PURPOSE: Record<string, string> = { HOOK: '훅', FACT: '사실', TWIST: '반전', ENDING: '결론', CTA: 'CTA' };
 const MEDIA_LABEL: Record<string, string> = { CLIP: '영상', STILL: '정지', KEN_BURNS: '켄 번스 대체' };
 
+const STYLE_NOTE: Record<string, string> = { NARRATION_COPIES_HINT: '브리프 문장 그대로', VISUAL_REPEATS_SHOT: '앞 장면과 비슷한 구도', VISUAL_SETTING_MISSING: '배경 장소 없음' };
 /** Narrated explainer: every line with the sources of its beat (the reviewer checks the facts here), and how each beat is pictured. */
 function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explainer']>; onSelect: (sceneId: string) => void }) {
   return (
@@ -37,6 +38,9 @@ function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explaine
           사실 게이트 {e.factGate?.ran ? `실행(${e.factGate.modelKey ?? '—'})` : '안 함(발췌 없음)'}
           {e.inboxBriefId && <> · 인박스 브리프 <code>{e.inboxBriefHash?.slice(0, 12)}…</code>{e.angle ? ` · 원래 각도 “${e.angle}”` : ''}</>}
         </p>
+      )}
+      {!!e.styleNotes?.length && (
+        <p className="muted">문체 메모(재작성 1회 뒤에도 남은 항목, 차단 아님): {e.styleNotes.map((n) => STYLE_NOTE[n.split(':')[1] ?? ''] ? `${n.split(':')[0]} ${STYLE_NOTE[n.split(':')[1]!]}` : n).join(' · ')}</p>
       )}
       <ol className={s.checklist}>
         {e.sources.map((x) => <li key={x.ref}>[{x.ref}] <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a> <span className="muted">{x.url}</span>{x.excerpt && <blockquote className="muted">{x.excerpt}</blockquote>}</li>)}

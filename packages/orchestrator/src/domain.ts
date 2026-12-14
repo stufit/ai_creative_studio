@@ -83,6 +83,8 @@ export interface ProjectRecord {
     factCheck?: { ran: boolean; modelKey?: string; claims: { sceneId: string; verdict: string | null }[] };
     /** Line judge per script answer: per line its fact and grammar verdicts. */
     lineChecks?: { seed: number; modelKey: string; lines: { sceneId: string; fact: string; grammar: string }[] }[];
+    /** Style codes (copied hint, repeated shot) still on lines after the one repair: used as they are, shown on review. */
+    styleNotes?: string[];
   };
   /** Why the next render is made (set by regenerate / feedback / caption; consumed by the render node). */
   nextRenderCause?: RenderCause;

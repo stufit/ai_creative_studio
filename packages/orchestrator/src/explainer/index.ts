@@ -77,15 +77,34 @@ export function spokenCounts(text: string): string {
     (tens || unit ? `${pre}${ws}${(tens ? NATIVE_TENS[tens]! : 0) + (unit ? NATIVE_UNITS[unit]! : 0)}${counter}` : all));
 }
 
+/**
+ * Engine-owned shot plan (docs/SCENE_QUALITY.md, shot variety): framing, composition and camera move per beat, so that
+ * neighbouring beats never repeat the same picture. The hook is a medium shot facing the viewer; the other beats cycle
+ * through the rest. The subject stays clearly visible in every framing (the species check looks at every keyframe).
+ */
+export interface ExplainerShot { framing: string; composition: string; move: string }
+export const SHOT_PLAN: readonly ExplainerShot[] = [
+  { framing: 'medium shot', composition: 'the main animal facing the viewer, centred, large in the frame', move: 'Very slow gentle push-in' },
+  { framing: 'wide shot', composition: 'the main animal clearly visible in the foreground of a wide view of the place it is in', move: 'Very slow sideways pan' },
+  { framing: 'close-up', composition: 'a close-up of the part of the main animal the line is about, filling most of the frame', move: 'Very slow gentle push-in' },
+  { framing: 'full-body action shot', composition: 'the whole main animal in the middle of an everyday action such as walking, climbing, eating, swimming or playing', move: 'Slow steady tracking move beside the animal' },
+  { framing: 'low-angle shot', composition: 'the main animal seen from slightly below, large against open sky or tall surroundings', move: 'Very slow upward tilt' },
+  { framing: 'side view', composition: 'the main animal seen fully from the side', move: 'Very slow gentle pull-out' },
+  { framing: 'high-angle shot', composition: 'the main animal seen from above at a gentle angle, with the ground around it', move: 'Very slow downward drift' },
+];
+/** The shot of a beat (0 = hook); the CTA reuses the payoff picture. */
+export const shotOf = (beat: number): ExplainerShot => SHOT_PLAN[beat === 0 ? 0 : 1 + ((beat - 1) % (SHOT_PLAN.length - 1))]!;
+
 /** Fixed illustration template around the model's picture description (keyframe prompt). */
-export function explainerImagePrompt(visual: string, subject?: BriefSubject): string {
-  return `${visual.trim().replace(/[.\s]+$/, '')}. ${subject ? `${subjectPromptLine(subject)} ` : ''}Soft painted digital illustration for a friendly educational video, warm natural light, `
-    + 'simple clean composition, the main subject large and centred in the middle of the frame with calm empty space above and below, '
+export function explainerImagePrompt(visual: string, subject?: BriefSubject, shot: ExplainerShot = SHOT_PLAN[0]!): string {
+  return `${visual.trim().replace(/[.\s]+$/, '')}. ${subject ? `${subjectPromptLine(subject)} ` : ''}Soft painted digital illustration for a friendly educational video, natural light, `
+    + `${shot.framing}: ${shot.composition}; simple clean composition with calm space at the very top and bottom of the frame, `
     + 'gentle colours, vertical 9:16. No text, no letters, no numbers, no signs, no logos, no watermark, no real or famous people.';
 }
-/** Fixed motion prompt (never model text). */
-export const EXPLAINER_MOTION_PROMPT = 'Very slow gentle push-in on this illustration. Every subject keeps its exact shape, size and position; '
+/** Fixed motion prompt of a shot (never model text). */
+export const motionPromptOf = (shot: ExplainerShot): string => `${shot.move} on this illustration. Every subject keeps its exact shape, size and look; `
   + 'only subtle natural motion such as breathing, blinking, soft ripples or drifting leaves. One continuous shot, no cuts, no new objects, no text.';
+export const EXPLAINER_MOTION_PROMPT = motionPromptOf(SHOT_PLAN[0]!);
 
 export type ExplainerScenePurpose = 'HOOK' | 'SETUP' | 'TWIST' | 'ENDING' | 'CTA';
 export interface ExplainerSlot {
@@ -207,19 +226,24 @@ export function explainerSkeleton(b: TopicBrief, durationSec: number): Explainer
 export function explainerFillPrompt(b: TopicBrief, skeleton: readonly ExplainerSlot[], repair: readonly string[] = []): string {
   const beats = skeleton.filter((s) => s.beat !== null).map((s) => {
     const beat = b.beats[s.beat!]!;
-    return { beatId: s.sceneId, purpose: beat.purpose, intent: beat.intent, hint: beat.hint, ...(s.beat === 0 ? { narration: 'FIXED' } : { maxSyllables: s.maxSyllables }) };
+    return { beatId: s.sceneId, purpose: beat.purpose, intent: beat.intent, hint: beat.hint, shot: shotOf(s.beat!).framing, ...(s.beat === 0 ? { narration: 'FIXED' } : { maxSyllables: s.maxSyllables }) };
   });
   return [
     'You write a Korean narrated explainer short (vertical video, one illustration per beat).',
     `Return only valid JSON of the form {"beats": [{"beatId": string, "narration": string, "visual": string}]} with exactly ${beats.length} items, the beatIds below in the same order, and no other fields.`,
-    'narration: one short, natural spoken Korean sentence (Hangul and digits only: no Chinese characters, no English letters) that tells exactly the point of the beat hint. '
-      + 'Stay within maxSyllables Hangul syllables. Do not add facts, numbers, names, places or comparisons that are not in the hint. The lines follow each other as one story; '
+    'narration: one short spoken Korean sentence (Hangul and digits only: no Chinese characters, no English letters) that tells exactly the point of the beat hint '
+      + 'the way a friendly narrator talks to a viewer: retell it in your own words, with a different word order and a conversational ending (-요, -죠, -거든요), '
+      + 'and link it to the line before when it fits (그런데, 게다가, 그래서, 사실). Never copy the hint sentence. '
+      + 'Stay within maxSyllables Hangul syllables. Do not add facts, numbers, names, places, comparisons or degree words (훨씬, 아주, 정말) that are not in the hint. '
+      + 'Write a number and its counter without a space (32개, 8km). The lines follow each other as one story; '
       + 'the ENDING line answers the hook question. For the HOOK beat (narration FIXED) return an empty narration.',
     'No health, medical, money or investment advice, no endorsements or reviews, no real person\'s name, no brand or product name. '
       + 'Use superlatives (최초, 최고, 최대, 유일, 가장, 제일, 1위) only when the hint itself says so.',
     ...(b.forbiddenTerms.length ? [`Never write these terms in any form, in narration or visual: ${b.forbiddenTerms.join(', ')}.`] : []),
     'visual: in English words only (it goes to an English image model; no Korean, no Chinese characters), at most 25 words: one simple illustrated scene for the beat (main subject, what it does, setting, light). '
-      + 'No text, letters, signs, labels, logos, brand names, flags, screens, maps, and no real or famous people. Prefer one or two subjects in a calm, uncluttered place.',
+      + 'Follow the beat\'s shot framing. Every beat needs a different setting and a different action or pose from all other beats (for example riverbank, snowy rocks, '
+      + 'forest floor, tall grass at dusk, a sunny windowsill; sleeping, stretching, walking, looking up), always fitting the beat. '
+      + 'No text, letters, signs, labels, logos, brand names, flags, screens, maps, and no real or famous people. Prefer one or two subjects in an uncluttered place.',
     ...(b.subject ? [`Every visual shows a ${b.subject.en} as the main animal and names it with the word "${b.subject.en}" (never a vaguer word such as animal, rodent, bird or creature).`] : []),
     'narration must be correct, natural spoken Korean: right particles after a final consonant (을/를, 이/가, 와/과, 으로/로) and native numbers before counters (열 마리, 스무 마리, 두 가지).',
     ...repair,
@@ -245,6 +269,9 @@ export const SCRIPT_REPAIR: Readonly<Record<string, string>> = {
   VISUAL_TEXT_OR_LOGO: 'Visuals must not contain text, signs, labels, logos or brands.',
   VISUAL_REAL_PERSON: 'Visuals must not show real or famous people.',
   VISUAL_SUBJECT_MISSING: 'Name the main animal of every visual with its exact English name given above.',
+  NARRATION_COPIES_HINT: 'Some lines copied the hint sentence. Say the same point in your own spoken words, with a different word order and a conversational ending, adding nothing.',
+  VISUAL_SETTING_MISSING: 'Some visuals named no place. Put the animal in a concrete place that fits the beat (for example riverbank, snowy rocks, a sunny windowsill).',
+  VISUAL_REPEATS_SHOT: 'Some visuals repeated the setting and pose of another beat. Give those beats a different place and a different action, following their shot framing.',
   NARRATION_NOT_IN_SOURCE: 'Some lines added a fact, number, comparison or superlative that the hint does not state. Say only what the hint says.',
   NARRATION_CONTRADICTS_SOURCE: 'Some lines said something different from the hint. Say exactly the point of the hint.',
   GRAMMAR_PARTICLE: 'Check the particles: 을/를, 이/가, 은/는, 와/과, 으로/로 must match the final consonant of the word before.',
@@ -292,6 +319,7 @@ export function beatIssues(slot: ExplainerSlot, f: FilledBeat, b: TopicBrief): s
       if (ENDORSEMENT.some((re) => re.test(n))) codes.push('ENDORSEMENT');
       if (SUPERLATIVES.some((w) => n.includes(w) && !hint.includes(w))) codes.push('UNSOURCED_SUPERLATIVE');
       codes.push(...koreanGrammarIssues(n));
+      if (copiesHint(n, hint)) codes.push('NARRATION_COPIES_HINT');
     }
   }
   const v = f.visual;
@@ -307,6 +335,66 @@ export function beatIssues(slot: ExplainerSlot, f: FilledBeat, b: TopicBrief): s
   }
   return [...new Set(codes)];
 }
+/**
+ * Style codes: they get the one repair like the others, but a line that still has only these after it is used as it is
+ * (recorded, not blocked), and a repair that brings a hard failure falls back to the earlier line.
+ */
+export const SOFT_SCRIPT_CODES: readonly string[] = ['NARRATION_COPIES_HINT', 'VISUAL_REPEATS_SHOT', 'VISUAL_SETTING_MISSING'];
+export const isSoftCode = (c: string): boolean => SOFT_SCRIPT_CODES.includes(c.split(':')[0]!);
+
+const bigrams = (t: string): string[] => { const c = [...t.replace(/[^가-힣0-9]/g, '')]; return c.slice(1).map((x, i) => c[i]! + x); };
+/** The narration says the hint nearly word for word (character-bigram Dice ≥ 0.75 over Hangul and digits). */
+export function copiesHint(narration: string, hint: string): boolean {
+  const a = bigrams(narration), b = bigrams(hint);
+  if (a.length < 3 || b.length < 3) return false;
+  const pool = new Map<string, number>(); for (const x of b) pool.set(x, (pool.get(x) ?? 0) + 1);
+  let common = 0; for (const x of a) { const n = pool.get(x) ?? 0; if (n) { common++; pool.set(x, n - 1); } }
+  return (2 * common) / (a.length + b.length) >= 0.75;
+}
+
+const VISUAL_STOP = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'with', 'and', 'its', 'it', 'is', 'to', 'by', 'from', 'into', 'near', 'under', 'over', 'up',
+  'shot', 'close', 'medium', 'wide', 'view', 'side', 'angle', 'low', 'high', 'full', 'body', 'action', 'soft', 'light', 'gentle', 'calm', 'illustrated', 'illustration',
+  'one', 'two', 'small', 'large', 'big', 'cute', 'little', 'scene', 'background', 'looking', 'showing', 'shows']);
+const visualWords = (v: string, subject?: BriefSubject): Set<string> => {
+  const own = new Set((subject?.en ?? '').toLowerCase().split(/\s+/));
+  return new Set(v.toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).map((w) => w.replace(/(?:ies)$/, 'y').replace(/(?<=[^s])s$/, ''))
+    .filter((w) => w.length > 2 && !VISUAL_STOP.has(w) && !own.has(w)));
+};
+/** Words that name where a picture is (a place, ground, weather or time of day). */
+const PLACE_WORDS = new Set(('forest wood woods jungle tree trees branch grass grassland meadow field farm garden park bush bushes reed reeds river riverbank '
+  + 'stream lake pond water sea ocean beach shore sand desert rock rocks cliff mountain hill valley cave burrow den snow ice iceberg sky cloud clouds rain '
+  + 'night moonlight moon dusk dawn sunrise sunset room house home sofa couch bed window windowsill floor kitchen table street roof fence wall yard '
+  + 'basket box shelf blanket cushion nest leaves leaf moss log flowers flower bamboo savanna swamp marsh tundra').split(' ').map((w) => w.replace(/(?<=[^s])s$/, '')));
+/**
+ * Shot variety across beats (soft codes, docs/SCENE_QUALITY.md):
+ *  - VISUAL_SETTING_MISSING: the picture description names no place (not required of close-ups). In the 2026-12-14 cat
+ *    run s05–s07 named none and came out as the same cat on the same blank background;
+ *  - VISUAL_REPEATS_SHOT: it shares most of its content words (Jaccard ≥ 0.5, subject name and framing words left out)
+ *    with an earlier beat, or names exactly the same places as the beat before it.
+ */
+export function shotVarietyIssues(fill: Record<string, FilledBeat>, order: readonly string[], subject?: BriefSubject, framingOf: (id: string) => string = () => ''): Record<string, string[]> {
+  const words = order.map((id) => visualWords(fill[id]?.visual ?? '', subject));
+  const places = words.map((w) => [...w].filter((x) => PLACE_WORDS.has(x)).sort().join(' '));
+  const out: Record<string, string[]> = {};
+  const add = (id: string, c: string) => { out[id] = [...new Set([...(out[id] ?? []), c])]; };
+  order.forEach((id, j) => {
+    if (!places[j] && !/close-up/.test(framingOf(id))) add(id, 'VISUAL_SETTING_MISSING');
+    if (j > 0 && places[j] && places[j] === places[j - 1]) add(id, 'VISUAL_REPEATS_SHOT');
+    for (let i = 0; i < j; i++) {
+      const a = words[i]!, b = words[j]!;
+      if (!a.size || !b.size) continue;
+      const inter = [...b].filter((w) => a.has(w)).length;
+      if (inter / (a.size + b.size - inter) >= 0.5) { add(id, 'VISUAL_REPEATS_SHOT'); break; }
+    }
+  });
+  return out;
+}
+
+/** Captions and the spoken line: a number and its counter or unit are written together ("32 개" → "32개"). */
+export function tidyNarration(n: string): string {
+  return n.replace(/(\d)\s+(?=(?:개|마리|명|살|가지|배|번|곳|종|년|월|일|시간|분|초|권|그루|송이|도|km|kg|cm|mm|m|g|%))/g, '$1');
+}
+
 /** The repair lines for a set of codes (TOPIC_GATE:* share one line). */
 export function repairLines(codes: readonly string[]): string[] {
   return [...new Set(codes.map((c) => SCRIPT_REPAIR[c.split(':')[0]!]).filter((x): x is string => !!x))];
@@ -321,11 +409,12 @@ export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerS
       const f = fill[s.sceneId];
       // The CTA pictures the payoff again (its last frame); the hook and the CTA speak fixed text.
       const visual = isCta ? fill[skeleton[skeleton.length - 2]!.sceneId]!.visual : f!.visual;
-      const dialogue = isHook ? b.hook : isCta ? EXPLAINER.cta.tts : f!.narration;
+      const dialogue = isHook ? b.hook : isCta ? EXPLAINER.cta.tts : tidyNarration(f!.narration);
+      const shot = shotOf(isCta ? skeleton[skeleton.length - 2]!.beat! : s.beat!);
       return {
         sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, purpose: s.purpose, characterIds: [],
         visualDescription: isCta ? 'Follow call to action over the last picture.' : visual,
-        dialogue, imagePrompt: explainerImagePrompt(visual, b.subject), videoPrompt: isCta ? '' : EXPLAINER_MOTION_PROMPT,
+        dialogue, imagePrompt: explainerImagePrompt(visual, b.subject, shot), videoPrompt: isCta ? '' : motionPromptOf(shot),
         productAssetIds: [], claimIds: [], renderStrategy: 'GENERATIVE' as const,
         onScreenText: isCta ? EXPLAINER.cta.button : isHook ? b.hook : '',
         fictionalDepiction: false, audioStrategy: 'TTS' as const,
@@ -386,7 +475,8 @@ export interface ExplainerShotMedia { kind: 'clip' | 'still'; uri: string; sha25
 /**
  * Beat edit of an explainer: one shot per scene (the clip, or the keyframe with a Ken Burns move when the beat fell back
  * to a still); the CTA holds the payoff picture with a pull-out. Narration lines start 60 ms before the cut (take
- * lead-in); captions are the spoken words; the hook question is also shown as a title; light SFX on the cuts.
+ * lead-in); captions are the spoken words (the hook question is shown once, as its caption: no separate title tag, which
+ * doubled it on screen in the 2026-12-14 cat run); light SFX on the cuts.
  */
 export function explainerBeat(o: {
   scenes: readonly { sceneId: string; startMs: number; durationMs: number; purpose: string; dialogue: string }[];
@@ -414,11 +504,10 @@ export function explainerBeat(o: {
     ...o.scenes.slice(1).map((s) => ({ atMs: Math.max(0, s.startMs - 80), sound: s.purpose === 'CTA' ? 'pop' as const : 'whoosh' as const, gain: s.purpose === 'CTA' ? 0.45 : 0.22 })),
     ...o.scenes.filter((s) => s.purpose === 'ENDING').map((s) => ({ atMs: s.startMs + 150, sound: 'ding' as const, gain: 0.3 })),
   ];
-  const hookEnd = o.scenes[0]!.durationMs;
   const cta = o.scenes[o.scenes.length - 1]!;
   return {
     version: 'beat-edit-1', bpm: EXPLAINER.bpm, upscale: 'lanczos2x-cas', shots, lines, sfx, music: { ...EXPLAINER.music },
-    tags: [{ startMs: 0, endMs: hookEnd, y: 330, lines: [o.hook] }],
+    tags: [],
     ctaAtMs: cta.startMs + 150, ctaText: EXPLAINER.cta.button,
   };
 }

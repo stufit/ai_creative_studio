@@ -18,7 +18,7 @@ import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
-  beatIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard,
+  beatIssues, isSoftCode, shotOf, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard,
   factGateRunnable, forbiddenTermHits, gateCodes, lineJudgeCodes, lineJudgePrompt, readClaimJudge, readFill, readLineJudge, repairLines, retime, sourceGateIssues, spokenCounts,
   subjectCheckPrompt,
 } from './explainer';
@@ -1107,21 +1107,31 @@ export class Engine {
       if (!fill) { attempts.push({ seed, codes: ['SCRIPT_OUTPUT_INVALID'] }); continue; }
       const next: Record<string, FilledBeat> = { ...(merged ?? {}) };
       const fresh = new Set(beats.filter((s) => !merged || failing[s.sceneId]).map((s) => s.sceneId));
+      // Beats sent back only for style (copied hint, repeated shot) keep their checked line if the repair gets worse.
+      const styleOnly = new Map(beats.filter((s) => merged && failing[s.sceneId]?.every(isSoftCode)).map((s) => [s.sceneId, { fill: merged![s.sceneId]!, codes: failing[s.sceneId]! }]));
       for (const s of beats) if (fresh.has(s.sceneId)) next[s.sceneId] = fill[s.sceneId]!;
       merged = next;
       failing = {};
-      for (const s of beats) { const c = beatIssues(s, merged[s.sceneId]!, brief); if (c.length) failing[s.sceneId] = c; }
-      // Lines that passed the deterministic checks go to the line judge (facts against hint + excerpts, Korean grammar).
-      const judged = beats.filter((s) => s.beat !== 0 && fresh.has(s.sceneId) && !failing[s.sceneId]);
+      const add = (id: string, codes: readonly string[]) => { if (codes.length) failing[id] = [...new Set([...(failing[id] ?? []), ...codes])]; };
+      for (const s of beats) add(s.sceneId, beatIssues(s, merged[s.sceneId]!, brief));
+      for (const [id, codes] of Object.entries(shotVarietyIssues(merged, beats.map((s) => s.sceneId), brief.subject, (id) => shotOf(beats.find((x) => x.sceneId === id)!.beat!).framing))) if (fresh.has(id)) add(id, codes);
+      // Lines without hard failures go to the line judge (facts against hint + excerpts, Korean grammar).
+      const judged = beats.filter((s) => s.beat !== 0 && fresh.has(s.sceneId) && !(failing[s.sceneId] ?? []).some((c) => !isSoftCode(c)));
       if (judged.length) {
-        for (const [id, codes] of Object.entries(await this.explainerLineJudge(p, brief, judged, merged, seed))) if (codes.length) failing[id] = codes;
+        for (const [id, codes] of Object.entries(await this.explainerLineJudge(p, brief, judged, merged, seed))) add(id, codes);
+      }
+      for (const [id, prev] of styleOnly) {
+        if ((failing[id] ?? []).some((c) => !isSoftCode(c))) { merged[id] = prev.fill; failing[id] = prev.codes; }
       }
       attempts.push({ seed, codes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) });
       if (!Object.keys(failing).length) break;
     }
     p.explainer = { ...p.explainer, briefHash: briefHash(brief), script: attempts };
     if (!merged) throw new Halt('FAILED', ['SCRIPT_OUTPUT_INVALID']);
-    if (Object.keys(failing).length) block('BLOCKED_POLICY', Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `EXPLAINER_SCRIPT:${id}:${c}`)));
+    const hard = Object.entries(failing).flatMap(([id, cs]) => cs.filter((c) => !isSoftCode(c)).map((c) => `EXPLAINER_SCRIPT:${id}:${c}`));
+    if (hard.length) block('BLOCKED_POLICY', hard);
+    // Style codes left after the one repair are kept as a record (review screen), not a block.
+    p.explainer = { ...p.explainer, styleNotes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) };
     p.draftScript = explainerStoryboard(brief, skeleton, merged);
   }
 
@@ -1272,9 +1282,10 @@ export class Engine {
       if (!st.media && !st.fallback) {
         const plan = clipPlan(s.durationMs);
         const seed = EXPLAINER.videoSeeds[st.generationNo] ?? EXPLAINER.videoSeeds[EXPLAINER.videoSeeds.length - 1]! + st.generationNo;
-        const prompt = st.qaRetryIssues ? motionPrompt(EXPLAINER_MOTION_PROMPT, st.qaRetryIssues) : EXPLAINER_MOTION_PROMPT;
+        const base = s.videoPrompt || EXPLAINER_MOTION_PROMPT;
+        const prompt = st.qaRetryIssues ? motionPrompt(base, st.qaRetryIssues) : base;
         const vid = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_TO_VIDEO', inputAssetIds: [st.keyframe!.sha256],
-          prompt: EXPLAINER_MOTION_PROMPT, localPrompt: prompt, providerPrompt: prompt, durationSec: plan.clipMs / 1000,
+          prompt: base, localPrompt: prompt, providerPrompt: prompt, durationSec: plan.clipMs / 1000,
           options: { seed, shotId: s.sceneId }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.video, ...EXPLAINER.keyframeSize });
         st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
       }

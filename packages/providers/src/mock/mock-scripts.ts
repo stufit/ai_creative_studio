@@ -84,6 +84,7 @@ export function mockStoryboard(o: MockScriptOptions): Storyboard {
  * Mock fill of a narrated explainer (options.explainerBeats from the engine): a short Korean line per beat within its
  * syllable limit and a fixed English picture description. Deterministic; never contains a source link.
  */
+const MOCK_SCENES = ['sitting by a riverbank at sunrise', 'grazing in tall grass at noon', 'swimming across a pond with lily pads', 'resting under a big tree in the rain', 'walking on sandy ground at dusk', 'sleeping on a mossy rock at night', 'standing in shallow water among reeds', 'peeking out of a forest burrow in autumn', 'stretching on a snowy hill'];
 export function mockExplainerFill(beats: { beatId: string; maxSyllables: number; hint: string; hook: boolean }[], subject?: string): { beats: { beatId: string; narration: string; visual: string }[] } {
   const LINES = ['이 동물은 물가에 살아요', '풀을 뜯어 먹고 살아요', '여럿이 모여 함께 지내요', '물속에서도 오래 버텨요', '곁에 새가 앉아도 태평해요', '그래서 친구가 많아 보여요', '조용히 하루를 보내요'];
   const hangul = (t: string, max: number) => { let n = 0; return [...t].filter((c) => (/[\uac00-\ud7a3]/.test(c) ? ++n <= max : n < max)).join('').trim(); };
@@ -91,7 +92,7 @@ export function mockExplainerFill(beats: { beatId: string; maxSyllables: number;
     beats: beats.map((b, i) => ({
       beatId: b.beatId,
       narration: b.hook ? '' : hangul(LINES[(i - 1 + LINES.length) % LINES.length]!, Math.max(4, b.maxSyllables)),
-      visual: `A calm illustrated riverside, view ${i + 1}, soft morning light, one gentle ${subject ?? 'animal'} resting on the grass`,
+      visual: `One ${subject ?? 'animal'} ${MOCK_SCENES[i % MOCK_SCENES.length]}`,
     })),
   };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXPLAINER, beatIssues, briefIssues, explainerImagePrompt, explainerSkeleton, factCheckRequired, koreanGrammarIssues, numbersIn, readClaimJudge, readLineJudge,
-  sourceGateIssues, subjectCheckPrompt, visualNamesSubject,
+  sourceGateIssues, subjectCheckPrompt, visualNamesSubject, copiesHint, shotVarietyIssues, shotOf, motionPromptOf, tidyNarration,
 } from '@acs/orchestrator';
 import type { ModelEntry } from '@acs/providers';
 import { DEMO, type Rig, createAndRun, example, rig } from './helpers';
@@ -204,5 +204,84 @@ describe('explainer picture subject (the named animal)', () => {
     const l = await live(r, p.id);
     expect([l.state, l.stateReasons[0]]).toEqual(['FAILED', 'KEYFRAME_SUBJECT_CHECK_UNAVAILABLE:s01']);
     expect(calls(r, 'IMAGE_TO_VIDEO')).toHaveLength(0);
+  });
+});
+
+describe('explainer style: own words, shot variety, one hook, number spacing (2026-12-14 cat run)', () => {
+  // The cat run's real script answer: narration = the brief hint, s05–s07 pictures with no place at all.
+  const CAT = {
+    s01: { narration: '', visual: 'dark room with a cat sitting and glowing eyes' },
+    s02: { narration: '고양이의 야간 시력은 사람보다 우수하다', visual: 'cat looking at moonlight in a dark forest' },
+    s03: { narration: '대신 낮 시간의 시력은 사람보다 열악하다', visual: 'bright sunny day with cat hiding behind a bush' },
+    s04: { narration: '고양이의 눈에는 휘막이 있다', visual: 'close up of cat eyes with black vertical slit pupil' },
+    s05: { narration: '얼굴의 움직이는 수염이 이동과 지각을 돕는다', visual: 'cat sniffing air with long whiskers twitching' },
+    s06: { narration: '귀마다 근육 32 개가 있어 각각의 귀를 따로 움직인다', visual: 'cat turning ears independently in different directions' },
+    s07: { narration: '인간의 귀에 너무 높은 소리도 들을 수 있다', visual: 'cat listening to high pitch sound waves in quiet air' },
+  };
+  const order = Object.keys(CAT);
+  const cat = { ko: '고양이', en: 'cat' };
+  const framing = (id: string) => shotOf(order.indexOf(id)).framing;
+
+  it('flags a line that says the hint word for word, not one told in other words', () => {
+    expect(copiesHint(CAT.s02.narration, '고양이의 야간 시력은 사람보다 우수하다')).toBe(true);
+    expect(copiesHint('고양이의 야간 시력은 사람보다 우수해요', '고양이의 야간 시력은 사람보다 우수하다')).toBe(true);
+    expect(copiesHint('밤이 되면 고양이 눈은 사람보다 잘 보여요', '고양이의 야간 시력은 사람보다 우수하다')).toBe(false);
+    expect(copiesHint('그런데 낮에는 오히려 사람이 더 잘 봐요', '대신 낮 시간의 시력은 사람보다 열악하다')).toBe(false);
+  });
+
+  it('flags pictures without a place and repeated shots; close-ups need no place; varied pictures pass', () => {
+    const issues = shotVarietyIssues(CAT, order, cat, framing);
+    for (const id of ['s05', 's06', 's07']) expect(issues[id]).toContain('VISUAL_SETTING_MISSING');
+    expect(issues.s02).toBeUndefined();
+    expect(shotVarietyIssues({ a: { narration: '', visual: 'close up of cat eyes' } }, ['a'], cat, () => 'close-up')).toEqual({});
+    const varied = {
+      s01: { narration: '', visual: 'a cat on a dark windowsill at night with glowing eyes' },
+      s02: { narration: 'x', visual: 'a cat walking through a moonlit forest' },
+      s03: { narration: 'x', visual: 'a cat squinting in a sunny garden at noon' },
+      s04: { narration: 'x', visual: 'a cat stretching on a wooden floor beside a sofa' },
+      s05: { narration: 'x', visual: 'a cat sniffing flowers on a stone fence' },
+      s06: { narration: 'x', visual: 'a cat sitting in tall grass at dusk turning its ears' },
+      s07: { narration: 'x', visual: 'a cat on a snowy roof listening' },
+    };
+    expect(shotVarietyIssues(varied, order, cat, framing)).toEqual({});
+    expect(shotVarietyIssues({ ...varied, s03: { narration: 'x', visual: 'a cat walking through a moonlit forest at night' } }, order, cat, framing).s03).toEqual(['VISUAL_REPEATS_SHOT']);
+  });
+
+  it('gives each beat its own framing and camera move, keeps the species line, and joins numbers to counters', () => {
+    const prompts = order.map((_, i) => explainerImagePrompt('a cat on a rock', cat, shotOf(i)));
+    expect(new Set(prompts).size).toBe(order.length);
+    expect(prompts[0]).toContain('medium shot');
+    expect(prompts[2]).toContain('close-up');
+    expect(prompts.every((x) => x.includes('The main animal is clearly a cat'))).toBe(true);
+    expect(new Set(order.map((_, i) => motionPromptOf(shotOf(i)))).size).toBeGreaterThan(3);
+    expect(tidyNarration(CAT.s06.narration)).toBe('귀마다 근육 32개가 있어 각각의 귀를 따로 움직인다');
+    expect(tidyNarration('8 km 너비, 99 %, 3 마리, 2026 년')).toBe('8km 너비, 99%, 3마리, 2026년');
+    expect(tidyNarration('2 와 3')).toBe('2 와 3');
+  });
+
+  it('copied lines get one repair with a fixed sentence; a repair that breaks a line keeps the checked copy; style never blocks', async () => {
+    const r = gateRig();
+    const SCENES = ['on a riverbank at dawn', 'in tall grass at noon', 'swimming in a pond', 'under a tree in the rain', 'on sand at dusk', 'on mossy rocks at night', 'among reeds in a marsh', 'in a forest burrow'];
+    let n = 0;
+    r.providers['mock-local']!.scriptOverride = (req) => {
+      n += 1;
+      return { beats: (req.options.explainerBeats as any[]).map((b, i) => ({
+        beatId: b.beatId,
+        // First answer: every line is the hint itself. Repair: s02 in its own words; s03 now far too long (a hard failure).
+        narration: b.hook ? '' : n === 1 ? b.hint : b.beatId === 's02' ? '설치류 가운데 가장 큰 건 바로 카피바라예요' : b.beatId === 's03' ? '가'.repeat(80) : b.hint,
+        visual: `A capybara ${SCENES[i]}`,
+      })) };
+    };
+    const p = await createAndRun(r, backed());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
+    const f = fills(r);
+    expect(f).toHaveLength(2);
+    expect(String(f[1]!.prompt)).toContain('Some lines copied the hint sentence.');
+    const sb = l.storyboard.scenes;
+    expect(sb[1].dialogue).toBe('설치류 가운데 가장 큰 건 바로 카피바라예요');
+    expect(sb[2].dialogue).toBe(tidyNarration(BRIEF.beats[2].hint));
+    expect(l.explainer.styleNotes).toEqual(expect.arrayContaining(['s03:NARRATION_COPIES_HINT']));
+    expect(l.explainer.styleNotes.some((x: string) => x.startsWith('s02:'))).toBe(false);
   });
 });

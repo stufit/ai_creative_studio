@@ -26,7 +26,7 @@ export interface FeedbackRecord {
 export interface ExplainerSource { ref: number; url: string; title: string; excerpt: string | null }
 export interface ExplainerReview {
   category: string; path: string; hook: string; forbiddenTerms: string[]; factCheckRequired: boolean; sources: ExplainerSource[];
-  subject: { ko: string; en: string } | null; inboxBriefId: string | null; inboxBriefHash: string | null; angle: string | null; factGate: { ran: boolean; modelKey: string | null } | null;
+  subject: { ko: string; en: string } | null; inboxBriefId: string | null; inboxBriefHash: string | null; angle: string | null; factGate: { ran: boolean; modelKey: string | null } | null; styleNotes?: string[];
   lines: {
     sceneId: string; purpose: string; text: string; intent: string | null; sources: ExplainerSource[]; media: 'CLIP' | 'STILL' | 'KEN_BURNS' | null;
     hint: string | null; claimVerdict: string | null; lineFact: string | null; grammar: string | null;

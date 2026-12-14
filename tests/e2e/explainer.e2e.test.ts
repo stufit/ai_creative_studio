@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPLAINER, beatIssues, spokenCounts, briefIssues, explainerSkeleton, forbiddenTermHits, readFill, retime } from '@acs/orchestrator';
+import { EXPLAINER, beatIssues, isSoftCode, spokenCounts, briefIssues, explainerSkeleton, forbiddenTermHits, readFill, retime } from '@acs/orchestrator';
 import type { ModelEntry } from '@acs/providers';
 import { DEMO, type Rig, createAndRun, example, nodeStatus, rig } from './helpers';
 
@@ -73,7 +73,9 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     const render = [...r.store.renders.values()].find((x) => x.projectId === p.id)!;
     const beat = render.editSpec.beat!;
     expect(beat.shots.map((s) => s.kind)).toEqual([...Array(BEATS).fill('clip'), 'frame']);
-    expect(beat.tags[0]!.lines).toEqual([BRIEF.hook]);
+    // The hook question is shown once, as its caption (no separate title tag).
+    expect(beat.tags).toEqual([]);
+    expect(beat.lines[0]!.caption).toBe(BRIEF.hook);
     expect(beat.ctaText).toBe(EXPLAINER.cta.button);
     expect(render.editSpec.cta).toBeNull();
     expect(beat.shots.reduce((n, s) => n + s.durationMs, 0)).toBe(25_000);
@@ -123,13 +125,14 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
   });
 
   it('gate 3: failing beats get one more answer with fixed repair lines only; passing beats are kept', async () => {
+    const SCENES = ['looking up from a riverbank', 'grazing in tall grass', 'swimming across a pond', 'sleeping under a tree in rain', 'walking on sand at dusk', 'resting on mossy rocks at night', 'standing among reeds', 'peeking from a burrow'];
     const r = explainerRig();
     const local = r.providers['mock-local']!;
     let n = 0;
     local.scriptOverride = (req) => {
       n += 1;
       const beats = (req.options.explainerBeats as any[]).map((b, i) => ({
-        beatId: b.beatId, narration: b.hook ? '' : `첫 답 줄 ${i}`, visual: `A quiet riverside illustration ${n}-${i}`,
+        beatId: b.beatId, narration: b.hook ? '' : `첫 답 줄 ${i}`, visual: `A capybara ${SCENES[i]} ${n === 1 ? 'first' : 'second'}`,
       }));
       if (n === 1) {
         beats[2]!.narration = '이 동물은 주식 투자처럼 수익률이 아주 좋아요';
@@ -151,7 +154,8 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     const sb = l.storyboard.scenes;
     expect(sb[1].dialogue).toBe('첫 답 줄 1');
     expect(sb[2].dialogue).toBe('첫 답 줄 2');
-    expect(sb[3].imagePrompt).toContain('A quiet riverside illustration 2-3');
+    expect(sb[3].imagePrompt).toContain('A capybara sleeping under a tree in rain second');
+    expect(sb[1].imagePrompt).toContain('grazing in tall grass first');
   });
 
   it('a beat that still fails gate 3 blocks the project before any media', async () => {
@@ -234,9 +238,11 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     const lines = ['카피바라는 현존하는 가장 큰 설치류입니다', '주로 풀과 수생식물을 뜯어 먹는 초식동물입니다', '보통 열 마리에서 스무 마리가 무리를 지어 삽니다',
       '포식자를 피해 물속에서 최대 다섯 분 동안 숨을 참습니다', '새가 등에 앉아 피부의 기생충을 먹어도 대개 무심합니다', '온순한 초식동물이라 곁에 다른 동물이 있어도 무심한 편입니다'];
     const visual = 'A capybara resting by a calm river at sunrise';
-    lines.forEach((narration, i) => expect(beatIssues(sk[i + 1]!, { narration, visual }, BRIEF)).toEqual([]));
-    expect(beatIssues(sk[1]!, { narration: lines[0]!, visual: '물가 풀을 갉아먹는 카피바라' }, BRIEF)).toEqual(['VISUAL_NOT_ENGLISH']);
-    expect(beatIssues(sk[1]!, { narration: lines[0]!, visual: 'capybaras swimming 挨 together' }, BRIEF)).toEqual(['VISUAL_NOT_ENGLISH']);
+    // They pass every hard check; the ones that say the hint nearly word for word get the soft NARRATION_COPIES_HINT (one repair, never a block).
+    lines.forEach((narration, i) => expect(beatIssues(sk[i + 1]!, { narration, visual }, BRIEF).filter((c) => !isSoftCode(c))).toEqual([]));
+    expect(beatIssues(sk[1]!, { narration: lines[0]!, visual }, BRIEF)).toEqual(['NARRATION_COPIES_HINT']);
+    expect(beatIssues(sk[1]!, { narration: lines[0]!, visual: '물가 풀을 갉아먹는 카피바라' }, BRIEF).filter((c) => !isSoftCode(c))).toEqual(['VISUAL_NOT_ENGLISH']);
+    expect(beatIssues(sk[1]!, { narration: lines[0]!, visual: 'capybaras swimming 挨 together' }, BRIEF).filter((c) => !isSoftCode(c))).toEqual(['VISUAL_NOT_ENGLISH']);
   });
 
   it('Whisper\'s digits and the narration\'s native counts compare equal; other words are left alone', () => {

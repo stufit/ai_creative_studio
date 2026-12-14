@@ -61,6 +61,7 @@ export function explainerView(i: ProjectInspection) {
     factCheckRequired: factCheckRequired(brief),
     subject: brief.subject ?? null, inboxBriefId: brief.inboxBriefId ?? null, inboxBriefHash: brief.inboxBriefHash ?? null, angle: brief.angle ?? null,
     factGate: fc ? { ran: fc.ran, modelKey: fc.modelKey ?? null } : null,
+    styleNotes: p.explainer?.styleNotes ?? [],
     sources,
     lines: (p.storyboard?.scenes ?? []).map((sb, idx) => {
       const beat = brief.beats[idx], st = p.scenes[sb.sceneId];
