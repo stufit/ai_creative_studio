@@ -272,7 +272,7 @@ export const SCRIPT_REPAIR: Readonly<Record<string, string>> = {
   NARRATION_COPIES_HINT: 'Some lines copied the hint sentence. Say the same point in your own spoken words, with a different word order and a conversational ending, adding nothing.',
   VISUAL_SETTING_MISSING: 'Some visuals named no place. Put the animal in a concrete place that fits the beat (for example riverbank, snowy rocks, a sunny windowsill).',
   VISUAL_REPEATS_SHOT: 'Some visuals repeated the setting and pose of another beat. Give those beats a different place and a different action, following their shot framing.',
-  NARRATION_NOT_IN_SOURCE: 'Some lines added a fact, number, comparison or superlative that the hint does not state. Say only what the hint says.',
+  NARRATION_NOT_IN_SOURCE: 'Say only what the hint says. Keep its subject, scope, conditions, quantities, degree and cause. Keep any qualifier that limits when, how or for whom the statement is true.',
   NARRATION_CONTRADICTS_SOURCE: 'Some lines said something different from the hint. Say exactly the point of the hint.',
   GRAMMAR_PARTICLE: 'Check the particles: 을/를, 이/가, 은/는, 와/과, 으로/로 must match the final consonant of the word before.',
   GRAMMAR_COUNTER: 'Use native Korean numbers before counters: 한 마리, 두 마리, 열 마리, 스무 마리 (not 십 마리 or 스물 마리).',

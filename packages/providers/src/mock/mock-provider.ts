@@ -42,7 +42,7 @@ export class MockProvider implements GenerationProvider {
   private readonly spoken = new Map<string, string>();
   /** Replaces the mock storyboard (e.g. a fill-only draft as a local script model would return it). */
   scriptOverride?: (req: GenerateRequest) => unknown;
-  /** Override the explainer judges (SCRIPT calls with options.factJudge / options.lineJudge); scriptOverride never sees them. */
+  /** Override the explainer judges. scriptOverride never sees them. */
   judgeOverride?: (req: GenerateRequest) => unknown;
   private seq = 0;
 
@@ -94,7 +94,7 @@ export class MockProvider implements GenerationProvider {
     const actualCost: MoneyMicros = { currency: 'USD', micros: est.upperBoundMicros };
     const inputHash = hashJson({ c: req.capability, m: req.modelKey, i: req.inputAssetIds, p: req.prompt, o: req.options, s: req.seed, a: req.attemptId });
     let json: unknown;
-    const judge = Array.isArray(req.options.factJudge) || Array.isArray(req.options.lineJudge);
+    const judge = Array.isArray(req.options.factJudge) || Array.isArray(req.options.lineJudge) || Array.isArray(req.options.spokenReview);
     if (req.capability === 'SCRIPT') json = (judge ? this.judgeOverride?.(req) : this.scriptOverride?.(req)) ?? mockScript(req.options);
     if (req.capability === 'QUALITY_CHECK') json = this.qualityOverride?.(req) ?? { hardFails: [], rubric: defaultRubric(req.options) };
     // STT hears back exactly what this provider's own TTS spoke (by the audio's hash); anything else is silence.
@@ -128,6 +128,7 @@ function defaultRubric(options: Record<string, unknown>): Record<string, number>
 function mockScript(o: Record<string, unknown>): unknown {
   if (Array.isArray(o.factJudge)) return { claims: (o.factJudge as string[]).map((id) => ({ id, verdict: 'SUPPORTED' })) };
   if (Array.isArray(o.lineJudge)) return { lines: (o.lineJudge as string[]).map((id) => ({ id, fact: 'SUPPORTED', grammar: 'OK' })) };
+  if (Array.isArray(o.spokenReview)) return { lines: (o.spokenReview as string[]).map((id) => ({ id, grammar: 'OK' })) };
   if (Array.isArray(o.explainerBeats)) return mockExplainerFill(o.explainerBeats as any, typeof o.explainerSubject === 'string' ? o.explainerSubject : undefined);
   return mockStoryboard(o as any);
 }

@@ -55,7 +55,7 @@ export function explainerView(i: ProjectInspection) {
   const sources = brief.factCheckSources.map((x, n) => ({ ref: n + 1, url: x.url, title: x.title, excerpt: x.excerpt ?? null }));
   const fc = p.explainer?.factCheck;
   // The line judge verdicts of the line that was kept (the last check that judged it).
-  const lineVerdict = (id: string) => [...(p.explainer?.lineChecks ?? [])].reverse().flatMap((c) => c.lines).find((l) => l.sceneId === id) ?? null;
+  const lineVerdict = (id: string) => [...(p.explainer?.lineChecks ?? [])].reverse().flatMap((c) => c.lines).find((l) => l.sceneId === id && !l.discarded) ?? null;
   return {
     category: brief.category, path: brief.path, hook: brief.hook, forbiddenTerms: brief.forbiddenTerms,
     factCheckRequired: factCheckRequired(brief),

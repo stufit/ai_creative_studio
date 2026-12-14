@@ -4,6 +4,7 @@ import type { RouteDecision } from '@acs/providers';
 import type { SceneVisualIssue } from '@acs/quality';
 import type { CompositeManifest, EditSpec, RenderOutput } from '@acs/render';
 import type { ExecutionPlan } from '@acs/workflows';
+import type { FactVerdict, GrammarVerdict } from './explainer/facts';
 
 export interface Actor { userId: string; workspaceId: string }
 /** clientId scopes a CLIENT_REVIEWER to one client's projects (commerce design §6, A29). */
@@ -69,6 +70,11 @@ export interface RecipeShotState {
   /** modelKey: the deterministic check that gated; hookStory: Qwen's logged note (never a gate, null when unavailable). */
   qa?: { passed: boolean; score: number | null; hardFails: string[]; modelKey?: string; hookStory?: number | null };
 }
+export interface ExplainerLineCheck {
+  seed: number;
+  modelKey: string;
+  lines: { sceneId: string; fact: FactVerdict; grammar: GrammarVerdict; discarded?: true }[];
+}
 export interface ProjectRecord {
   id: string; workspaceId: string; createdBy: string; request: ProjectRequest; state: ProjectState; stateReasons: string[]; version: number;
   plan?: ExecutionPlan; snapshot?: unknown; snapshotHash?: string; storyboard?: Storyboard; scenes: Record<string, SceneState>;
@@ -82,7 +88,7 @@ export interface ProjectRecord {
     /** Claim judge before the script (null verdicts: the gate could not run because a beat has no excerpt). */
     factCheck?: { ran: boolean; modelKey?: string; claims: { sceneId: string; verdict: string | null }[] };
     /** Line judge per script answer: per line its fact and grammar verdicts. */
-    lineChecks?: { seed: number; modelKey: string; lines: { sceneId: string; fact: string; grammar: string }[] }[];
+    lineChecks?: ExplainerLineCheck[];
     /** Style codes (copied hint, repeated shot) still on lines after the one repair: used as they are, shown on review. */
     styleNotes?: string[];
   };
