@@ -416,6 +416,13 @@ function buildParameters(req: GenerateRequest, prompt: string | undefined): Work
     }
     p.requiredMarks = [...marks];
   }
+  const forbidden = req.options.forbiddenText;
+  if (forbidden !== undefined && forbidden !== null) {
+    if (!Array.isArray(forbidden) || forbidden.length > 8 || !forbidden.every((m) => typeof m === 'string' && [...m].length >= 1 && [...m].length <= 32)) {
+      throw reject('INVALID_REQUEST', 'parameters.forbiddenText must be at most 8 strings of 1–32 characters');
+    }
+    if (forbidden.length) p.forbiddenText = [...forbidden];
+  }
   if (negativePrompt !== undefined) p.negativePrompt = negativePrompt;
   if (language !== undefined) p.language = language;
   if (voiceProfileId !== undefined) p.voiceProfileId = voiceProfileId;

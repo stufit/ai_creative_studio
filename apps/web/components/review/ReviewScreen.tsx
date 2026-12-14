@@ -24,6 +24,48 @@ function Checklist({ items }: { items: CheckItem[] }) {
   );
 }
 
+const LINE_PURPOSE: Record<string, string> = { HOOK: '훅', FACT: '사실', TWIST: '반전', ENDING: '결론', CTA: 'CTA' };
+const MEDIA_LABEL: Record<string, string> = { CLIP: '영상', STILL: '정지', KEN_BURNS: '켄 번스 대체' };
+
+const STYLE_NOTE: Record<string, string> = { NARRATION_COPIES_HINT: '브리프 문장 그대로', VISUAL_REPEATS_SHOT: '앞 장면과 비슷한 구도', VISUAL_SETTING_MISSING: '배경 장소 없음' };
+/** Narrated explainer: every line with the sources of its beat (the reviewer checks the facts here), and how each beat is pictured. */
+function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explainer']>; onSelect: (sceneId: string) => void }) {
+  return (
+    <div className="stack">
+      {(e.subject || e.factGate || e.inboxBriefId) && (
+        <p className="muted">
+          {e.subject && <>주인공 동물 {e.subject.ko}({e.subject.en}) · </>}
+          사실 게이트 {e.factGate?.ran ? `실행(${e.factGate.modelKey ?? '—'})` : '안 함(발췌 없음)'}
+          {e.inboxBriefId && <> · 인박스 브리프 <code>{e.inboxBriefHash?.slice(0, 12)}…</code>{e.angle ? ` · 원래 각도 “${e.angle}”` : ''}</>}
+        </p>
+      )}
+      {!!e.styleNotes?.length && (
+        <p className="muted">문체 메모(재작성 1회 뒤에도 남은 항목, 차단 아님): {e.styleNotes.map((n) => STYLE_NOTE[n.split(':')[1] ?? ''] ? `${n.split(':')[0]} ${STYLE_NOTE[n.split(':')[1]!]}` : n).join(' · ')}</p>
+      )}
+      <ol className={s.checklist}>
+        {e.sources.map((x) => <li key={x.ref}>[{x.ref}] <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a> <span className="muted">{x.url}</span>{x.excerpt && <blockquote className="muted">{x.excerpt}</blockquote>}</li>)}
+      </ol>
+      <ul className={s.checklist}>
+        {e.lines.map((l, i) => (
+          <li key={l.sceneId}>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => onSelect(l.sceneId)}>{i + 1}</button>{' '}
+            <Chip>{LINE_PURPOSE[l.purpose] ?? l.purpose}</Chip> {l.text}{' '}
+            {l.sources.map((x) => <a key={x.ref} href={x.url} target="_blank" rel="noopener noreferrer" title={x.title}>[{x.ref}]</a>)}
+            {l.media && <> <Chip tone={l.media === 'KEN_BURNS' ? 'warning' : 'neutral'}>{MEDIA_LABEL[l.media] ?? l.media}</Chip></>}
+            {l.fallback && <span className="muted"> 영상 검수 실패: {l.fallback.codes.join(', ')}</span>}
+            {l.keyframeCheck && !l.keyframeCheck.passed && <span className="muted"> 키프레임: {l.keyframeCheck.codes.join(', ')}</span>}
+            {l.claimVerdict && <> <Chip tone={l.claimVerdict === 'SUPPORTED' ? 'success' : 'danger'} title="비트 주장 대 출처 발췌">주장 {l.claimVerdict === 'SUPPORTED' ? '근거 있음' : l.claimVerdict}</Chip></>}
+            {l.lineFact && <> <Chip tone={l.lineFact === 'SUPPORTED' ? 'success' : 'danger'} title="대사 대 힌트·발췌">대사 {l.lineFact === 'SUPPORTED' ? '근거 있음' : l.lineFact}</Chip></>}
+            {l.grammar && <> <Chip tone={l.grammar === 'OK' ? 'success' : 'warning'} title="로컬 판정 모델의 문법 판정">문법 {l.grammar}</Chip></>}
+            {l.keyframeCheck?.subjectChecked && <> <Chip tone={l.keyframeCheck.passed ? 'success' : 'danger'}>동물 확인</Chip></>}
+          </li>
+        ))}
+      </ul>
+      {e.forbiddenTerms.length > 0 && <p className="muted">금지어: {e.forbiddenTerms.join(', ')}</p>}
+    </div>
+  );
+}
+
 function CaptionEditor({ detail, onSaved }: { detail: ReviewDetail; onSaved: (msg: string) => void }) {
   const [v, setV] = useState(detail.project.caption);
   const [busy, setBusy] = useState(false);
@@ -115,6 +157,7 @@ export function ReviewScreen({ projectId }: { projectId: string }) {
         {player}
         <Timeline scenes={d.scenes} selected={scene} onSelect={setScene} compact />
         <Card><Checklist items={d.checklist.filter((c) => c.status !== 'info')} /></Card>
+        {d.explainer && <Card><ExplainerLines e={d.explainer} onSelect={setScene} /></Card>}
         {d.permissions.feedback && !running && <Card><FeedbackPanel detail={d} scene={selected} onDone={() => after('재생성을 요청했습니다. 기존 승인은 무효가 되었습니다.')} compact /></Card>}
         <Card><ApprovePanel detail={d} watched={watched} mobile onDone={() => after('승인했습니다.')} /></Card>
         <Card><RejectPanel detail={d} onDone={() => after('반려했습니다. 보드의 차단 레인에 표시됩니다.')} /></Card>
@@ -166,6 +209,12 @@ export function ReviewScreen({ projectId }: { projectId: string }) {
         </div>
         <Timeline scenes={d.scenes} selected={scene} onSelect={setScene} />
       </Card>
+      {d.explainer && (
+        <Card>
+          <h2 className="section-title">대사와 출처{d.explainer.factCheckRequired ? ' — 사실 확인 필요' : ''}</h2>
+          <ExplainerLines e={d.explainer} onSelect={setScene} />
+        </Card>
+      )}
       <div className="grid-2">
         <Card>
           {d.permissions.feedback

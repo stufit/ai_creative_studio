@@ -136,6 +136,115 @@
       ]
     }
   },
+  "entertainment_explainer": {
+    "schemaVersion": "2.1",
+    "purpose": "ENTERTAINMENT",
+    "format": "WHAT_IF",
+    "style": "ANIMATION_2D",
+    "executionMode": "LOCAL_ONLY",
+    "durationSec": 25,
+    "aspectRatio": "9:16",
+    "language": "ko-KR",
+    "maxCostKrw": 0,
+    "allowCloudFallback": false,
+    "autoPublish": false,
+    "optimizationGoal": "RETENTION",
+    "variantCount": 1,
+    "input": {
+      "topic": "카피바라는 왜 모두와 친할까 — 카피바라는 왜 모두와 친할까?",
+      "voiceProfileId": "F4",
+      "topicBrief": {
+        "schema": "topic-brief/v1",
+        "variant": "NARRATED_EXPLAINER",
+        "category": "NATURE_ANIMAL",
+        "path": "DIRECT",
+        "title": "카피바라는 왜 모두와 친할까",
+        "hook": "카피바라는 왜 모두와 친할까?",
+        "angle": "초식, 무리 생활, 온순함으로 보는 카피바라의 친화력",
+        "beats": [
+          {
+            "purpose": "HOOK",
+            "intent": "QUESTION",
+            "hint": "새가 등에 올라앉아도 태평한 카피바라",
+            "sourceRefs": [
+              2
+            ]
+          },
+          {
+            "purpose": "FACT",
+            "intent": "CONTEXT",
+            "hint": "카피바라는 현존하는 가장 큰 설치류다",
+            "sourceRefs": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "purpose": "FACT",
+            "intent": "DETAIL",
+            "hint": "주로 풀과 수생식물을 뜯어 먹는 초식동물이다",
+            "sourceRefs": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "purpose": "FACT",
+            "intent": "DETAIL",
+            "hint": "보통 10~20마리가 무리를 지어 함께 산다",
+            "sourceRefs": [
+              1,
+              2
+            ]
+          },
+          {
+            "purpose": "FACT",
+            "intent": "EXAMPLE",
+            "hint": "포식자를 피해 물속에서 최대 5분 동안 숨을 참는다",
+            "sourceRefs": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "purpose": "TWIST",
+            "intent": "REVERSAL",
+            "hint": "새가 등에 앉아 피부의 기생충을 먹어도 대개 무심하다",
+            "sourceRefs": [
+              2
+            ]
+          },
+          {
+            "purpose": "ENDING",
+            "intent": "PAYOFF",
+            "hint": "온순한 초식동물이라 곁에 다른 동물이 있어도 무심한 편이다",
+            "sourceRefs": [
+              1,
+              2
+            ]
+          }
+        ],
+        "forbiddenTerms": [],
+        "factCheckSources": [
+          {
+            "url": "https://ko.wikipedia.org/wiki/카피바라",
+            "title": "카피바라 - 위키백과"
+          },
+          {
+            "url": "https://en.wikipedia.org/wiki/Capybara",
+            "title": "Capybara - Wikipedia"
+          },
+          {
+            "url": "https://animals.sandiegozoo.org/animals/capybara",
+            "title": "Capybara | San Diego Zoo Animals & Plants"
+          }
+        ]
+      }
+    }
+  },
   "entertainment_dance_audio": {
     "schemaVersion": "2.1",
     "purpose": "ENTERTAINMENT",

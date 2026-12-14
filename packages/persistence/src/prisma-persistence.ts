@@ -32,11 +32,11 @@ const conflict = (message: string) => new DomainError('CONFLICT', message, [], '
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 /** Everything on ProjectRecord that has no dedicated column. */
-type Runtime = Pick<ProjectRecord, 'stateReasons' | 'plan' | 'storyboard' | 'scenes' | 'disclosures' | 'caption' | 'renderId' | 'compliance' | 'finalQa' | 'routeAudit' | 'qaRetries' | 'draftScript' | 'nextRenderCause'>;
+type Runtime = Pick<ProjectRecord, 'stateReasons' | 'plan' | 'storyboard' | 'scenes' | 'disclosures' | 'caption' | 'renderId' | 'compliance' | 'finalQa' | 'routeAudit' | 'qaRetries' | 'draftScript' | 'nextRenderCause' | 'explainer'>;
 const runtimeOf = (p: ProjectRecord): Runtime => ({
   stateReasons: p.stateReasons, plan: p.plan, storyboard: p.storyboard, scenes: p.scenes, disclosures: p.disclosures, caption: p.caption,
   renderId: p.renderId, compliance: p.compliance, finalQa: p.finalQa, routeAudit: p.routeAudit, qaRetries: p.qaRetries, draftScript: p.draftScript,
-  nextRenderCause: p.nextRenderCause,
+  nextRenderCause: p.nextRenderCause, explainer: p.explainer,
 });
 /** Library columns of projects (platform web §8.1). */
 const metaOf = (row: { origin: string; title: string | null; conceptDraftId: string | null; automationRuleId: string | null; archivedAt: Date | null; externalJson: unknown }): ProjectMeta => ({
@@ -394,7 +394,7 @@ export class PrismaPersistence implements Persistence {
       stateReasons: rt.stateReasons ?? [], version: row.version, plan: rt.plan, snapshot: opt(row.snapshotJson), snapshotHash: opt(row.snapshotHash),
       storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [], caption: rt.caption ?? '', renderId: rt.renderId,
       approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa, routeAudit: rt.routeAudit ?? [], qaRetries: rt.qaRetries ?? 0,
-      draftScript: rt.draftScript, nextRenderCause: rt.nextRenderCause, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...metaOf(row),
+      draftScript: rt.draftScript, nextRenderCause: rt.nextRenderCause, explainer: rt.explainer, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...metaOf(row),
     };
     s.projects.set(p.id, p); track('project', p.id, p);
 

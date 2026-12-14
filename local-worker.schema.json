@@ -376,6 +376,16 @@
                 "minLength": 1,
                 "maxLength": 32
               }
+            },
+            "forbiddenText": {
+              "description": "QUALITY_CHECK scene check (applevision.scenecheck): terms that must not be read in the picture (the brief's forbidden terms, fixed human-approved text).",
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
             }
           }
         },

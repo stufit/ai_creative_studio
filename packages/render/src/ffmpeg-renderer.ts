@@ -499,7 +499,7 @@ export class FfmpegRenderer implements Renderer {
     await writeBeatFrames({
       dir: framesDir, width: spec.width, height: spec.height, fps: spec.fps, totalFrames, words: wordTimings(voices),
       disclosures: spec.disclosures.map((d) => d.text), tags: beat.tags,
-      cta: spec.cta && beat.ctaAtMs !== null ? { text: spec.cta.text, atMs: beat.ctaAtMs } : null,
+      cta: beat.ctaAtMs !== null && (spec.cta?.text || beat.ctaText) ? { text: spec.cta?.text || beat.ctaText!, atMs: beat.ctaAtMs } : null,
       fonts: { family: fonts.family ?? (fonts.fontFile ? 'Noto Sans KR' : DEFAULT_FONT_FAMILY), fontFile: fonts.fontFile },
     });
     const tmpOut = join(work, 'out.mp4');

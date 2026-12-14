@@ -3,6 +3,7 @@ import type { ApiIssue } from '../../lib/types';
 import type { ConceptRequest, CreateOptions, SupportMatrix } from '../../lib/api-create';
 import { EXECUTION_LABEL, FORMAT_LABEL, PURPOSE_LABEL, STYLE_LABEL } from '../../lib/labels';
 import { Alert, Checkbox, Select, TextArea, TextField } from '../ui';
+import { type BriefDraft, BriefFields, EMPTY_BRIEF, EXPLAINER_DEFAULT_SEC, EXPLAINER_DEFAULT_VOICE, briefFromJson, briefReady, briefToInput } from './BriefFields';
 import s from './create.module.css';
 
 /** Answers shared by the wizard (W05) and the rule form (W13). */
@@ -10,12 +11,21 @@ export interface RequestDraft {
   purpose: string; format: string; style: string; executionMode: string; durationSec: number; maxCostKrw: number; topic: string;
   productVersionId: string; variantId: string; claimIds: string[]; productRenderMode: string; adRecipeId: string; voiceProfileId: string; campaignId: string;
   characterAssetId: string; motionAssetId: string; audioAssetId: string; motionOperation: string;
+  /** ENTERTAINMENT × WHAT_IF (narrated explainer): the script brief. */
+  brief: BriefDraft;
 }
 export const EMPTY_DRAFT: RequestDraft = {
   purpose: '', format: '', style: '', executionMode: 'LOCAL_ONLY', durationSec: 30, maxCostKrw: 0, topic: '',
   productVersionId: '', variantId: '', claimIds: [], productRenderMode: 'LOCKED_COMPOSITE', adRecipeId: '', voiceProfileId: '', campaignId: '',
-  characterAssetId: '', motionAssetId: '', audioAssetId: '', motionOperation: 'TRANSFER',
+  characterAssetId: '', motionAssetId: '', audioAssetId: '', motionOperation: 'TRANSFER', brief: EMPTY_BRIEF,
 };
+export const isExplainer = (d: Pick<RequestDraft, 'purpose' | 'format'>) => d.purpose === 'ENTERTAINMENT' && d.format === 'WHAT_IF';
+/** Step ③ is complete (product, dance assets, or a filled brief). */
+export const subjectReady = (d: RequestDraft): boolean =>
+  isCommercialPurpose(d.purpose) ? !!d.productVersionId : d.format === 'DANCE' ? !!d.characterAssetId && !!d.motionAssetId : isExplainer(d) ? briefReady(d.brief) : true;
+/** Format change: an explainer starts at its default length and voice. */
+export const onFormat = (d: RequestDraft, format: string): Partial<RequestDraft> =>
+  isExplainer({ purpose: d.purpose, format }) ? { format, durationSec: EXPLAINER_DEFAULT_SEC, voiceProfileId: d.voiceProfileId || EXPLAINER_DEFAULT_VOICE } : { format };
 export const isCommercialPurpose = (p: string) => p === 'OWN_PRODUCT' || p === 'AFFILIATE' || p === 'CLIENT_AD';
 export const RENDER_MODE_LABEL: Record<string, string> = { LOCKED_COMPOSITE: '잠금 합성 (제품 픽셀 고정)', STATIC_MOTION: '정적 모션 (촬영 사진 패닝·줌)',
   APPROVED_GENERATIVE: '승인된 생성형 (등록 사진 기반 생성 + 키프레임 검수)',
@@ -26,6 +36,7 @@ export function toRequest(d: RequestDraft): ConceptRequest {
   if (isCommercialPurpose(d.purpose)) Object.assign(input, { productVersionId: d.productVersionId || undefined, variantId: d.variantId || undefined, claimIds: d.claimIds, productRenderMode: d.productRenderMode, campaignId: d.campaignId || undefined });
   if (isCommercialPurpose(d.purpose) && d.productRenderMode === 'APPROVED_GENERATIVE') Object.assign(input, { adRecipeId: d.adRecipeId || undefined, voiceProfileId: d.voiceProfileId || undefined });
   if (d.format === 'DANCE') Object.assign(input, { characterAssetId: d.characterAssetId || undefined, motionAssetId: d.motionAssetId || undefined, motionOperation: d.motionOperation, audioAssetId: d.audioAssetId || undefined });
+  if (isExplainer(d)) Object.assign(input, { topicBrief: briefToInput(d.brief), voiceProfileId: d.voiceProfileId || EXPLAINER_DEFAULT_VOICE });
   return { purpose: d.purpose, format: d.format, style: d.style, executionMode: d.executionMode, durationSec: d.durationSec, maxCostKrw: d.maxCostKrw, topic: d.topic, input };
 }
 export function fromInput(base: Pick<RequestDraft, 'purpose' | 'format' | 'style' | 'executionMode' | 'durationSec' | 'maxCostKrw' | 'topic'>, input: ConceptRequest['input']): RequestDraft {
@@ -33,6 +44,7 @@ export function fromInput(base: Pick<RequestDraft, 'purpose' | 'format' | 'style
     ...EMPTY_DRAFT, ...base, productVersionId: input.productVersionId ?? '', variantId: input.variantId ?? '', claimIds: input.claimIds ?? [],
     productRenderMode: input.productRenderMode ?? 'LOCKED_COMPOSITE', adRecipeId: input.adRecipeId ?? '', voiceProfileId: input.voiceProfileId ?? '', campaignId: input.campaignId ?? '', characterAssetId: input.characterAssetId ?? '', motionAssetId: input.motionAssetId ?? '',
     audioAssetId: input.audioAssetId ?? '', motionOperation: input.motionOperation ?? 'TRANSFER',
+    brief: (input.topicBrief && briefFromJson(JSON.stringify(input.topicBrief))) || EMPTY_BRIEF,
   };
 }
 
@@ -78,7 +90,7 @@ export function FormatStyleFields({ matrix, d, set, issues }: { matrix: SupportM
   const formats = matrix.purposes.find((p) => p.purpose === d.purpose)?.formats ?? [];
   return (
     <div className="grid-2">
-      <Select label="형식" value={d.format} onChange={(e) => set({ format: e.target.value })} error={issueFor(issues, 'format')}>
+      <Select label="형식" value={d.format} onChange={(e) => set(onFormat(d, e.target.value))} error={issueFor(issues, 'format')}>
         <option value="">선택</option>
         {formats.map((f) => <option key={f} value={f}>{FORMAT_LABEL[f] ?? f}</option>)}
       </Select>
@@ -187,6 +199,9 @@ export function SubjectFields({ matrix, options, d, set, issues }: { matrix: Sup
       </div>
     );
   }
+  if (isExplainer(d)) {
+    return <BriefFields brief={d.brief} voice={d.voiceProfileId || EXPLAINER_DEFAULT_VOICE} issues={issues} set={(brief, voice) => set({ brief, ...(voice ? { voiceProfileId: voice } : {}) })} />;
+  }
   return <p className="muted">이 형식은 상품·캐릭터 선택이 필요 없습니다.</p>;
 }
 
@@ -194,7 +209,8 @@ export function SubjectFields({ matrix, options, d, set, issues }: { matrix: Sup
 export function RunFields({ matrix, d, set, issues, budgetLabel = '예산 상한 (원)' }: { matrix: SupportMatrix; d: RequestDraft; set: (p: Partial<RequestDraft>) => void; issues: ApiIssue[]; budgetLabel?: string }) {
   return (
     <div className="stack">
-      <TextArea label="주제" value={d.topic} onChange={(e) => set({ topic: e.target.value })} rows={2} maxLength={1500} error={issueFor(issues, 'topic', 'input.topic')} hint="시안 3종의 공통 주제입니다." />
+      <TextArea label={isExplainer(d) ? '주제 (선택)' : '주제'} value={d.topic} onChange={(e) => set({ topic: e.target.value })} rows={2} maxLength={1500} error={issueFor(issues, 'topic', 'input.topic')}
+        hint={isExplainer(d) ? '비우면 브리프 제목을 씁니다. 설명형 쇼츠는 20–30초입니다.' : '시안 3종의 공통 주제입니다.'} />
       <div className="grid-3">
         <Select label="실행 위치" value={d.executionMode} onChange={(e) => set({ executionMode: e.target.value })} error={issueFor(issues, 'executionMode')}>
           {matrix.executionModes.map((m) => <option key={m} value={m}>{EXECUTION_LABEL[m] ?? m}</option>)}

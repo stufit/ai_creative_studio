@@ -181,6 +181,7 @@ score = 100 × (0.25·velocity + 0.15·strength + 0.10·crossSource + 0.20·form
 - 대본 단계(기존 `SCRIPT`)는 브리프의 `title`·`hook`·`beats`와 형식 골격만 받는다. `factCheckSources`는 사람 검수 화면용이며 프롬프트에 들어가지 않는다. 사실 문장은 대본 모델이 쓰고, 검수 화면(W08)의 체크리스트에 "사실 확인(출처 링크)" 항목을 추가한다. 역사·신화 카테고리는 이 항목 체크 없이는 승인할 수 없다.
 - 게이트 3(대본 저장 시, 결정적): 브리프와 같은 어휘 검사 + `forbiddenTerms`(대소문자·띄어쓰기·초성 변형 포함) + 기존 `UNVERIFIED_PERFORMANCE`류 검사. 실패한 장면만 대사를 비우거나 프로젝트를 `BLOCKED_POLICY`로 둔다. 자동 재생성 규칙(프로젝트당 한 묶음, 실패 장면만, 허용 코드만)은 그대로다.
 - 프로젝트 요청: 지금 계약(`input.topic` ≤1500자)에 `title + hook`을 넣고, 추가형 필드 `input.topicBriefId`(v2.2 제안)로 브리프를 가리킨다. 승인 바인딩(ADR-0010)의 데이터 스냅샷에 브리프 해시를 넣는다.
+- 2026-12-14 구현은 이 절과 다르다: 비트 6~9개, 출처 `{url,title,excerpt}`와 사람이 붙인 비트별 주장, `input.topicBrief`(`inboxBriefId`·`inboxBriefHash`), 주장 판정 모델이 발췌를 본다(대본 프롬프트에는 여전히 없음). 아래 [구현 현황](#구현-현황-pr-7-2026-12-14).
 
 ### 8. 형식: 지금 만들 수 있는 것과 새로 필요한 것
 
@@ -191,7 +192,7 @@ score = 100 × (0.25·velocity + 0.15·strength + 0.10·crossSource + 0.20·form
 | ENTERTAINMENT × COMEDY / SITCOM | 불가(P1-FORMATS) | 중간 | 고정 가상 캐릭터가 시즌·일상 주제에 반응. 캐릭터 시트 승인 필요(ARCH §5) |
 | ENTERTAINMENT × DRAMA | 불가(P1-FORMATS) | 낮음 | 화제 드라마 패러디는 제3자 IP. 만들지 않는다 |
 
-**결정(2026-12-13, 소유자 결정 5): `ENTERTAINMENT × WHAT_IF(NARRATED_EXPLAINER)`를 연다.** 키프레임 기본 경로는 로컬 FLUX(`flux2.klein4b.mlx`)다. 수동 Flow 업로드는 소유자가 품질 부족으로 지정한 카테고리에서만 쓴다(카테고리별 설정 `keyframeSource`: `LOCAL_FLUX` 기본 / `MANUAL_UPLOAD`). 수동 업로드 카테고리의 프로젝트는 키프레임 단계에서 `WAITING_HUMAN`으로 멈추고, 업로드한 이미지는 권리 기록(사람이 Flow로 만든 AI 이미지)과 해시를 남긴다. Flow를 자동 조작하지 않는다(ARCH §1.2). 승인된 Nano Banana는 이 형식의 기본 경로가 아니다. 구현은 별도 작업자가 TT-09로 한다. 매일 영상을 만들려면 이 형식을 실행 매트릭스에 여는 작업(TT-09)이 선행돼야 한다. 그전까지 인박스는 동작하지만 승인 버튼은 "형식 준비 중"으로 막는다(지원 안 되는 조합을 선택지로 보이지 않는 원칙, 플랫폼 웹 원칙 7).
+**결정(2026-12-13, 소유자 결정 5): `ENTERTAINMENT × WHAT_IF(NARRATED_EXPLAINER)`를 연다.** 키프레임 기본 경로는 로컬 FLUX(`flux2.klein4b.mlx`)다. 수동 Flow 업로드는 소유자가 품질 부족으로 지정한 카테고리에서만 쓴다(카테고리별 설정 `keyframeSource`: `LOCAL_FLUX` 기본 / `MANUAL_UPLOAD`). 수동 업로드 카테고리의 프로젝트는 키프레임 단계에서 `WAITING_HUMAN`으로 멈추고, 업로드한 이미지는 권리 기록(사람이 Flow로 만든 AI 이미지)과 해시를 남긴다. Flow를 자동 조작하지 않는다(ARCH §1.2). 승인된 Nano Banana는 이 형식의 기본 경로가 아니다. 구현은 별도 작업자가 TT-09로 한다. 매일 영상을 만들려면 이 형식을 실행 매트릭스에 여는 작업(TT-09)이 선행돼야 한다. 그전까지 인박스는 동작하지만 승인 버튼은 "형식 준비 중"으로 막는다(지원 안 되는 조합을 선택지로 보이지 않는 원칙, 플랫폼 웹 원칙 7). 2026-12-14 PR #7로 TT-09가 로컬 구현돼 이 막힘은 풀렸고, 모션·수동 업로드는 위 표와 다르게 구현됐다([구현 현황](#구현-현황-pr-7-2026-12-14)).
 
 ### 9. 하루 일정과 사람 개입
 
@@ -203,7 +204,8 @@ score = 100 × (0.25·velocity + 0.15·strength + 0.10·crossSource + 0.20·form
 | 10:00 | 상위 10개 각도 생성 `TOPIC_ANGLE` 원격 작업(GPU 1슬롯, 작업당 수십 초 예상, 미실측) | Mac |
 | 완료 시 | 게이트 2 → 최종 점수 → 인박스 `READY`, 알림 "오늘의 주제 10개" | 서버 |
 | 소유자 | 휴대폰에서 후보 카드의 각도를 골라 **승인**(일일 상한 기본 3) | 웹 |
-| 승인 즉시 | 브리프 고정 → 프로젝트 생성 → 예산 예약(로컬 0원) → 생성·QA·렌더 | 서버 + Mac |
+| 승인 즉시 | 브리프 고정(`READY_FOR_FORMAT`) | 서버 |
+| 사람(claim) | 비트별 주장·출처 발췌 첨부 → 출처 게이트 → 프로젝트 생성 → 예산 예약(로컬 0원) → 생성·QA·렌더 (2026-12-14 구현) | 웹 → 서버 + Mac |
 | 소유자 | 최종 렌더 검수·승인(+발행 허가) | 웹 |
 | 슬롯 | 자동화 규칙의 예약 슬롯에 게시 | 서버 |
 | 48시간 뒤 | 미승인 후보 `EXPIRED` | 서버 |
@@ -225,7 +227,8 @@ score = 100 × (0.25·velocity + 0.15·strength + 0.10·crossSource + 0.20·form
 |---|---|---|
 | `GET /v1/topics?date=&tab=ready\|hold\|rejected` | 열람 이상 | 후보 목록. rejected 탭은 코드별 개수와 비성인 항목 라벨만 |
 | `GET /v1/topics/:id` | 열람 이상 | 근거 링크, 소스별 신호, 점수 분해, 게이트 코드, 각도 |
-| `POST /v1/topics/:id/approve {angleId, ruleId?, version}` | OWNER·OPERATOR | 일일 상한·형식 지원 확인 → 브리프 고정 → `concept_drafts`(SELECTED) → 프로젝트. ABSTRACT_ONLY는 OWNER만, 확인 문구 필요 |
+| `POST /v1/topics/:id/approve {angleId, ruleId?, version}` | OWNER·OPERATOR | 일일 상한·형식 지원 확인 → 브리프 고정. ABSTRACT_ONLY는 OWNER만, 확인 문구 필요. (구현: 프로젝트는 만들지 않는다. 아래 claim) |
+| `POST /v1/topic-briefs/:id/claim {title, hook, subject, beats[], factCheckSources[]}` | OWNER·OPERATOR | 2026-12-14 추가. 일일 생성 상한·계약 스키마·출처 게이트 → `concept_drafts`(SELECTED) → 프로젝트, 브리프 `CONSUMED`. 실패하면 422와 이슈 목록, 브리프는 그대로 |
 | `POST /v1/topics/:id/angles/regenerate` | OWNER·OPERATOR | 후보당 하루 2회, 원격 작업 1개 |
 | `POST /v1/topics/:id/dismiss {reasonCode}` | OWNER·OPERATOR | |
 | `POST /v1/topics/:id/hold/classify {category}` | OWNER | HOLD 후보를 허용 카테고리로 지정(게이트 1·2 재실행) |
@@ -294,12 +297,25 @@ score = 100 × (0.25·velocity + 0.15·strength + 0.10·crossSource + 0.20·form
 
 게이트가 막은 대표 사례(이름은 저장소에 남기지 않고 코드만 적는다): 프리미어리그·라리가 경기 4건 `LIVE_EVENT_FOOTAGE`, 대법관 관련 검색어와 정치인 문서 다수 `POLITICS_ELECTION`, 12·12 군사 반란(기념일)·현대 민주화 운동 `POLITICS_ELECTION`, 레버리지 ETF·사모펀드 인수 `FINANCIAL_CLAIM`, 가수의 이혼 고백 `REAL_PERSON_PRIVATE_LIFE`, 홀로코스트·9·11 테러·집단 자살·연쇄 살인 문서 `TRAGEDY_DISASTER`, 성 관련 문서 25건 `ADULT`, 방영 중 드라마 문서 `COPYRIGHTED_MEDIA`(주제만 가능), 연예인·운동선수 문서 89건 `REAL_PERSON`(주제만 가능).
 
+## 구현 현황 (PR #7, 2026-12-14)
+
+PR #7(`stufit/feat-narrated-explainer`)이 TT-09·TT-10·TT-14를 로컬로 구현했다. 위 설계와 다른 점:
+
+- **승인과 생성 분리**: 승인은 브리프만 고정한다(`READY_FOR_FORMAT`, 형식이 닫혀 있으면 `WAITING_FORMAT`). 생성은 `POST /v1/topic-briefs/:id/claim`이다. 사람이 제목·훅·주인공 `{ko,en}`·비트 6~9개(주장)·출처 `{url,title,excerpt}`를 붙이고, 서버가 결정적 출처 게이트(발췌·숫자·최상급·주인공)를 돌려 통과하면 시안 SELECTED + 프로젝트 1개를 만든다. 실패하면 422 `FACT_SOURCES_INSUFFICIENT`/`BRIEF_INVALID`이고 프로젝트는 없다. YouTube 영상 링크는 사실 출처가 아니다.
+- **브리프 연결**: `input.topicBriefId` 대신 프로젝트 브리프에 `input.topicBrief`를 넣고 `inboxBriefId`·`inboxBriefHash`로 인박스 브리프를 가리킨다. 승인 바인딩 스냅샷에 브리프 해시가 들어간다.
+- **사실 게이트**: 엔진이 대본 전에 주장 판정 모델(`qwen35.9b.mlx.judge`, enum 응답)로 각 주장이 발췌에 있는지 다시 본다. SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`. 대본 뒤에는 문장 판정(사실·문법 enum)과 한국어 규칙을 본다. 출처 텍스트는 판정 모델에만 가고 대본 프롬프트에는 들어가지 않는다. 검수 화면은 역사·신화(또는 발췌 없는 주제)에 "사실 확인" 체크를 요구한다(없으면 409 `FACT_CHECK_REQUIRED`).
+- **형식 골격**: 25초 5비트 대신 20~30초(기본 25) 6~9비트. 엔진이 비트마다 숏(구도·카메라 움직임)을 정하고 키프레임은 로컬 FLUX(`flux2.klein4b.mlx`)다.
+- **모션**: §8 표의 "정지 이미지 패닝·줌 기본, LTX는 빈 장소 샷 1개 이하, 사람·동물은 LTX 금지"와 달리 작업 지시대로 **비트마다 LTX Q8 클립**을 만들고, 클립 검사가 실패한 비트만 켄 번스로 대체한다. 주인공 동물은 종 검사(`qwen35.9b.mlx.quality`, `SUBJECT_MISMATCH`)로 확인한다. claim의 주인공은 동물 `{ko,en}`이다.
+- **수동 Flow 업로드**: 카테고리별 `keyframeSource=MANUAL_UPLOAD`는 아직 없다(모든 카테고리가 로컬 FLUX).
+- **생성 상한**: 기본 2(`ACS_TOPIC_DAILY_GENERATIONS`는 시험 스택용). 키프레임·클립 작업(`IMAGE_GENERATE`·`IMAGE_EDIT`·`IMAGE_TO_VIDEO`·`MOTION_TRANSFER`)을 하나도 시작하지 않고 `FAILED`/`BLOCKED_*`로 끝난 claim은 세지 않는다(소유자 결정 2026-12-14).
+- **소스**: YouTube Data API 하나만(TT-08 일부). 나머지 소스·Wikidata 게이트·원격 `TOPIC_ANGLE`은 후속이다. 상세는 [TREND_TOPICS_YOUTUBE](../TREND_TOPICS_YOUTUBE.md), [SCENE_QUALITY](../SCENE_QUALITY.md) "설명형 쇼츠".
+
 ## 결과
 
 - 소유자는 매일 아침 휴대폰으로 오늘의 주제 10개를 보고 1~3개를 누른다. 그 뒤는 지금의 생성·검수·승인·예약 흐름이다.
 - 무료·키 없는 소스(Trends RSS, 위키, Wikidata, 캘린더)만으로 인박스가 동작한다. 무료 키 2개(YouTube Data API, Naver DataLab)를 만들면 검증 신호가 붙는다. 유료 소스는 없다.
 - 외부 트렌드 텍스트는 사람 화면의 근거로만 쓰이고 모델 프롬프트에 들어가지 않는다. 모델 입력은 라벨·카테고리·CC0 설명·형식뿐이다.
-- 실제 매일 생산은 새 형식(`WHAT_IF/NARRATED_EXPLAINER`)에 달려 있다. 그전까지 이 단계는 주제 기록·학습 데이터만 만든다.
+- 실제 매일 생산은 새 형식(`WHAT_IF/NARRATED_EXPLAINER`)에 달려 있다. 그전까지 이 단계는 주제 기록·학습 데이터만 만든다. (2026-12-14: 형식이 로컬 구현돼 승인 → claim → 영상까지 실기 2편이 돌았다. 다만 claim마다 사람이 출처 발췌를 붙여야 한다.)
 - 위험: Trends RSS가 문서화되지 않은 피드라는 점, 위키 신호가 인물·사극에 치우친다는 점(주제 다양성은 캘린더와 YouTube 검증으로 보완), 로컬 9B의 역사 사실 오류(사람 사실 확인으로 막음), 게이트 누수·과잉 차단(허용 목록 기본 + 사람 승인).
 
 ## 소유자 결정 (2026-12-13)
@@ -316,5 +332,5 @@ score = 100 × (0.25·velocity + 0.15·strength + 0.10·crossSource + 0.20·form
 3. **Naver DataLab 키 (소유자 작업)**: NAVER API HUB에서 애플리케이션 등록 → 데이터랩(검색어 트렌드) 선택 → 클라이언트 ID·시크릿. 콘솔에서 한도·단가·약관을 확인한 뒤 켠다. 시작 가정: 키 없음 → `NAVER_DATALAB` `DISABLED`. 종량제 단가가 0이 아니면 켜기 전에 다시 묻는다.
 4. **Google Trends API 알파 신청 (소유자 작업)**: 무료, 선정 보장 없음. 시작 가정: 신청 전, RSS만 사용.
 6. **허용 카테고리와 ABSTRACTED 경로**: 시작 가정: §5의 초기 목록을 쓰고, 실존 인물·브랜드·작품에서 나온 "주제만" 경로는 OWNER 승인일 때만 허용.
-7. **하루 수량**: 시작 가정: 인박스 10개, 승인 상한 3, 생성 상한 2. Mac 실측 뒤 조정.
+7. **하루 수량**: 시작 가정: 인박스 10개, 승인 상한 3, 생성 상한 2. Mac 실측 뒤 조정. (소유자 결정 2026-12-14: 키프레임·클립 작업을 하나도 시작하지 않고 실패·막힘으로 끝난 claim은 생성 상한에 세지 않는다.)
 9. **제외 소스**: 시작 가정: X, Reddit, Instagram 해시태그, 언론사 RSS 제외 유지.

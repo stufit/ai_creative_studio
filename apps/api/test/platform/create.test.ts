@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { platformApp } from './helpers';
+
+const EXAMPLES = JSON.parse(readFileSync(join(__dirname, '../../../../project.examples.json'), 'utf8')) as Record<string, { input: { topicBrief: Record<string, unknown> } }>;
+const BRIEF = EXAMPLES.entertainment_explainer!.input.topicBrief;
+const EXPLAINER = { purpose: 'ENTERTAINMENT', format: 'WHAT_IF', style: 'ANIMATION_2D', executionMode: 'LOCAL_ONLY', maxCostKrw: 0, input: { topicBrief: BRIEF } };
 
 const PRODUCT = { purpose: 'OWN_PRODUCT', format: 'PRODUCT_SHOWCASE', style: 'CINEMATIC', executionMode: 'LOCAL_ONLY', durationSec: 30, maxCostKrw: 3000, topic: '가죽 이어폰 케이스 소개', input: { productVersionId: 'pv_demo', productRenderMode: 'LOCKED_COMPOSITE' } };
 const DANCE = { purpose: 'ENTERTAINMENT', format: 'DANCE', style: 'ANIMATION_3D', executionMode: 'LOCAL_ONLY', durationSec: 20, maxCostKrw: 0, topic: '주간 댄스 쇼츠', input: { characterAssetId: 'char_demo', motionAssetId: 'motion_demo' } };
@@ -107,6 +113,35 @@ describe('platform create: concepts (W05) and automation rules (W13)', () => {
     expect(d.script.scenes).toHaveLength(14);
     expect(d.script.scenes.every((x) => x.product && !x.locked)).toBe(true);
     expect(d.request).toMatchObject({ adRecipeId: 'osmo-pocket4-concept1', voiceProfileId: 'M1', productRenderMode: 'APPROVED_GENERATIVE' });
+  });
+
+  it('WHAT_IF is made from a topic brief: 25 s and voice F4 by default, one fixed concept of the brief, brief problems refused', async () => {
+    const g = await concepts(EXPLAINER);
+    const d = g.drafts[0]! as unknown as { script: { title: string; hook: string; scenes: { purpose: string; product: boolean; toSec: number }[]; notes: string[] }; request: { durationSec: number; voiceProfileId: string; topic: string; topicBrief: { title: string } } };
+    expect(d.request).toMatchObject({ durationSec: 25, voiceProfileId: 'F4', topic: BRIEF.title, topicBrief: { title: BRIEF.title } });
+    expect(d.script).toMatchObject({ title: BRIEF.title, hook: BRIEF.hook });
+    expect(d.script.scenes.map((x) => x.purpose)).toEqual(['HOOK', 'SETUP', 'SETUP', 'SETUP', 'SETUP', 'TWIST', 'ENDING', 'CTA']);
+    expect(d.script.scenes.at(-1)!.toSec).toBe(25);
+    expect(d.script.scenes.every((x) => !x.product)).toBe(true);
+    expect(g.drafts.map((x) => x.script)).toEqual([d.script, d.script, d.script]);
+    const selected = await t.http().post(`/v1/concepts/${g.drafts[0]!.id}/select`).set('Cookie', op);
+    expect(selected.status).toBe(200);
+    const p = await t.studio.getProject({ userId: 'user_operator', workspaceId: 'ws_demo' }, selected.body.projectId);
+    expect(p.request.input.topicBrief).toEqual(BRIEF);
+
+    const refused = async (body: object) => {
+      const r = await t.http().post('/v1/concepts').set('Cookie', op).send(body);
+      expect(r.status).toBe(422);
+      return (r.body.issues as { path: string; message: string }[]);
+    };
+    expect((await refused({ ...EXPLAINER, input: {} }))[0]!.path).toMatch(/^input\.topicBrief/);
+    expect(await refused({ ...EXPLAINER, durationSec: 40 })).toEqual(expect.arrayContaining([{ path: 'input.topicBrief', message: 'BRIEF_DURATION:40' }]));
+    expect(await refused({ ...EXPLAINER, input: { topicBrief: BRIEF, voiceProfileId: 'X9' } })).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'input.voiceProfileId' })]));
+    const beats = BRIEF.beats as { purpose: string; sourceRefs?: number[] }[];
+    const unsourced = { ...BRIEF, beats: beats.map((b, i) => (i === 1 ? { ...b, sourceRefs: undefined } : b)) };
+    expect(await refused({ ...EXPLAINER, input: { topicBrief: unsourced } })).toEqual(expect.arrayContaining([{ path: 'input.topicBrief', message: 'BRIEF_FACT_WITHOUT_SOURCE:2' }]));
+    const http = { ...BRIEF, factCheckSources: [{ url: 'http://example.com/a', title: 'x' }] };
+    expect((await refused({ ...EXPLAINER, input: { topicBrief: http } }))[0]!.path).toMatch(/^input\.topicBrief\.factCheckSources/);
   });
 
   it('viewer reads but cannot create, select or change rules (403); anonymous is 401', async () => {

@@ -19,6 +19,8 @@ export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: Revi
   const [at, setAt] = useState('');
   const [confirmWatched, setConfirmWatched] = useState(false);
   const [grantPublish, setGrantPublish] = useState(true);
+  const [factChecked, setFactChecked] = useState(false);
+  const needsFactCheck = !!detail.explainer?.factCheckRequired;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (!watched) setConfirmWatched(false); }, [watched]);
@@ -49,7 +51,7 @@ export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: Revi
     return <p className="muted">{rejected ? '반려된 영상이라 승인할 수 없습니다.' : `지금은 승인할 수 없습니다: ${detail.approvable.blockers.map(label).join(', ')}`}</p>;
   }
   const blocked = detail.channels.filter((c) => !c.rightsAllowed);
-  const ready = watched && (mobile || confirmWatched) && channels.length > 0;
+  const ready = watched && (mobile || confirmWatched) && channels.length > 0 && (!needsFactCheck || factChecked);
   const approve = async () => {
     setBusy(true); setError(null);
     try {
@@ -57,7 +59,7 @@ export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: Revi
       const api = detail.channels.filter((c) => channels.includes(c.id) && c.publishMode === 'API').map((c) => c.id);
       await reviewApi.approve(detail.project.id, {
         renderId: detail.render!.id, channelIds: channels, scheduleAt: iso ? Object.fromEntries(api.map((c) => [c, iso])) : undefined,
-        checklist: { watchedToEnd: watched }, grantPublish: detail.permissions.grantPublish ? grantPublish : undefined,
+        checklist: { watchedToEnd: watched, ...(needsFactCheck ? { factChecked } : {}) }, grantPublish: detail.permissions.grantPublish ? grantPublish : undefined,
       });
       onDone();
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
@@ -96,6 +98,7 @@ export function ApprovePanel({ detail, watched, mobile, onDone }: { detail: Revi
         </table>
       )}
       {!mobile && <Checkbox label="끝까지 재생함" hint={watched ? undefined : '플레이어에서 끝까지 재생하면 선택할 수 있습니다'} disabled={!watched} checked={confirmWatched} onChange={(e) => setConfirmWatched(e.target.checked)} />}
+      {needsFactCheck && <Checkbox label="사실 확인함 — 대사를 출처와 대조했습니다" hint="역사·신화 주제는 이 확인 없이 승인할 수 없습니다" checked={factChecked} onChange={(e) => setFactChecked(e.target.checked)} />}
       {detail.permissions.grantPublish && <Checkbox label="공개 발행 허가 포함 (소유자)" checked={grantPublish} onChange={(e) => setGrantPublish(e.target.checked)} />}
       {error && <Alert tone="danger">{error}</Alert>}
       <Button block={mobile} onClick={approve} loading={busy} disabled={!ready}>{at ? '승인하고 예약' : '승인'}</Button>

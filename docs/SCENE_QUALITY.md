@@ -1,6 +1,6 @@
 # 장면 품질과 부분 재생성
 
-자동 제작의 `plan → generate / motion → scene_qa → render` 흐름에 적용한다. 현재 실행 가능한 프로젝트는 예능 댄스 쇼츠와 자사 제품 쇼케이스·미니어처 광고다. 새 제작 형식의 지원 여부는 실행 매트릭스에서 관리한다.
+자동 제작의 `plan → generate / motion → scene_qa → render` 흐름에 적용한다. 현재 실행 가능한 프로젝트는 예능 댄스 쇼츠, 설명형 쇼츠(`ENTERTAINMENT × WHAT_IF`, `NARRATED_EXPLAINER`)와 자사 제품 쇼케이스·미니어처 광고다. 새 제작 형식의 지원 여부는 실행 매트릭스에서 관리한다.
 
 ## 생성 지시와 시각 QA
 
@@ -118,6 +118,130 @@ Qwen 3.5 9B 시각 QA는 사람이 통과시킨 키프레임 15장을 전부(프
 - 버린 클립 s08·s12a·s13(kf13_g 시드 42)과 kf13 시드 43~46 후보는 모두 통과한다. 이야기 때문에 버렸거나 육안으로 제품이 안정된 클립이다.
 
 측정 원자료와 대조군 영상은 `~/AIStudio/cache/v2-ad/clipcheck`, `~/AIStudio/cache/v2-ad/sceneqa/ctl`에 있다(저장소에 넣지 않는다).
+
+### 설명형 쇼츠 (ENTERTAINMENT × WHAT_IF, NARRATED_EXPLAINER)
+
+입력은 사람이 승인한 주제 브리프 `topic-brief/v1`(`project.input.topicBrief`, `packages/contracts/src/topic-brief.ts`)다. 엔진 코드는 `packages/orchestrator/src/explainer`에 있다.
+
+- **골격**: 엔진이 정한다(`explainerSkeleton`). 브리프 비트 순서는 훅 → 사실·반전 4–7개 → 결론이고, CTA는 엔진이 붙인다. 훅 0–2초(화면에 질문), CTA 2.5초(고정 문구 "매일 상식, 팔로우하고 받아 보세요!"), 나머지는 비트에 고르게 나눈다. 길이는 20–30초, 기본 25초다.
+- **대본**: `qwen35.9b.mlx`가 비트마다 `narration`(한국어 한 줄)과 `visual`(영어 그림 설명) 두 칸만 채운다(`explainerFillPrompt`). 프롬프트에는 브리프의 구조화 필드만 데이터로 들어가고 출처 URL·제목은 들어가지 않는다. 비트별 검사(`beatIssues`): 음절 상한(비트 길이 × 7.5음절/초; 실측 8.7음절/초 아래. 처음 둔 5.5는 실기 첫 실행에서 힌트를 그대로 옮긴 20–26음절 줄을 모두 막았다), 주제 게이트(TOPIC_GATE), 브리프 금지어(정규화·초성 포함), 그림 설명의 글자·로고·실존 인물 요청과 비영어(`VISUAL_NOT_ENGLISH`; 같은 실행에서 Qwen이 그림 설명을 한국어로 썼다). 실패한 비트만 고정 수정 문장(`SCRIPT_REPAIR`)으로 한 번 더 채우고, 통과한 비트는 유지한다. 그래도 실패하면 `BLOCKED_POLICY`(`EXPLAINER_SCRIPT:<장면>:<코드>`)다.
+- **음성**: Supertonic 3(`supertonic3.ko`, F4, 속도 1.3). 줄마다 Whisper(`whisper.local`)로 되받아 CER 0.1 이하만 받는다(시드 0–9, 광고 레시피와 같은 10개. 시드 0–5로는 실기 두 번째 실행의 s02 "카피바라는 현존하는 가장 큰 설치류입니다"가 모두 음절 탈락으로 실패했다. 실패 사유에는 가장 좋은 CER을 남긴다). 비교 전에 양쪽의 고유어 수("열 마리", "다섯 분")를 숫자로 바꾼다(`spokenCounts`). Whisper는 수를 숫자로 적어, 세 번째 실행에서 s04 "보통 열 마리에서 스무 마리가…"의 정확한 테이크 10개가 모두 CER 0.18로 떨어졌다. 받은 테이크 길이로 장면을 다시 나눈다(`retime`, 총 길이 유지, 훅 2.0–3.5초). 어느 줄이 슬롯에 들어가지 않으면 그림을 만들기 전에 실패한다.
+- **그림**: 비트마다 FLUX(`flux2.klein4b.mlx`, 704×1280) 키프레임을 고정 일러스트 템플릿으로 만든다(제품 참조 없음, 실존 인물·로고·글자 없음). 키프레임은 결정적 검사(`applevision.scenecheck`, 아래)로 `FOREIGN_TEXT`를 보고, 실패하면 다음 시드(7, 107, 207)로 바꾼다. 통과한 키프레임에서 LTX Q8(`ltx25.mlx.q8`, 704×1280, 24fps, ≤5초) 클립을 만든다. 슬롯이 5초보다 길면 최대 1.6배 늦추거나 마지막 부분을 잡는다.
+- **장면 QA**: 클립은 결정적 검사로만 본다. 코드는 `MOTION_DISCONTINUITY`(점프 컷, 지속 역방향 흐름; 광고 클립 검사와 같은 기준 0.40 / 0.48)와 `FOREIGN_TEXT`(브랜드 목록 또는 브리프 금지어 중 영문 항목이 OCR로 읽힘)다. 제품 검사는 적용하지 않는다. 검수 모델 자유 텍스트는 없다.
+- **재생성**: 실패 클립만 한 묶음으로 다시 만든다(프로젝트당 1회, `MAX_QA_RETRIES_PER_PROJECT`). 수정 지시는 허용 코드의 고정 문장만 쓴다. `FOREIGN_TEXT`면 키프레임부터 다시 만든다. 통과한 장면, 대사·음성·자막은 다시 호출하지 않는다.
+- **켄 번스 대체**: 재시도 뒤에도 실패한 비트는 그 비트의 (검사를 통과한) 키프레임 정지 화면에 줌 이동을 걸어 쓴다. 장면 상태에 `fallback {kind: KEN_BURNS, codes, clipSha256, generationNo}`를 남기고 감사 이벤트 `scene.ken_burns_fallback`을 기록하며, 검수 화면의 대사·출처 카드와 체크리스트("정지 화면 대체")에 표시한다. 검사 응답을 판정할 수 없으면 대체하지 않고 `SCENE_QA_UNAVAILABLE:<장면>`으로 실패한다.
+- **편집**: 비트 편집(`EditSpec.beat`), 단어 자막(훅 질문은 자막으로 한 번만), 컷마다 whoosh, 결론 ding, CTA pop, BGM `lofi-up-sting-120`(gain 0.2), AI 생성 고지.
+- **검수·승인**: 검수 화면은 줄마다 그 비트의 출처 링크, 클립/켄 번스 여부, 실패 코드를 보여준다. `HISTORY`·`MYTH_FOLKLORE` 브리프는 "사실 확인함" 체크 없이 승인할 수 없다(409 `FACT_CHECK_REQUIRED`). 브리프 해시(`topicBriefHash`)는 승인 바인딩 스냅샷에 들어간다.
+
+#### 설명형 사실·문장·종 검사 (2026-12-14)
+
+카피바라 실행에서 사람이 잡은 결함(s02 햄스터, s05 수달, "십 마리에서 스물 마리")과 인박스 각도의 사실 오류를 생성 전·중에 막는다. 코드는 `packages/orchestrator/src/explainer/facts.ts`다.
+
+- **출처 게이트(결정적, `sourceGateIssues`)**: 출처마다 원문 발췌 `excerpt`(최대 600자)를 받을 수 있다. 훅이 아닌 비트의 주장에 든 수(고유어 수는 숫자로 바꿔 비교)와 최상급 낱말("가장", "최대" 등)은 그 비트가 가리키는 출처의 발췌에 그대로 있어야 한다(`CLAIM_NUMBER_NOT_IN_SOURCE`, `CLAIM_SUPERLATIVE_NOT_IN_SOURCE`). 인박스에서 온 브리프(`inboxBriefId`)는 사실 비트마다 발췌가 있어야 하고(`CLAIM_WITHOUT_EXCERPT`), 주인공 동물 이름이 발췌에 나와야 한다(`SUBJECT_NOT_IN_SOURCES`). 실패하면 프로젝트를 만들지 않는다(claim 422 `FACT_SOURCES_INSUFFICIENT`, 엔진 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`).
+- **주장 판정(대본 전, `qwen35.9b.mlx.judge`)**: 온도 0, 시드 0. 비트별 주장과 그 비트의 발췌만 데이터로 넣고 답은 열거값(`SUPPORTED|NOT_IN_SOURCE|CONTRADICTED`)만 받는다. 하나라도 SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`로 멈추고 사람이 본다(생성하지 않음). 답을 읽을 수 없으면 `FAILED FACT_CHECK_UNAVAILABLE`이다. 발췌가 없는 위저드 브리프는 판정을 건너뛰고(`factCheck.ran=false`) 검수 화면에서 "사실 확인함"이 필수가 된다.
+- **대사 판정(채우기 뒤)**: 결정적 검사를 통과한 새 줄만 같은 판정 모델로 본다. 사실(`SUPPORTED|NOT_IN_SOURCE|CONTRADICTED`)과 문법(`OK|PARTICLE|COUNTER|ENDING|WORD_CHOICE|AWKWARD`) 열거값만 쓰고, 실패는 `NARRATION_NOT_IN_SOURCE`, `NARRATION_CONTRADICTS_SOURCE`, `GRAMMAR_*` 코드로 바꿔 기존 고정 수정 문장 재시도(실패 비트만 1회)에 넣는다. 모델 자유 텍스트는 프롬프트로 돌아가지 않는다.
+- **한국어 결정적 규칙(`koreanGrammarIssues`)**: 고유어 단위(마리·명·개·살 등) 앞의 한자어 수("십 마리", `GRAMMAR_COUNTER`), 받침에 맞지 않는 조사(를/와/으로, `GRAMMAR_PARTICLE`), 같은 어절 반복(`GRAMMAR_REPEAT`).
+- **종 일치(`qwen35.9b.mlx.quality`, 루브릭 `EXPLAINER_SUBJECT`)**: 브리프 `subject {ko, en}`(인박스 NATURE_ANIMAL은 필수)를 그림 프롬프트와 채우기 프롬프트에 넣고, 그림 설명에 영어 이름이 없으면 `VISUAL_SUBJECT_MISSING`이다. 키프레임은 OCR 검사 통과 뒤 고정 프롬프트(종의 특징과 헷갈리는 동물 목록)로 비전 모델에 묻는다. `SUBJECT_MISMATCH`면 다음 시드, 답을 읽을 수 없으면 `KEYFRAME_SUBJECT_CHECK_UNAVAILABLE`이다. 클립도 같은 질문을 하고, 재생성 수정 지시는 `SUBJECT_SHAPE_DRIFT` 고정 문장을 쓴다. 보정: 카피바라 실행 키프레임에서 s01·s04 통과(subjectMatch 5), s02(햄스터형)·s05(수달형) `SUBJECT_MISMATCH`, 장당 약 8초·6.5 GB. Apple Vision 분류(`VNClassifyImageRequest`)는 카피바라 라벨이 없고 일러스트에 약해 쓰지 않았다.
+- **검수 화면**: 줄마다 주장 판정, 대사 판정, 문법, 동물 확인 칩과 출처 발췌를 보여주고, 체크리스트에 사실 게이트·종 확인을 둔다.
+
+#### 설명형 문체·장면 다양성 (2026-12-14)
+
+고양이 실행 검수에서 사람이 본 네 가지 결함을 고쳤다. 대사가 힌트를 그대로 읽었고, s05–s08이 같은 배경의 같은 고양이였고, 훅 질문이 두 번 나왔고, "32 개"처럼 띄어 썼다.
+
+- **자기 말로 다시 쓰기**: 채우기 프롬프트는 힌트의 요점을 해설자가 시청자에게 말하듯 다시 쓰게 한다. 어순과 대화체 어미(-요, -죠, -거든요)를 바꾸고 앞 줄과 잇게 한다. 힌트에 없는 사실, 수, 비교, 정도 부사(훨씬, 아주, 정말)는 여전히 금지다. 결정적 검사 `NARRATION_COPIES_HINT`(한글·숫자 2-그램 Dice ≥ 0.75)가 고정 수정 문장으로 1회 다시 쓰게 한다. 출처 게이트는 그대로다: 다시 쓴 줄도 결정적 검사와 대사 판정(사실·문법)을 다시 거친다.
+- **스타일 코드는 막지 않는다**: `NARRATION_COPIES_HINT`, `VISUAL_REPEATS_SHOT`, `VISUAL_SETTING_MISSING`은 소프트 코드(`SOFT_SCRIPT_CODES`)다. 수정 뒤에도 남으면 그 줄을 그대로 쓰고 `explainer.styleNotes`와 검수 화면 "문체 메모"에 남긴다. 스타일 때문에 고친 줄이 하드 실패(예: 힌트에 없는 최상급 "제일", 음절 초과, 대사 판정 NOT_IN_SOURCE)를 새로 만들면 이미 검사를 통과한 앞의 줄로 되돌린다.
+- **장면 다양성**: 엔진이 비트마다 숏을 정한다(`SHOT_PLAN`, `shotOf`). 훅은 미디엄 숏이고 나머지 비트는 와이드, 클로즈업, 전신 동작, 로우 앵글, 측면, 하이 앵글을 돌아가며 쓴다. 키프레임 프롬프트의 구도와 LTX 카메라 움직임(밀기·팬·추적·틸트·당기기)이 숏마다 다르다. 고정 문장이고 모델 텍스트는 아니다. 예전 템플릿의 "주인공을 크게 가운데" 문구가 모든 장면을 같은 구도로 만들었다. 채우기 프롬프트는 비트의 숏을 데이터로 주고 장소와 동작을 비트마다 다르게 쓰게 한다. 결정적 검사(`shotVarietyIssues`) 두 가지:
+  - `VISUAL_SETTING_MISSING`: 장소 낱말이 없음. 클로즈업은 제외한다. 고양이 실행의 s05–s07이 여기에 걸린다.
+  - `VISUAL_REPEATS_SHOT`: 앞 비트와 내용 낱말 Jaccard ≥ 0.5이거나 바로 앞 비트와 장소가 같음.
+
+  종 일치 검사는 모든 숏에 그대로 적용된다. 와이드 숏도 "주인공이 전경에 또렷이"로 둔다.
+- **훅은 한 번만**: 훅 질문은 자막으로만 나온다. 상단 태그를 없앴다(`tags: []`).
+- **수와 단위 붙여 쓰기**: 대사와 자막에서 숫자와 단위·수량 단위 사이의 공백을 지운다(`tidyNarration`: "32 개" → "32개", "8 km" → "8km"). 프롬프트도 붙여 쓰게 한다.
+
+#### 인박스 → 설명형 실기 검증 (M1 Max 64 GB, 2026-12-14)
+
+격리 스택(API 4210, 웹 3210, 추론 8290, DB `acs_explainer_inbox`)에 오늘의 인박스 데이터를 읽기 전용으로 복사하고, 헤드리스 Chrome(`scripts/explainer-flow.mjs --inbox`)으로 주제 승인 → 출처 붙인 claim → REVIEW_REQUIRED → 검수 재생을 돌렸다.
+
+- **호랑이**: 발췌 없는 claim은 422로 거부됐다. 출처를 붙인 claim은 주장 판정 6/6 SUPPORTED였다. 첫 대사 판정이 s02("살아있는" ↔ 발췌 "현존하는", NOT_IN_SOURCE)와 s06(AWKWARD)을 돌려보냈고 두 비트만 다시 채웠다. 두 번째 판정 답이 `lines` 대신 입력을 베낀 `items`로 와서 `FAILED NARRATION_CHECK_UNAVAILABLE`이 됐다. 이후 읽기를 고쳤다(열거값만 읽음). 매체는 만들지 않았다.
+- **판다**: "95%"(발췌는 99%) claim은 `CLAIM_NUMBER_NOT_IN_SOURCE`로 거부됐다. 출처를 붙인 claim은 판정을 통과했지만 s04 힌트가 26음절(슬롯 상한 25)이었다. Qwen이 힌트를 거의 그대로 옮겨 수정 뒤에도 `BLOCKED_POLICY EXPLAINER_SCRIPT:s04:LINE_TOO_LONG`이 됐다. 수정 채우기는 통과한 줄도 바꿔 썼지만(s05 "百分之九十九") 엔진은 실패 비트만 받아 s05는 그대로였다. 교훈: claim 전에 힌트를 슬롯 음절 상한과 대조한다(이번 실행은 `explainerSkeleton`으로 미리 확인했다).
+- **고양이** (프로젝트 ff3926b5): "6배" claim은 거부됐다. 출처 5개(위키백과 고양이 발췌)를 붙인 claim은 주장 판정 6/6 SUPPORTED, 첫 채우기 6줄 모두 대사 판정 SUPPORTED·문법 OK였다(재시도 0). 키프레임 7개 모두 첫 시드(7)에서 OCR과 종 일치를 통과했다. 클립 7개도 OCR·움직임·종 일치를 통과했다(재생성 0, 켄 번스 0). TTS 15테이크, CER 통과. 3,931초 만에 REVIEW_REQUIRED가 됐고 검수 화면에서 끝까지 재생됐다(1080×1920, 30fps, 25.0초, H.264/AAC).
+- 이 실행에 한해 claim 하루 상한을 `ACS_TOPIC_DAILY_GENERATIONS=3`으로 올렸다(조정자 결정). 앞의 두 claim이 매체 생성 전에 끝났기 때문이다.
+
+| 단계 | 프로필 | 작업 수 | 합계(초) | 최대 메모리 | 메모리 압력 | 스왑(MB) |
+|---|---|---|---|---|---|---|
+| 주장·대사 판정 | qwen35.9b.mlx.judge | 2 | 27.6 | MLX 5.6 GiB | NORMAL | 8,946 |
+| 대본 | qwen35.9b.mlx | 1 | 23.6 | MLX 5.8 GiB | NORMAL | 8,938 |
+| 음성 | supertonic3.ko | 15 | 87.5 | RSS 0.5 GiB | NORMAL | 8,938 |
+| 음성 왕복 | whisper.local | 15 | 146.6 | MLX 2.3 GiB | NORMAL | 8,938 |
+| 키프레임 | flux2.klein4b.mlx | 7 | 253.2 | MLX 5.0 GiB | NORMAL | 8,922 |
+| 장면 검사(OCR·움직임) | applevision.scenecheck | 14 | 63.4 | RSS 0.28 GiB | NORMAL | 8,922 |
+| 종 일치(키프레임 7 + 클립 7) | qwen35.9b.mlx.quality | 14 | 245.5 | MLX 6.7 GiB | NORMAL | 8,922 |
+| 클립 | ltx25.mlx.q8 704×1280 | 7 | 2,013.8 | MLX 31.6 GiB | NORMAL | 8,922 |
+
+- 프로젝트 상태 구간: GENERATING 3,368초, QUALITY_CHECK 385초, RENDERING 178초. 시스템 여유 메모리 최저 46%(LTX 중), 스왑은 실행 전부터 약 9.0 GB였고 늘지 않았다.
+- 사람이 볼 결함: 대사가 힌트를 거의 그대로 읽는다. s06 자막이 "32 개"로 띄어 쓰여 있다. s05–s08은 같은 고양이가 같은 무늬 없는 배경에 앉은 비슷한 장면이다. 훅 질문이 상단 태그와 자막에 두 번 나온다.
+
+#### 문체·장면 변경 뒤 실기 (상어, M1 Max 64 GB, 2026-12-14)
+
+새 격리 DB(`acs_explainer_run3`)와 포트(API 4310, 웹 3310, 추론 8390)를 썼다. 스택은 자기 세션으로 분리해 띄웠다. 인박스 상어(DIRECT, 각도 "상어의 피부는 어떤지")를 웹에서 승인했고 "3만 번" claim은 거부됐다. 위키백과 상어 발췌 6개로 claim한 프로젝트(5ba1edfe)가 4,068초 만에 REVIEW_REQUIRED가 됐고 검수 화면에서 끝까지 재생됐다(1080×1920, 30fps, 25.0초).
+
+- **게이트**:
+  - 주장 판정 6/6 SUPPORTED, 대사 판정 6/6 SUPPORTED·문법 OK.
+  - 키프레임 7개 모두 첫 시드에서 OCR과 종 일치 통과. 클립 7개도 통과(재생성 0, 켄 번스 0).
+  - 남은 문체 메모 0.
+  - 첫 채우기에서 s02(장소 없음)와 s04–s06(장소가 모두 water)이 소프트 코드로 한 번 다시 그려졌다.
+- **좋아진 점**:
+  - 대사가 자기 말이 됐다("상어 비늘이 이빨과 비슷하게 생겼죠", "그런데 뼈대 대부분은 연골로 되어 있어요").
+  - 장면마다 구도와 장소가 다르다(정면, 바위 위 측면, 이빨 클로즈업, 동굴, 물결 위 하이 앵글).
+  - 훅 질문은 한 번만 보인다.
+- **남은 결함**:
+  - s03 "이빨은 계속 바뀌는 일이에요"는 어색하다.
+  - s06 "부레가 없어서 뜰 수 없거든요"는 발췌("부레를 이용해 부력을 얻을 수 없다")보다 넓은 주장이다.
+  - 첫 답의 s06 "물속에서만 살 수 있어요"는 틀린 문장인데 대사 판정이 SUPPORTED로 넘겼다. 같은 판정에서 장소 검사가 걸려 다시 쓰였다.
+  - s04는 상어가 수면 위를 나는 듯하고, s06은 초록 바닥 위에 있는 듯 보인다(물리 접점 검사 없음).
+  - TTS가 27테이크로 늘었다(다시 쓴 줄의 Whisper 왕복).
+- **판정 모델 한계 측정**: 같은 판정 모델·온도 0으로 실제 줄 11개(문제 5, 정상 6)를 따로 돌렸다.
+  - 기존 프롬프트와 더 엄격한 프롬프트(주장별 대조, 넓어진 주장·어색한 표현 예시) 모두 8/11이었다.
+  - 넣은 사실·수(a1, a5)와 정상 줄 6개는 맞혔다. 넓어진 주장 1개와 문법은 맞지만 어색한 줄 2개는 못 잡았다.
+  - 같은 줄도 함께 들어간 줄에 따라 판정이 달랐다(a1).
+  - 효과가 없어 엄격한 프롬프트는 넣지 않았다. 9B 판정은 추가된 사실·수만 믿을 수 있고, 다시 쓴 대사의 뉘앙스와 자연스러움은 사람 검수가 맡는다.
+
+| 단계 | 프로필 | 작업 수 | 합계(초) | 최대 메모리 | 메모리 압력 | 스왑(MB) |
+|---|---|---|---|---|---|---|
+| 주장·대사 판정 | qwen35.9b.mlx.judge | 3 | 50.3 | MLX 5.6 GiB | NORMAL | 7,074 |
+| 대본(2회) | qwen35.9b.mlx | 2 | 54.0 | MLX 5.8 GiB | NORMAL | 7,074 |
+| 음성 | supertonic3.ko | 27 | 161.4 | RSS 0.5 GiB | NORMAL | 7,074 |
+| 음성 왕복 | whisper.local | 27 | 279.0 | MLX 2.3 GiB | NORMAL | 7,074 |
+| 키프레임 | flux2.klein4b.mlx | 7 | 244.2 | MLX 5.0 GiB | NORMAL | 7,663 |
+| 장면 검사 | applevision.scenecheck | 14 | 89.8 | RSS 0.28 GiB | NORMAL | 10,941 |
+| 종 일치 | qwen35.9b.mlx.quality | 14 | 227.3 | MLX 6.7 GiB | NORMAL | 10,941 |
+| 클립 | ltx25.mlx.q8 | 7 | 2,048.3 | MLX 26.7 GiB | WARN | 11,013 |
+
+- 상태 구간: VALIDATING(판정·대본·재작성) 160초, GENERATING 3,585초, QUALITY_CHECK 321초, RENDERING 156초.
+- 시스템 여유 메모리 최저 34%. 스왑은 LTX 중 7.07 GB에서 11.0 GB로 늘었다.
+
+ADR-0014(브랜치 `stufit/docs-trend-topics`)의 초안은 "정지 키프레임 패닝·줌 기본, LTX는 빈 장소 샷 1개 이하"였다. 이번 구현은 작업 지시대로 비트마다 LTX 클립을 만들고 검사 실패 시에만 켄 번스로 대체한다. 카테고리별 `keyframeSource=MANUAL_UPLOAD`(Flow 수동 업로드)는 아직 없다.
+
+#### 설명형 실기 검증 (M1 Max 64 GB, 2026-12-14)
+
+웹 위저드(헤드리스 Chrome, `scripts/explainer-flow.mjs`)에서 "카피바라는 왜 모두와 친할까"(NATURE_ANIMAL, DIRECT, 비트 7개, 출처 3개) 브리프로 만들었다. 네 번째 실행이 REVIEW_REQUIRED까지 4,049초 걸렸고 검수 화면에서 끝까지 재생됐다(1080×1920, 30fps, 25.0초, H.264/AAC). 앞의 세 번은 위 대본·음성 규칙을 고친 실패다: 음절 상한 5.5로 대본 차단, TTS 시드 6개 부족, 고유어 수와 Whisper 숫자 표기 불일치.
+
+| 단계 | 프로필 | 작업 수 | 합계(초) | 최대 메모리 | 메모리 압력 | 스왑(MB) |
+|---|---|---|---|---|---|---|
+| 대본 | qwen35.9b.mlx | 1 | 15.6 | MLX 5.6 GiB | NORMAL | 5,918 |
+| 음성 | supertonic3.ko | 18 | 21.6 | RSS 0.5 GiB | NORMAL | 5,918 |
+| 음성 왕복 | whisper.local | 18 | 58.6 | MLX 2.3 GiB | NORMAL | 5,918 |
+| 키프레임 | flux2.klein4b.mlx | 7 | 300.9 | MLX 5.0 GiB | NORMAL | →8,137 |
+| 장면 검사 | applevision.scenecheck | 14 | 44.0 | RSS 0.27 GiB | NORMAL | →9,378 |
+| 클립 | ltx25.mlx.q8 704×1280 | 7 | 2,943.2 | MLX 26.7 GiB | WARN | →9,546 |
+
+- 아티팩트 캐시 적중 없음(FLUX·LTX `cacheHit` false). 시스템 여유 메모리 최저 28%(LTX 중).
+- 키프레임 7개 모두 첫 시드(7)에서 `FOREIGN_TEXT` 없음. 클립 7개 모두 첫 검사 통과(재시도·켄 번스 대체 0). TTS는 s02만 시드 6, 나머지 시드 0–4.
+- 사람이 봐야 잡히는 결함이 남았다: s02 그림 설명이 "a large rodent"라 햄스터처럼 그려졌고 s05는 수달처럼 보인다(종 일치 검사 없음). s04 대사 "십 마리에서 스물 마리"는 어색한 수 표현이다(문법 검사 없음). 훅 상단 태그가 작고 겹쳐 보인다.
+
+#### 설명형 장면 검사 (`applevision.scenecheck`)
+
+광고 제품 검사와 같은 컴파일 도구(`tools/productcheck`)를 쓰고 제품 측정은 무시한다(`runners/apple_vision_scenecheck.py`). 정지 이미지는 OCR만, 클립은 `[0, sampleEndMs)` 프레임 5장 OCR과 1/12초 간격 특징 거리·광류를 본다. 브랜드 목록은 프로필 `options.brands`, 브리프 금지어는 `parameters.forbiddenText`(영문·숫자가 있는 항목 최대 8개)로 받는다. 3자 이하 용어는 OCR 단어 단위로만 맞춘다("LG"가 "ALGEBRA"에 걸리지 않게). 실측(M1 Max, 2026-12-13): 정지 0.75초·RSS 79 MB, 3초 클립 7.6초·RSS 245 MB.
 
 ## 자동 재생성
 

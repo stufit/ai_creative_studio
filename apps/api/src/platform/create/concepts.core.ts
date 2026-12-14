@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
-  DURATION_SEC, DomainError, EXECUTION_MODES, FORMATS, type Issue, PURPOSES, type ProjectRequest, STYLES,
-  isCommercial, parseProjectRequest,
+  DURATION_SEC, DomainError, EXECUTION_MODES, FORMATS, type Issue, PURPOSES, type ProjectRequest, STYLES, type TopicBrief,
+  isCommercial, parseProjectRequest, topicBriefSchema,
 } from '@acs/contracts';
-import { type Actor, InMemoryQueue, adRecipe } from '@acs/orchestrator';
+import { type Actor, EXPLAINER, InMemoryQueue, adRecipe, briefIssues, explainerSkeleton, factCheckRequired } from '@acs/orchestrator';
 import { isSupported } from '@acs/workflows';
 import { OPERATORS, type PlatformContext, READERS, fail, oneOf } from '../context';
 import { notify } from '../notifications/notify';
@@ -37,9 +37,11 @@ export async function buildRequest(ctx: PlatformContext, actor: Actor, raw: unkn
   if (!isSupported(purpose, format)) vErr([{ path: 'format', message: `${purpose} × ${format} is not supported yet` }], 'Unsupported purpose × format', 'UNSUPPORTED_COMBINATION');
   const style = oneOf(b.style, STYLES, 'style');
   const executionMode = oneOf(b.executionMode ?? 'LOCAL_ONLY', EXECUTION_MODES, 'executionMode');
-  const durationSec = intIn(b.durationSec, 'durationSec', DURATION_SEC.min, DURATION_SEC.max, 30);
+  const durationSec = intIn(b.durationSec, 'durationSec', DURATION_SEC.min, DURATION_SEC.max, format === 'WHAT_IF' ? EXPLAINER.durationSec.default : 30);
   const maxCostKrw = intIn(b.maxCostKrw, 'maxCostKrw', 0, 10_000_000, 0);
-  const topic = optStr(b.topic) ?? optStr(inp.topic) ?? fail('topic', 'required');
+  // A narrated explainer is made from a topic brief (ADR-0014); its title is the project topic when none is given.
+  const briefTitle = format === 'WHAT_IF' ? optStr(obj(inp.topicBrief).title) ?? fail('input.topicBrief', 'required') : undefined;
+  const topic = optStr(b.topic) ?? optStr(inp.topic) ?? briefTitle ?? fail('topic', 'required');
   if (topic.length > 1500) fail('topic', 'at most 1500 characters');
   const input: Record<string, unknown> = { topic };
   let product: ProductOption | undefined;
@@ -88,6 +90,17 @@ export async function buildRequest(ctx: PlatformContext, actor: Actor, raw: unkn
       rightsRecordId: optStr(inp.rightsRecordId) ?? character?.rightsRecordId ?? undefined, ...(au ? { audioAssetId: au } : {}),
     });
   }
+  if (format === 'WHAT_IF') {
+    const parsed = topicBriefSchema.safeParse(inp.topicBrief);
+    if (!parsed.success) {
+      vErr(parsed.error.issues.map((i) => ({ path: ['input', 'topicBrief', ...i.path].join('.'), message: i.message })), 'Invalid topic brief');
+    } else {
+      const voiceProfileId = optStr(inp.voiceProfileId) ?? EXPLAINER.voice.voiceProfileId;
+      if (!(EXPLAINER.voice.voices as readonly string[]).includes(voiceProfileId)) issues.push({ path: 'input.voiceProfileId', message: 'not a voice of the narrated explainer' });
+      for (const code of briefIssues(parsed.data, { durationSec, language: optStr(b.language) ?? 'ko-KR' })) issues.push({ path: 'input.topicBrief', message: code });
+      Object.assign(input, { topicBrief: parsed.data, voiceProfileId });
+    }
+  }
   if (issues.length) vErr(issues);
   const goal = purpose === 'ENTERTAINMENT' ? oneOf(b.optimizationGoal ?? 'RETENTION', ['RETENTION', 'REACH'] as const, 'optimizationGoal') : 'CONVERSIONS';
   const request = parseProjectRequest({
@@ -126,6 +139,7 @@ const ANGLES: Record<string, { angle: string; hook: string; beats: Beat[] }[]> =
 export function mockConcept(request: ProjectRequest, position: number, claims: { id: string; text: string }[]): { script: ConceptScript; estimate: ConceptEstimate; request: ProjectRequest } {
   const recipe = adRecipe(request.input.adRecipeId);
   if (recipe) return recipeConcept(request, recipe, claims);
+  if (request.input.topicBrief) return explainerConcept(request, request.input.topicBrief);
   const set = ANGLES[request.format] ?? ANGLES.PRODUCT_SHOWCASE!;
   const a = set[(position - 1) % set.length]!;
   const total = a.beats.reduce((s, b) => s + b[2], 0);
@@ -177,13 +191,35 @@ function recipeConcept(request: ProjectRequest, recipe: NonNullable<ReturnType<t
   };
 }
 
+/** A narrated explainer has one fixed concept: the brief's beats on the deterministic slot plan (lines are written after selection). */
+function explainerConcept(request: ProjectRequest, brief: TopicBrief): { script: ConceptScript; estimate: ConceptEstimate; request: ProjectRequest } {
+  const slots = explainerSkeleton(brief, request.durationSec);
+  const scenes = slots.map((s): SceneSketch => ({
+    fromSec: s.startMs / 1000, toSec: (s.startMs + s.durationMs) / 1000, purpose: s.purpose, product: false, locked: false, claimIds: [],
+    label: s.beat === null ? EXPLAINER.cta.caption : s.beat === 0 ? brief.hook : brief.beats[s.beat]!.hint,
+  }));
+  return {
+    script: {
+      title: brief.title, angle: '설명형 쇼츠', hook: brief.hook, scenes,
+      notes: [
+        `비트 ${brief.beats.length}개 + CTA, ${request.durationSec}초. 내레이션은 선택 후 로컬 모델(${EXPLAINER.profiles.script})이 비트 안에서 씁니다.`,
+        `출처 ${brief.factCheckSources.length}개: ${brief.factCheckSources.map((x, i) => `[${i + 1}] ${x.title}`).join(', ')}`,
+        `그림: ${EXPLAINER.profiles.keyframe} 키프레임 → ${EXPLAINER.profiles.video} 영상(검수 실패 시 정지 화면 켄 번스). 내레이션: ${EXPLAINER.profiles.tts} / ${request.input.voiceProfileId}`,
+        ...(factCheckRequired(brief) ? ['역사·신화 주제라 승인 전에 사실 확인 체크가 필요합니다.'] : []),
+      ],
+    },
+    estimate: { conceptCostKrw: 0, budgetReservedAtConcept: false, videoCostKrw: request.executionMode === 'LOCAL_ONLY' ? 0 : null, minutes: 40, productScenes: 0, maxCostKrw: request.maxCostKrw, executionMode: request.executionMode },
+    request,
+  };
+}
+
 export function conceptView(d: ConceptDraft) {
   const r = d.requestJson as unknown as ProjectRequest;
   return {
     id: d.id, groupId: d.groupId, position: d.position, purpose: d.purpose, format: d.format, style: d.style, state: d.state,
     selectedProjectId: d.selectedProjectId, automationRuleId: d.automationRuleId, productVersionId: d.productVersionId, campaignId: d.campaignId,
     script: d.scriptJson as unknown as ConceptScript, estimate: d.estimateJson as unknown as ConceptEstimate, modelRef: d.modelRef,
-    request: { executionMode: r.executionMode, durationSec: r.durationSec, maxCostKrw: r.maxCostKrw, productRenderMode: r.input.productRenderMode ?? null, topic: r.input.topic, adRecipeId: r.input.adRecipeId ?? null, voiceProfileId: r.input.voiceProfileId ?? null },
+    request: { executionMode: r.executionMode, durationSec: r.durationSec, maxCostKrw: r.maxCostKrw, productRenderMode: r.input.productRenderMode ?? null, topic: r.input.topic, adRecipeId: r.input.adRecipeId ?? null, voiceProfileId: r.input.voiceProfileId ?? null, topicBrief: r.input.topicBrief ?? null },
     createdBy: d.createdBy, createdAt: d.createdAt.toISOString(), updatedAt: d.updatedAt.toISOString(),
   };
 }

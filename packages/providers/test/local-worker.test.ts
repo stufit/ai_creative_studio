@@ -258,6 +258,13 @@ describe('LocalWorkerProvider.submit: jobRequest', () => {
     const check = worker.jobRequests()[1]!;
     expect(validateJobRequest(check), JSON.stringify(validateJobRequest.errors)).toBe(true);
     expect(check.parameters.requiredMarks).toEqual(['POCKET 4']);
+    // forbiddenText (explainer scene check) passes through; an empty list is left out.
+    await provider().submit(request({ capability: 'QUALITY_CHECK', options: { forbiddenText: ['ACME', 'Brand X'] } }));
+    await provider().submit(request({ capability: 'QUALITY_CHECK', options: { forbiddenText: [] } }));
+    const [withTerms, withoutTerms] = worker.jobRequests().slice(2);
+    expect(validateJobRequest(withTerms), JSON.stringify(validateJobRequest.errors)).toBe(true);
+    expect(withTerms!.parameters.forbiddenText).toEqual(['ACME', 'Brand X']);
+    expect(withoutTerms!.parameters).not.toHaveProperty('forbiddenText');
     expect(sent.manifestSha256).toBe(localWorkerManifestSha256(sent));
     expect(sent.idempotencyKey).toBe(`${req.attemptId}:${sent.manifestSha256}`);
     expect(worker.posts()[0]!.headers['x-correlation-id']).toBe(req.attemptId);
@@ -320,6 +327,8 @@ describe('LocalWorkerProvider.submit: jobRequest', () => {
       request({ seed: 1.5 }),
       request({ options: { requiredMarks: ['x'.repeat(33)] } }),
       request({ options: { requiredMarks: 'POCKET 4' } }),
+      request({ options: { forbiddenText: ['x'.repeat(33)] } }),
+      request({ options: { forbiddenText: Array(9).fill('ACME') } }),
       request({ options: { requiredCapabilities: ['IMAGE_TO_VIDEO'] } }), // not offered by this profile
       request({ capability: 'TTS' }), // profile is SCRIPT / QUALITY_CHECK only
       request({ attemptId: '' }),

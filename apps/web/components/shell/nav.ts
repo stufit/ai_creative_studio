@@ -16,6 +16,7 @@ export const NAV: NavGroup[] = [
   {
     label: '제작', items: [
       { href: '/board', label: '제작 보드', roles: STAFF },
+      { href: '/topics', label: '주제 인박스', roles: STAFF, indent: true },
       { href: '/new', label: '새 영상 만들기', roles: WRITERS, indent: true },
       { href: '/series', label: '시리즈·자동화', roles: STAFF, indent: true },
     ],

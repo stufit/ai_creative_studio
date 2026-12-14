@@ -42,6 +42,8 @@ export interface ConceptRequest {
     productVersionId?: string; variantId?: string; claimIds?: string[]; campaignId?: string; destinationId?: string; productRenderMode?: string;
     adRecipeId?: string; voiceProfileId?: string; presenterType?: string;
     characterAssetId?: string; motionAssetId?: string; motionOperation?: string; audioAssetId?: string;
+    /** ENTERTAINMENT × WHAT_IF: the script brief `topic-brief/v1` (validated by the server). */
+    topicBrief?: Record<string, unknown>;
   };
 }
 
@@ -52,7 +54,7 @@ export interface Concept {
   script: { title: string; angle: string; hook: string; scenes: ConceptScene[]; notes: string[] };
   estimate: { conceptCostKrw: number; budgetReservedAtConcept: boolean; videoCostKrw: number | null; minutes: number; productScenes: number; maxCostKrw: number; executionMode: string };
   modelRef: string;
-  request: { executionMode: string; durationSec: number; maxCostKrw: number; productRenderMode: string | null; topic: string; adRecipeId?: string | null; voiceProfileId?: string | null };
+  request: { executionMode: string; durationSec: number; maxCostKrw: number; productRenderMode: string | null; topic: string; adRecipeId?: string | null; voiceProfileId?: string | null; topicBrief?: Record<string, unknown> | null };
   createdBy: string; createdAt: string; updatedAt: string;
 }
 export interface SelectResult { projectId: string; conceptDraftId: string; duplicate: boolean; state: string }

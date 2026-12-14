@@ -23,6 +23,17 @@ export interface FeedbackRecord {
   id: string; sceneId: string; sceneIds: string[]; text: string; authorId: string; createdAt: string; baseRenderId: string; resultRenderId: string | null;
   state: 'REJECTED_BY_POLICY' | 'QUEUED' | 'DONE' | 'FAILED'; estimateKrw: number | null; estimateSec: number | null; actualCostKrw: number | null; invalidatedApprovalId: string | null;
 }
+export interface ExplainerSource { ref: number; url: string; title: string; excerpt: string | null }
+export interface ExplainerReview {
+  category: string; path: string; hook: string; forbiddenTerms: string[]; factCheckRequired: boolean; sources: ExplainerSource[];
+  subject: { ko: string; en: string } | null; inboxBriefId: string | null; inboxBriefHash: string | null; angle: string | null; factGate: { ran: boolean; modelKey: string | null } | null; styleNotes?: string[];
+  lines: {
+    sceneId: string; purpose: string; text: string; intent: string | null; sources: ExplainerSource[]; media: 'CLIP' | 'STILL' | 'KEN_BURNS' | null;
+    hint: string | null; claimVerdict: string | null; lineFact: string | null; grammar: string | null;
+    fallback: { codes: string[]; generationNo: number } | null; keyframeCheck: { passed: boolean; codes: string[]; seed: number; subjectChecked: boolean } | null;
+    clipCheck: { passed: boolean; codes: string[] } | null; generationNo: number;
+  }[];
+}
 export interface ReviewDetail {
   role: string;
   permissions: { approve: boolean; feedback: boolean; editCaption: boolean; grantPublish: boolean };
@@ -40,6 +51,8 @@ export interface ReviewDetail {
   claims: { claimId: string; text: string; status: string; expiresAt: string | null }[];
   disclosures: { code: string; text: string }[];
   checklist: CheckItem[];
+  /** Narrated explainers (ENTERTAINMENT × WHAT_IF): sources and the line of each scene with its beat's sources. */
+  explainer?: ExplainerReview | null;
   product: { name: string; source: string } | null;
   originals: { assetId: string; kind: string; mime: string; sha256: string; size: number }[];
   channels: {

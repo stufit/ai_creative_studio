@@ -7,3 +7,4 @@ export * from './product';
 export * from './provider';
 export * from './state-machine';
 export * from './authorization';
+export * from './topic-brief';

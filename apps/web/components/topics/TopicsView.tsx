@@ -1,0 +1,239 @@
+'use client';
+import { useState } from 'react';
+import { errorMessage } from '../../lib/api';
+import { type BriefView, CATEGORY_LABEL, CODE_LABEL, DISMISS_REASONS, type TopicAngle, type TopicCategory, type TopicItem, type TopicList, type TopicTab, topicsApi } from '../../lib/api-topics';
+import { NULL_TEXT, kst } from '../../lib/format';
+import { useApi } from '../../lib/hooks';
+import { useSession } from '../../lib/session-context';
+import { Alert, Badge, Button, Card, Checkbox, Chip, EmptyState, ErrorState, Loading, Modal, PageHeader, Select, Tabs } from '../ui';
+import { ClaimSheet } from './ClaimSheet';
+import s from './topics.module.css';
+
+const TAB_LABEL: Record<TopicTab, string> = { today: '오늘', hold: '보류', rejected: '제외됨', past: '지난 주제' };
+const num = (n: number | null | undefined) => (n === null || n === undefined ? NULL_TEXT : n.toLocaleString('ko-KR'));
+const pct = (n: number | null | undefined) => (n === null || n === undefined ? NULL_TEXT : n.toFixed(2));
+const codeText = (c: string) => CODE_LABEL[c] ?? c;
+
+/** W17 topic inbox (docs/PLATFORM_WEB_DESIGN.md §5.16, ADR-0014). First slice: YouTube Data API is the only source. */
+export function TopicsView() {
+  const me = useSession();
+  const role = me.workspace.role;
+  const canDecide = role === 'OWNER' || role === 'OPERATOR';
+  const isOwner = role === 'OWNER';
+  const [tab, setTab] = useState<TopicTab>('today');
+  const data = useApi((signal) => topicsApi.list(tab, undefined, signal), [tab]);
+  const briefs = useApi((signal) => topicsApi.briefs(signal), [tab]);
+  const [claiming, setClaiming] = useState<{ brief: BriefView; label: string } | null>(null);
+  const [approving, setApproving] = useState<{ item: TopicItem; angle: TopicAngle } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+
+  const header = (d?: TopicList | null) => (
+    <PageHeader title="주제 인박스" description={<>
+      오늘의 한국 트렌드 후보입니다. 지금은 <strong>YouTube Data API 단일 소스</strong>(인기 차트 + 후보 검증 검색)만 씁니다. 결정적 게이트(허용 카테고리 기본)를 통과한 후보만 보이고, 승인하면 대본 브리프가 고정됩니다.
+      {d?.lastRun && <> 마지막 수집 {kst(d.lastRun.startedAt)} · {d.lastRun.unitsSpent.toLocaleString('ko-KR')} units · 영상 {num(d.lastRun.counts.videos)}개 → 사용 가능 {num(d.lastRun.counts.usable)}개{d.lastRun.errorCode ? ` · 오류 ${d.lastRun.errorCode}` : ''}</>}
+    </>} />
+  );
+  if (data.loading && !data.data) return <>{header()}<Loading /></>;
+  if (data.error || !data.data) return <>{header()}<ErrorState message={data.error ?? '불러오지 못했습니다.'} onRetry={data.reload} /></>;
+  const d = data.data;
+  const capReached = d.approvalsToday >= d.limits.approvals;
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setNotice(null);
+    try { await fn(); setNotice({ tone: 'success', text: ok }); await data.reload(); await briefs.reload(); } catch (e) { setNotice({ tone: 'danger', text: errorMessage(e) }); }
+  };
+
+  return (
+    <>
+      {header(d)}
+      {!d.formatReady && (
+        <Alert tone="warning">
+          설명형 쇼츠 형식(<code>{d.formatKey}</code>)이 아직 실행 매트릭스에 없습니다. 지금 승인하면 브리프(topic-brief/v1)와 인계 기록만 저장되고(<strong>형식 준비 중</strong>), 형식이 열리면 그 형식이 브리프를 가져가 제작합니다.
+        </Alert>
+      )}
+      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      <div className={s.toolbar}>
+        <Tabs label="주제 탭" value={tab} onChange={setTab} tabs={(Object.keys(TAB_LABEL) as TopicTab[]).map((k) => ({
+          key: k, label: <>{TAB_LABEL[k]}{k === 'today' && <span className={s.count}>{(d.totals.PASS ?? 0) + (d.totals.ABSTRACT_ONLY ?? 0)}</span>}{k === 'hold' && <span className={s.count}>{d.totals.HOLD ?? 0}</span>}{k === 'rejected' && <span className={s.count}>{(d.totals.REJECTED ?? 0) + (d.totals.NOISE ?? 0)}</span>}</>,
+        }))} />
+        <span className={s.cap}>오늘 승인 {d.approvalsToday}/{d.limits.approvals} · 생성 상한 {d.limits.generations}편 · 정책 {d.policyVersion} · 가중치 {d.weightsVersion}</span>
+      </div>
+
+      {tab === 'rejected' ? <RejectedPanel d={d} /> : !d.items?.length ? (
+        <EmptyState title={tab === 'today' ? '오늘 게이트를 통과한 후보가 없습니다' : '항목이 없습니다'}>
+          {tab === 'today' ? '수집이 아직 돌지 않았거나, YouTube 인기 영상이 모두 음악·게임·인물·뉴스였습니다. 보류·제외됨 탭에서 이유를 볼 수 있습니다.' : null}
+        </EmptyState>
+      ) : (
+        <div className={s.list}>
+          {d.items.map((it, i) => (
+            <TopicCard key={it.id} rank={tab === 'today' ? i + 1 : null} item={it} canDecide={canDecide} isOwner={isOwner} capReached={capReached}
+              brief={briefs.data?.briefs.find((b) => b.candidateId === it.id) ?? null} onClaim={(b) => setClaiming({ brief: b, label: it.label })}
+              onApprove={(angle) => setApproving({ item: it, angle })}
+              onDismiss={(reason) => run(() => topicsApi.dismiss(it.id, reason, it.version), '제외했습니다.')}
+              onBlock={(value) => run(() => topicsApi.block(it.id, value, 'inbox'), `"${value}"을(를) 차단어에 넣었습니다.`)}
+              onClassify={(cat) => run(() => topicsApi.classify(it.id, cat, it.version), '카테고리를 지정했습니다. 각도 생성을 기다립니다.')} />
+          ))}
+        </div>
+      )}
+
+      {approving && (
+        <ApproveSheet item={approving.item} angle={approving.angle} formatReady={d.formatReady} isOwner={isOwner}
+          onClose={() => setApproving(null)}
+          onDone={async (text) => { setApproving(null); setNotice({ tone: 'success', text }); await data.reload(); await briefs.reload(); }} />
+      )}
+      {claiming && <ClaimSheet brief={claiming.brief} label={claiming.label} onClose={() => setClaiming(null)} />}
+    </>
+  );
+}
+
+function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onClaim, onApprove, onDismiss, onBlock, onClassify }: {
+  rank: number | null; item: TopicItem; canDecide: boolean; isOwner: boolean; capReached: boolean; brief: BriefView | null; onClaim: (b: BriefView) => void;
+  onApprove: (a: TopicAngle) => void; onDismiss: (reason: string) => void; onBlock: (value: string) => void; onClassify: (c: TopicCategory) => void;
+}) {
+  const [reason, setReason] = useState('');
+  const [cat, setCat] = useState<TopicCategory | ''>('');
+  const b = it.scoreBreakdown;
+  const open = it.state === 'READY' || it.state === 'ANGLES_PENDING';
+  const drafts = it.angles.filter((a) => a.state !== 'REJECTED_BY_CHECK');
+  const rejected = it.angles.filter((a) => a.state === 'REJECTED_BY_CHECK');
+  return (
+    <Card className={s.card}>
+      <div className={s.head}>
+        {rank !== null && <span className={s.rank}>{rank}</span>}
+        <h3 className={s.label}>{it.label}</h3>
+        {it.category && <Chip tone="info">{CATEGORY_LABEL[it.category]}</Chip>}
+        {it.path === 'DIRECT' && <Badge tone="success">직접</Badge>}
+        {it.path === 'ABSTRACTED' && <Badge tone="warning">주제만</Badge>}
+        {it.state === 'APPROVED' && <Badge tone="primary">승인됨</Badge>}
+        {it.state === 'DISMISSED' && <Badge>제외</Badge>}
+        {it.state === 'EXPIRED' && <Badge>만료</Badge>}
+        <span className={s.score} title="점수(순위용)">{it.score === null ? NULL_TEXT : it.score.toFixed(1)}</span>
+      </div>
+      {it.gateCodes.length > 0 && <p className={s.codes}>게이트: {it.gateCodes.map(codeText).join(' · ')}</p>}
+      {it.path === 'ABSTRACTED' && <p className={s.codes}>계기가 된 이름·채널·작품은 쓰지 않는 일반 주제로만 만들 수 있습니다(소유자 승인).</p>}
+      <dl className={s.signals}>
+        <dt>YouTube 조회</dt><dd>{num(b.views)}회 · 영상 {num(b.members)}개</dd>
+        <dt>시간당 조회</dt><dd>{num(b.medianViewsPerHour)}회/시(중앙값)</dd>
+        <dt>검증 검색</dt><dd>{it.validation ? <>최근 48시간 쇼츠 {it.validation.results}개 · {num(it.validation.views)}회</> : <span title="검증 안 함 또는 할당량">{NULL_TEXT}</span>}</dd>
+      </dl>
+      <details className={s.details}>
+        <summary>점수 분해</summary>
+        <dl className={s.signals}>
+          <dt>속도(0.25)</dt><dd>{pct(b.velocity)}</dd><dt>강도(0.15)</dt><dd>{pct(b.strength)}</dd><dt>교차 소스(0.10)</dt><dd>{pct(b.crossSource)} <span className="muted">(소스 1개)</span></dd>
+          <dt>형식 적합(0.20)</dt><dd>{pct(b.formatFit)}</dd><dt>쇼츠 적합(0.20)</dt><dd>{pct(b.shortability)}</dd><dt>새로움(0.10)</dt><dd>{pct(b.novelty)}</dd><dt>위험(−40)</dt><dd>{pct(b.risk)}</dd>
+        </dl>
+      </details>
+      {it.evidence.length > 0 && (
+        <details className={s.details}>
+          <summary>근거 링크 {it.evidence.length}개 (새 탭, 서버는 열지 않음)</summary>
+          <ul className={s.evidence}>
+            {it.evidence.map((e) => <li key={e.url}><a href={e.url} target="_blank" rel="noopener noreferrer nofollow">{e.title ?? 'YouTube 영상'}</a>{e.channelTitle && <span className="muted"> · {e.channelTitle}</span>}{e.views !== null && <span className="muted"> · {num(e.views)}회</span>}</li>)}
+          </ul>
+        </details>
+      )}
+      {it.forbiddenTerms.length > 0 && <details className={s.details}><summary>금지어 {it.forbiddenTerms.length}개</summary><p className={s.codes}>{it.forbiddenTerms.join(', ')}</p></details>}
+
+      {it.gateState === 'HOLD' ? (
+        isOwner && open && (
+          <div className={s.actions}>
+            <Select label="카테고리 지정" value={cat} onChange={(e) => setCat(e.target.value as TopicCategory)}>
+              <option value="">선택</option>
+              {(Object.keys(CATEGORY_LABEL) as TopicCategory[]).map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+            </Select>
+            <Button size="sm" disabled={!cat} onClick={() => cat && onClassify(cat)}>지정</Button>
+          </div>
+        )
+      ) : it.state === 'ANGLES_PENDING' ? (
+        <p className={s.pending}>각도 생성 대기(로컬 모델){b.angleError ? ` · 직전 시도 실패(${b.angleError}), 서버가 대신 만들지 않습니다` : ''}</p>
+      ) : (
+        <ol className={s.angles}>
+          {drafts.map((a) => (
+            <li key={a.id} className={s.angle}>
+              <div>
+                <strong>{a.title}</strong> {a.state === 'SELECTED' && <Badge tone="primary">선택됨</Badge>}
+                <p className={s.hook}>“{a.hook}”</p>
+                <p className={s.beats}>{a.beats.join(' → ')}</p>
+                <p className="muted">{a.format} · {a.durationSec}초 · {a.shortability ?? NULL_TEXT}</p>
+              </div>
+              {canDecide && it.state === 'READY' && (
+                <Button size="sm" disabled={capReached || (it.path === 'ABSTRACTED' && !isOwner)} title={capReached ? '오늘 승인 상한 도달' : undefined} onClick={() => onApprove(a)}>이 각도로 승인</Button>
+              )}
+            </li>
+          ))}
+          {rejected.length > 0 && <li className="muted">검사(게이트 2)에서 빠진 각도 {rejected.length}개: {[...new Set(rejected.flatMap((a) => a.checkCodes))].map(codeText).join(', ')}</li>}
+        </ol>
+      )}
+
+      {brief && (
+        <div className={s.actions}>
+          {brief.handoffState === 'CONSUMED' && brief.projectId
+            ? <span>설명형 프로젝트로 넘어감 · <a href={`/board?highlight=${encodeURIComponent(brief.projectId)}`}>제작 보드에서 보기</a></span>
+            : canDecide && brief.handoffState === 'READY_FOR_FORMAT' && <Button size="sm" onClick={() => onClaim(brief)}>출처 붙여 설명형으로 제작</Button>}
+        </div>
+      )}
+      {canDecide && open && (
+        <div className={s.actions}>
+          <Select label="제외 사유" value={reason} onChange={(e) => setReason(e.target.value)}>
+            <option value="">선택</option>
+            {DISMISS_REASONS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+          </Select>
+          <Button size="sm" variant="secondary" disabled={!reason} onClick={() => onDismiss(reason)}>제외</Button>
+          {isOwner && it.keywords[0] && <Button size="sm" variant="ghost" onClick={() => onBlock(it.keywords[0]!)}>"{it.keywords[0]}" 차단</Button>}
+        </div>
+      )}
+      <p className={s.meta}>처음 관측 {kst(it.firstSeenAt)} · 만료 {kst(it.expiresAt)} · {it.sourceKeys.join(', ')}</p>
+    </Card>
+  );
+}
+
+function ApproveSheet({ item, angle, formatReady, isOwner, onClose, onDone }: { item: TopicItem; angle: TopicAngle; formatReady: boolean; isOwner: boolean; onClose: () => void; onDone: (text: string) => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const abstracted = item.path === 'ABSTRACTED';
+  const submit = async () => {
+    setBusy(true); setError(null);
+    try {
+      const r = await topicsApi.approve(item.id, angle.id, item.version, confirm);
+      onDone(formatReady ? '승인했습니다. 이 주제 카드의 "출처 붙여 설명형으로 제작"에서 출처와 발췌를 붙이면 제작이 시작됩니다.' : `승인했습니다. 브리프를 저장했습니다(해시 ${r.brief.briefHash.slice(0, 12)}…, 형식 준비 중).`);
+    } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Modal open title="이 각도로 승인" onClose={onClose} footer={<>
+      <Button variant="secondary" onClick={onClose}>취소</Button>
+      <Button loading={busy} disabled={abstracted && (!isOwner || !confirm)} onClick={submit}>승인</Button>
+    </>}>
+      <dl className="kv">
+        <dt>주제</dt><dd>{item.label} · {item.category ? CATEGORY_LABEL[item.category] : NULL_TEXT}</dd>
+        <dt>각도</dt><dd><strong>{angle.title}</strong><br />“{angle.hook}”</dd>
+        <dt>형식·길이</dt><dd>{angle.format} · {angle.durationSec}초 · 비트 5개</dd>
+        <dt>인계</dt><dd>{formatReady ? '브리프가 고정됩니다. 제작은 출처·발췌를 붙인 뒤 시작합니다(각도의 주장을 출처로 확인).' : '형식 준비 중: 브리프와 인계 기록만 저장됩니다.'}</dd>
+      </dl>
+      {['HISTORY', 'MYTH_FOLKLORE', 'SCIENCE', 'HERITAGE_PLACE'].includes(item.category ?? '') && <Alert tone="info">사실 확인이 필요한 카테고리입니다. 검수 화면에서 출처 링크로 확인해야 최종 승인할 수 있습니다.</Alert>}
+      {abstracted && (
+        isOwner
+          ? <Checkbox checked={confirm} onChange={(e) => setConfirm(e.target.checked)} label="계기가 된 사람·채널·작품의 이름, 얼굴, 목소리, 로고, 화면을 쓰지 않습니다." hint={`금지어: ${item.forbiddenTerms.slice(0, 8).join(', ')}`} />
+          : <Alert tone="warning">"주제만" 경로는 소유자만 승인할 수 있습니다.</Alert>
+      )}
+      {error && <Alert tone="danger">{error}</Alert>}
+    </Modal>
+  );
+}
+
+function RejectedPanel({ d }: { d: TopicList }) {
+  const rows = Object.entries(d.byCode ?? {}).sort((a, b) => b[1] - a[1]);
+  const items = (d as unknown as { items: { id: string; label: string; codes: string[] }[] }).items ?? [];
+  return (
+    <Card>
+      <h2 className="section-title">제외 사유별 개수 (오늘, 한 후보가 여러 사유를 가질 수 있음)</h2>
+      {rows.length === 0 ? <p className="muted">없음</p> : (
+        <table className={s.table}><thead><tr><th>사유</th><th>코드</th><th>개수</th></tr></thead>
+          <tbody>{rows.map(([c, n]) => <tr key={c}><td>{codeText(c)}</td><td><code>{c}</code></td><td>{n}</td></tr>)}</tbody></table>
+      )}
+      <details className={s.details}>
+        <summary>제외된 후보 라벨 {items.length}개 (성인 항목은 표시하지 않음)</summary>
+        <ul className={s.rejected}>{items.map((x) => <li key={x.id}>{x.label} <span className="muted">({x.codes.map(codeText).join(', ')})</span></li>)}</ul>
+      </details>
+    </Card>
+  );
+}

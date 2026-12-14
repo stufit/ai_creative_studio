@@ -218,6 +218,9 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128
+        },
+        "topicBrief": {
+          "$ref": "#/$defs/topicBrief"
         }
       },
       "required": [
@@ -511,6 +514,38 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "format": {
+            "const": "WHAT_IF"
+          }
+        },
+        "required": [
+          "format"
+        ]
+      },
+      "then": {
+        "properties": {
+          "input": {
+            "required": [
+              "topicBrief"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "input": {
+            "not": {
+              "required": [
+                "topicBrief"
+              ]
+            }
+          }
+        }
+      }
     }
   ],
   "$comment": "Future orchestration overlay keyed by project ID and scene ID. Current HTTP payload does not carry this overlay.",
@@ -568,6 +603,199 @@
       },
       "required": [
         "policy"
+      ]
+    },
+    "topicBrief": {
+      "description": "topic-brief/v1 (ADR-0014 §7) of an ENTERTAINMENT × WHAT_IF narrated explainer. factCheckSources are for human review and the fact gate (their excerpts are checked against the beats); they never enter a script or picture prompt.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "topic-brief/v1"
+        },
+        "variant": {
+          "const": "NARRATED_EXPLAINER"
+        },
+        "category": {
+          "enum": [
+            "HISTORY",
+            "SCIENCE",
+            "NATURE_ANIMAL",
+            "LANGUAGE",
+            "SEASON_CULTURE",
+            "MYTH_FOLKLORE",
+            "HERITAGE_PLACE",
+            "FOOD",
+            "TECH_EXPLAINER",
+            "SPORTS_SCIENCE"
+          ]
+        },
+        "path": {
+          "enum": [
+            "DIRECT",
+            "ABSTRACTED"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "hook": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "angle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "beats": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 9,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "purpose": {
+                "enum": [
+                  "HOOK",
+                  "FACT",
+                  "TWIST",
+                  "ENDING"
+                ]
+              },
+              "intent": {
+                "enum": [
+                  "QUESTION",
+                  "CONTEXT",
+                  "DETAIL",
+                  "COMPARISON",
+                  "EXAMPLE",
+                  "CONFLICT",
+                  "REVERSAL",
+                  "PAYOFF"
+                ]
+              },
+              "hint": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "sourceRefs": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                }
+              }
+            },
+            "required": [
+              "purpose",
+              "intent",
+              "hint"
+            ]
+          }
+        },
+        "forbiddenTerms": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "factCheckSources": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 500,
+                "pattern": "^https://[^\\s/]+/\\S*$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "excerpt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              }
+            },
+            "required": [
+              "url",
+              "title"
+            ]
+          }
+        },
+        "topicCandidateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "angleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "policyVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "inboxBriefId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "inboxBriefHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ko": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "en": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 40,
+              "pattern": "^[a-z][a-z -]*[a-z]$"
+            }
+          },
+          "required": [
+            "ko",
+            "en"
+          ]
+        }
+      },
+      "required": [
+        "schema",
+        "variant",
+        "category",
+        "path",
+        "title",
+        "hook",
+        "beats",
+        "forbiddenTerms",
+        "factCheckSources"
       ]
     }
   }

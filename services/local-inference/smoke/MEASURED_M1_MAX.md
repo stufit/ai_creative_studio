@@ -25,6 +25,8 @@
 - QUALITY_CHECK 워커 상태 `SUCCEEDED`, 로딩 4.7초, 추론 6.3초, MLX 피크 6.4 GiB.
 - SCRIPT 워커 상태 `SUCCEEDED`, 로딩 2.0초, 추론 23.5초, MLX 피크 5.4 GiB.
 
+- `applevision.scenecheck`(설명형 쇼츠 장면 검사, 2026-12-13): 광고 실행의 FLUX 키프레임(정지)과 LTX 3초 클립(`sampleEndMs` 3000)으로 런너를 직접 실행해 스키마에 맞는 `quality.json`을 받았다. 정지 0.75초·RSS 79 MB, 클립 7.6초·RSS 245 MB. 하드 실패 없음(클립 OCR `TA`, `dj`는 브랜드 단어 아님, 최대 특징 거리 0.11, 역방향 0.0). `smokeStatus` PASS.
+
 ## Q8 모드 비교
 
 같은 704×1280, 5초 I2V, 시드 42에서 일반/저메모리 모드를 각각 실행했다. 둘 다 121프레임, 24fps, AAC 오디오 포함 5.042초 MP4를 생성했고 스왑 증가는 0이었다. 저메모리 모드는 일반 모드보다 추론이 13.8초 길었고 MLX 피크가 2.4 GiB 낮았다. 프로세스 트리 RSS는 약 0.3 GiB 높았다.

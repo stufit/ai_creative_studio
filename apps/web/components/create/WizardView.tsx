@@ -11,10 +11,10 @@ import type { ApiIssue } from '../../lib/types';
 import { InferenceBadge } from '../ops/InferenceBadge';
 import { Alert, Button, Card, Chip, ErrorState, Loading, Modal, PageHeader } from '../ui';
 import { ConceptCard } from './ConceptCard';
-import { EMPTY_DRAFT, FormatStyleFields, PurposeChoice, RENDER_MODE_LABEL, type RequestDraft, RunFields, SubjectFields, isCommercialPurpose, toRequest } from './fields';
+import { EMPTY_DRAFT, FormatStyleFields, PurposeChoice, RENDER_MODE_LABEL, type RequestDraft, RunFields, SubjectFields, isExplainer, subjectReady, toRequest } from './fields';
 import s from './create.module.css';
 
-const STEPS = ['① 목적', '② 형식·스타일', '③ 상품·캐릭터', '④ 실행·예산', '⑤ 시안 3종 비교', '⑥ 영상화'];
+const STEPS = ['① 목적', '② 형식·스타일', '③ 상품·캐릭터·브리프', '④ 실행·예산', '⑤ 시안 3종 비교', '⑥ 영상화'];
 /** Which step a server issue path belongs to (422 → go back to that step). */
 const stepOf = (path: string): number => (path === 'purpose' ? 0 : path === 'format' || path === 'style' ? 1 : path.startsWith('input.') && path !== 'input.topic' ? 2 : 3);
 
@@ -49,8 +49,8 @@ export function WizardView() {
   const ready = [
     !!d.purpose,
     !!d.format && !!d.style,
-    isCommercialPurpose(d.purpose) ? !!d.productVersionId : d.format === 'DANCE' ? !!d.characterAssetId && !!d.motionAssetId : true,
-    d.topic.trim().length > 0 && d.durationSec >= matrix.durationSec.min && d.durationSec <= matrix.durationSec.max && d.maxCostKrw >= 0,
+    subjectReady(d),
+    (d.topic.trim().length > 0 || isExplainer(d)) && d.durationSec >= matrix.durationSec.min && d.durationSec <= matrix.durationSec.max && d.maxCostKrw >= 0,
   ];
 
   const generate = async () => {
