@@ -398,6 +398,7 @@ API 표기: **[있음]** main의 `apps/api` 라우트(README §6) · **[WIP]** `
 - **막힘 표시**: 형식이 실행 매트릭스에 없으면(`WHAT_IF/NARRATED_EXPLAINER` 미개방) 승인 버튼 대신 "형식 준비 중" 한 줄과 기능 상태 링크(2026-12-14 형식 개방 뒤에는 브리프가 `WAITING_FORMAT`일 때만). 일일 승인 상한에 닿으면 "오늘 상한 도달(3/3)".
 - **모바일**: 카드 세로 스와이프, 각도는 카드 안 가로 스크롤, 승인 확인 시트는 하단. 근거 링크는 접힌 상태가 기본.
 - **설정 > 트렌드 소스**(W16 하위, OWNER): 소스별 켜기·끄기, 마지막 성공·오류 코드, 오늘 할당량 사용(YouTube units, DataLab 호출), 약관 확인일과 "다시 확인함" 기록, 키 상태(설정됨/없음, 값은 표시하지 않음), 차단어·차단 엔티티 목록, 허용 카테고리, 카테고리별 키프레임 경로(`로컬 FLUX` 기본 / `수동 업로드`: 품질이 부족한 카테고리만, 이 카테고리의 프로젝트는 키프레임 단계에서 업로드를 기다리고 W14 "허가 요청"과 같은 칸에 "키프레임 업로드 대기" 알림), 카테고리 가중치(읽기 전용, 정책 버전).
+- **공개 소스 구현(2026-12-14)**: 카드에서 한국어 위키백과 조회수(UTC 날짜), Google Trends 한국의 검색량 등급과 시작 시각, YouTube 지표를 구분해 본다. 발견 출처는 펼쳐서 확인하고, 승인 뒤 제작 요청에서 사람이 별도로 비트별 사실 출처와 발췌를 붙인다. OWNER 공통 수집은 `POST /v1/trend-sources/collect`다. [수집 및 검증 기록](TREND_TOPICS_YOUTUBE.md)
 - **API**: [신규] `GET /v1/topics`, `GET /v1/topics/:id`, `POST /v1/topics/:id/approve`, `POST /v1/topics/:id/angles/regenerate`, `POST /v1/topics/:id/dismiss`, `POST /v1/topics/:id/hold/classify`, `GET/POST/DELETE /v1/topic-blocklist`, `GET /v1/trend-sources`, `PATCH /v1/trend-sources/:key`.
 
 ## 6. 핵심 흐름

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api';
-import { type BriefView, CATEGORY_LABEL, CODE_LABEL, DISMISS_REASONS, type TopicAngle, type TopicCategory, type TopicItem, type TopicList, type TopicTab, topicsApi } from '../../lib/api-topics';
+import { type BriefView, CATEGORY_LABEL, CODE_LABEL, DISMISS_REASONS, SOURCE_LABEL, type TopicAngle, type TopicCategory, type TopicItem, type TopicList, type TopicTab, topicsApi } from '../../lib/api-topics';
 import { NULL_TEXT, kst } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import { useSession } from '../../lib/session-context';
@@ -14,7 +14,7 @@ const num = (n: number | null | undefined) => (n === null || n === undefined ? N
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? NULL_TEXT : n.toFixed(2));
 const codeText = (c: string) => CODE_LABEL[c] ?? c;
 
-/** W17 topic inbox (docs/PLATFORM_WEB_DESIGN.md §5.16, ADR-0014). First slice: YouTube Data API is the only source. */
+/** W17 topic inbox (docs/PLATFORM_WEB_DESIGN.md §5.16, ADR-0014). */
 export function TopicsView() {
   const me = useSession();
   const role = me.workspace.role;
@@ -29,8 +29,11 @@ export function TopicsView() {
 
   const header = (d?: TopicList | null) => (
     <PageHeader title="주제 인박스" description={<>
-      오늘의 한국 트렌드 후보입니다. 지금은 <strong>YouTube Data API 단일 소스</strong>(인기 차트 + 후보 검증 검색)만 씁니다. 결정적 게이트(허용 카테고리 기본)를 통과한 후보만 보이고, 승인하면 대본 브리프가 고정됩니다.
-      {d?.lastRun && <> 마지막 수집 {kst(d.lastRun.startedAt)} · {d.lastRun.unitsSpent.toLocaleString('ko-KR')} units · 영상 {num(d.lastRun.counts.videos)}개 → 사용 가능 {num(d.lastRun.counts.usable)}개{d.lastRun.errorCode ? ` · 오류 ${d.lastRun.errorCode}` : ''}</>}
+      YouTube, 한국어 위키백과, Google Trends 한국에서 발굴한 쇼츠 주제입니다.
+      {d?.lastRuns?.length ? <span> 최근 수집 · {d.lastRuns.map((r) => {
+        const count = r.counts.observations ?? r.counts.videos;
+        return `${SOURCE_LABEL[r.sourceKey] ?? r.sourceKey} ${num(count)}건${r.errorCode ? ` (${r.errorCode})` : ''}`;
+      }).join(' · ')}</span> : null}
     </>} />
   );
   if (data.loading && !data.data) return <>{header()}<Loading /></>;
@@ -61,7 +64,7 @@ export function TopicsView() {
 
       {tab === 'rejected' ? <RejectedPanel d={d} /> : !d.items?.length ? (
         <EmptyState title={tab === 'today' ? '오늘 게이트를 통과한 후보가 없습니다' : '항목이 없습니다'}>
-          {tab === 'today' ? '수집이 아직 돌지 않았거나, YouTube 인기 영상이 모두 음악·게임·인물·뉴스였습니다. 보류·제외됨 탭에서 이유를 볼 수 있습니다.' : null}
+          {tab === 'today' ? '보류·제외됨 탭에서 판정 결과를 확인할 수 있습니다.' : null}
         </EmptyState>
       ) : (
         <div className={s.list}>
@@ -93,7 +96,7 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onCl
   const [reason, setReason] = useState('');
   const [cat, setCat] = useState<TopicCategory | ''>('');
   const b = it.scoreBreakdown;
-  const open = it.state === 'READY' || it.state === 'ANGLES_PENDING';
+  const open = it.state === 'READY' || it.state === 'ANGLES_PENDING' || it.state === 'NEW';
   const drafts = it.angles.filter((a) => a.state !== 'REJECTED_BY_CHECK');
   const rejected = it.angles.filter((a) => a.state === 'REJECTED_BY_CHECK');
   return (
@@ -112,22 +115,39 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onCl
       {it.gateCodes.length > 0 && <p className={s.codes}>게이트: {it.gateCodes.map(codeText).join(' · ')}</p>}
       {it.path === 'ABSTRACTED' && <p className={s.codes}>계기가 된 이름·채널·작품은 쓰지 않는 일반 주제로만 만들 수 있습니다(소유자 승인).</p>}
       <dl className={s.signals}>
-        <dt>YouTube 조회</dt><dd>{num(b.views)}회 · 영상 {num(b.members)}개</dd>
-        <dt>시간당 조회</dt><dd>{num(b.medianViewsPerHour)}회/시(중앙값)</dd>
-        <dt>검증 검색</dt><dd>{it.validation ? <>최근 48시간 쇼츠 {it.validation.results}개 · {num(it.validation.views)}회</> : <span title="검증 안 함 또는 할당량">{NULL_TEXT}</span>}</dd>
+        {it.sourceKeys.includes('YOUTUBE_DATA') && <>
+          <dt>YouTube 조회</dt><dd>{num(b.views)}회 · 영상 {num(b.members)}개</dd>
+          <dt>시간당 조회</dt><dd>{num(b.medianViewsPerHour)}회/시(중앙값)</dd>
+        </>}
+        {b.publicMetrics?.wikipedia && <>
+          <dt>위키백과 일별 조회</dt><dd>{num(b.publicMetrics.wikipedia.views)}회 · {b.publicMetrics.wikipedia.date} UTC{b.publicMetrics.wikipedia.ratio !== null && <> · 전일 대비 {b.publicMetrics.wikipedia.ratioLowerBound ? '최소 ' : ''}{pct(b.publicMetrics.wikipedia.ratio)}배</>}</dd>
+        </>}
+        {b.publicMetrics?.google && <>
+          <dt>Google 검색량 등급</dt><dd>{num(b.publicMetrics.google.searchesLowerBound)}+ · 시작 {kst(b.publicMetrics.google.startedAt)}{b.publicMetrics.google.ratio !== null && <> · 이전 등급 대비 {pct(b.publicMetrics.google.ratio)}배</>}</dd>
+        </>}
+        {it.validation && <><dt>YouTube 검증 검색</dt><dd>최근 48시간 쇼츠 {it.validation.results}개 · {num(it.validation.views)}회</dd></>}
       </dl>
       <details className={s.details}>
         <summary>점수 분해</summary>
         <dl className={s.signals}>
-          <dt>속도(0.25)</dt><dd>{pct(b.velocity)}</dd><dt>강도(0.15)</dt><dd>{pct(b.strength)}</dd><dt>교차 소스(0.10)</dt><dd>{pct(b.crossSource)} <span className="muted">(소스 1개)</span></dd>
+          <dt>속도(0.25)</dt><dd>{pct(b.velocity)}</dd><dt>강도(0.15)</dt><dd>{pct(b.strength)}</dd><dt>교차 소스(0.10)</dt><dd>{pct(b.crossSource)} <span className="muted">(소스 {it.sourceKeys.length}개)</span></dd>
           <dt>형식 적합(0.20)</dt><dd>{pct(b.formatFit)}</dd><dt>쇼츠 적합(0.20)</dt><dd>{pct(b.shortability)}</dd><dt>새로움(0.10)</dt><dd>{pct(b.novelty)}</dd><dt>위험(−40)</dt><dd>{pct(b.risk)}</dd>
         </dl>
       </details>
       {it.evidence.length > 0 && (
         <details className={s.details}>
-          <summary>근거 링크 {it.evidence.length}개 (새 탭, 서버는 열지 않음)</summary>
+          <summary>발견 출처 {it.evidence.length}건 · 대본 사실 확인용 발췌는 제작 요청에서 입력</summary>
           <ul className={s.evidence}>
-            {it.evidence.map((e) => <li key={e.url}><a href={e.url} target="_blank" rel="noopener noreferrer nofollow">{e.title ?? 'YouTube 영상'}</a>{e.channelTitle && <span className="muted"> · {e.channelTitle}</span>}{e.views !== null && <span className="muted"> · {num(e.views)}회</span>}</li>)}
+            {it.evidence.map((e) => {
+              const source = SOURCE_LABEL[e.sourceKey] ?? e.sourceKey;
+              return <li key={`${e.sourceKey}:${e.url}:${e.title}`}>
+                {source} · <a href={e.url} target="_blank" rel="noopener noreferrer nofollow">{e.title ?? source}</a>
+                {e.channelTitle && <span className="muted"> · {e.channelTitle}</span>}
+                {e.relatedLinks?.length > 0 && <ul className={s.evidence}>
+                  {e.relatedLinks.map((link) => <li key={link.url}><a href={link.url} target="_blank" rel="noopener noreferrer nofollow">{link.title}</a></li>)}
+                </ul>}
+              </li>;
+            })}
           </ul>
         </details>
       )}
@@ -181,7 +201,7 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onCl
           {isOwner && it.keywords[0] && <Button size="sm" variant="ghost" onClick={() => onBlock(it.keywords[0]!)}>"{it.keywords[0]}" 차단</Button>}
         </div>
       )}
-      <p className={s.meta}>처음 관측 {kst(it.firstSeenAt)} · 만료 {kst(it.expiresAt)} · {it.sourceKeys.join(', ')}</p>
+      <p className={s.meta}>처음 관측 {kst(it.firstSeenAt)} · 만료 {kst(it.expiresAt)} · {it.sourceKeys.map((key) => SOURCE_LABEL[key] ?? key).join(', ')}</p>
     </Card>
   );
 }
@@ -222,7 +242,7 @@ function ApproveSheet({ item, angle, formatReady, isOwner, onClose, onDone }: { 
 
 function RejectedPanel({ d }: { d: TopicList }) {
   const rows = Object.entries(d.byCode ?? {}).sort((a, b) => b[1] - a[1]);
-  const items = (d as unknown as { items: { id: string; label: string; codes: string[] }[] }).items ?? [];
+  const items = (d as unknown as { items: { id: string; label: string; codes: string[]; sourceKeys?: string[] }[] }).items ?? [];
   return (
     <Card>
       <h2 className="section-title">제외 사유별 개수 (오늘, 한 후보가 여러 사유를 가질 수 있음)</h2>

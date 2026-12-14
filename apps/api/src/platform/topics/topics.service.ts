@@ -5,9 +5,11 @@ import type { Actor } from '@acs/orchestrator';
 import { OPERATORS, type PlatformContext, READERS, fail, oneOf, str } from '../context';
 import { type PlatformStore, prismaPlatformStore, type TopicAngle, type TopicBrief, type TopicCandidate } from '../store/platform-store';
 import { BRIEF_CONSUMER, buildBrief, briefHash, explainerFormatReady, type TopicBriefV1 } from './brief';
-import { type CollectOptions, collectYouTubeTopics, generateTopicAngles, kstDay, unitsSpentOn } from './collect';
-import { CATEGORIES, DAILY, DISMISS_REASONS, POLICY_VERSION, SOURCE_YOUTUBE, type TopicCategory, WEIGHTS_VERSION, YOUTUBE_BUDGET } from './policy';
-import { scoreTopic } from './score';
+import { blocklistOf, type CollectOptions, collectTopics, collectYouTubeTopics, generateTopicAngles, kstDay, unitsSpentOn } from './collect';
+import { CATEGORIES, DAILY, DISMISS_REASONS, POLICY_VERSION, PUBLIC_POLICY_VERSION, SOURCE_YOUTUBE, type TopicCategory, WEIGHTS_VERSION, YOUTUBE_BUDGET } from './policy';
+import { scoreTopic, type PublicMetrics } from './score';
+import { gate2 } from './gates';
+import { SOURCE_GOOGLE, SOURCE_WIKIPEDIA } from './public-sources';
 import { quotaDay } from './youtube';
 import type { AngleGenerator } from './angles';
 
@@ -27,7 +29,11 @@ export function candidateView(c: TopicCandidate, angles: TopicAngle[] = []) {
     firstSeenAt: c.firstSeenAt.toISOString(), lastSeenAt: c.lastSeenAt.toISOString(), expiresAt: c.expiresAt.toISOString(), version: c.version,
     forbiddenTerms: c.forbiddenTerms, validation: c.validationJson ?? null,
     // Links only; the server never opens them.
-    evidence: ev.map((e) => ({ url: e.url, title: e.title ?? null, channelTitle: e.channelTitle ?? null, views: e.views ?? null, publishedAt: e.publishedAt ?? null })),
+    evidence: ev.map((e) => ({
+      sourceKey: e.sourceKey ?? SOURCE_YOUTUBE, url: e.url, title: e.title ?? null, channelTitle: e.channelTitle ?? null,
+      views: e.views ?? null, publishedAt: e.publishedAt ?? null, metricDate: e.metricDate ?? null,
+      signal: e.signal ?? null, signalUnit: e.signalUnit ?? null, relatedLinks: e.relatedLinks ?? [],
+    })),
     angles: angles.sort((a, b) => a.position - b.position).map((a) => ({
       id: a.id, position: a.position, format: a.format, durationSec: a.durationSec, title: a.title, hook: a.hook, beats: a.beatsJson, shortability: a.shortability,
       state: a.state, checkCodes: a.checkCodes, modelRef: a.modelRef,
@@ -41,32 +47,35 @@ async function approvalsOn(store: PlatformStore, workspaceId: string, day: strin
 
 export async function listTopics(ctx: PlatformContext, actor: Actor, q: { date?: string; tab?: string }) {
   await ctx.requireRole(actor, READERS);
-  const ws = actor.workspaceId, today = kstDay(ctx.now());
+  const ws = actor.workspaceId, now = ctx.now(), today = kstDay(now);
   const day = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : today;
   const tab = q.tab ? oneOf(q.tab, TABS, 'tab') : 'today';
   const all = await ctx.store.topicCandidates.find(ws, { day });
+  const current = all.filter((c) => c.state === 'APPROVED' || (c.state !== 'EXPIRED' && c.expiresAt > now));
   const approvals = await approvalsOn(ctx.store, ws, today);
-  const lastRun = (await ctx.store.trendRuns.find(ws, { sourceKey: SOURCE_YOUTUBE }, { orderBy: 'startedAt', desc: true, limit: 1 }))[0];
+  const lastRuns = (await Promise.all([SOURCE_YOUTUBE, SOURCE_WIKIPEDIA, SOURCE_GOOGLE].map(async (sourceKey) =>
+    (await ctx.store.trendRuns.find(ws, { sourceKey }, { orderBy: 'startedAt', desc: true, limit: 1 }))[0]))).filter((r) => !!r).map(runView);
+  const lastRun = lastRuns.find((r) => r.sourceKey === SOURCE_YOUTUBE) ?? null;
   const meta = {
-    day, tab, policyVersion: POLICY_VERSION, weightsVersion: WEIGHTS_VERSION, limits: DAILY, approvalsToday: approvals,
+    day, tab, policyVersion: lastRuns.some((r) => r.sourceKey !== SOURCE_YOUTUBE) ? PUBLIC_POLICY_VERSION : POLICY_VERSION, weightsVersion: WEIGHTS_VERSION, limits: DAILY, approvalsToday: approvals,
     formatReady: explainerFormatReady(), formatKey: BRIEF_CONSUMER,
-    lastRun: lastRun ? { id: lastRun.id, state: lastRun.state, startedAt: lastRun.startedAt.toISOString(), unitsSpent: lastRun.unitsSpent, counts: lastRun.countsJson, errorCode: lastRun.errorCode } : null,
-    totals: Object.fromEntries(['PASS', 'ABSTRACT_ONLY', 'HOLD', 'REJECTED', 'NOISE'].map((g) => [g, all.filter((c) => c.gateState === g).length])),
+    lastRun, lastRuns,
+    totals: Object.fromEntries(['PASS', 'ABSTRACT_ONLY', 'HOLD', 'REJECTED', 'NOISE'].map((g) => [g, (g === 'PASS' || g === 'ABSTRACT_ONLY' || g === 'HOLD' ? current : all).filter((c) => c.gateState === g).length])),
   };
   if (tab === 'rejected') {
     const byCode: Record<string, number> = {};
     for (const c of all.filter((x) => x.gateState === 'REJECTED' || x.gateState === 'NOISE')) for (const code of c.gateCodes) byCode[code] = (byCode[code] ?? 0) + 1;
     // Labels only for non-adult items (ADR-0014 §10); adult items are counted, never shown.
     const items = all.filter((x) => x.gateState === 'REJECTED' && !x.gateCodes.includes('ADULT')).sort((a, b) => a.label.localeCompare(b.label)).slice(0, 200)
-      .map((c) => ({ id: c.id, label: c.label, codes: c.gateCodes }));
+      .map((c) => ({ id: c.id, label: c.label, codes: c.gateCodes, sourceKeys: c.sourceKeys }));
     return { ...meta, byCode, items };
   }
   let rows: TopicCandidate[];
   if (tab === 'today') {
-    rows = all.filter((c) => (OPEN_GATES as readonly string[]).includes(c.gateState) && ['READY', 'ANGLES_PENDING', 'APPROVED'].includes(c.state))
+    rows = current.filter((c) => (OPEN_GATES as readonly string[]).includes(c.gateState) && ['READY', 'ANGLES_PENDING', 'APPROVED'].includes(c.state))
       .sort((a, b) => (b.score ?? -1e9) - (a.score ?? -1e9)).slice(0, DAILY.inbox);
   } else if (tab === 'hold') {
-    rows = all.filter((c) => c.gateState === 'HOLD' && c.state !== 'DISMISSED').sort((a, b) => ((b.scoreJson as { views?: number }).views ?? 0) - ((a.scoreJson as { views?: number }).views ?? 0)).slice(0, 50);
+    rows = current.filter((c) => c.gateState === 'HOLD' && c.state !== 'DISMISSED').sort((a, b) => (b.signalStrength ?? -1) - (a.signalStrength ?? -1)).slice(0, 50);
   } else {
     rows = (await ctx.store.topicCandidates.find(ws, { state: ['APPROVED', 'DISMISSED', 'EXPIRED'] }, { orderBy: 'updatedAt', desc: true, limit: 50 }));
   }
@@ -125,13 +134,15 @@ export async function approveTopic(ctx: PlatformContext, actor: Actor, id: strin
     }
     const angle = await store.topicAngles.get(ws, angleId);
     if (!angle || angle.candidateId !== c.id || angle.state !== 'DRAFT') fail('angleId', 'not an approvable angle of this candidate');
+    const checkCodes = gate2({ title: angle!.title, hook: angle!.hook, hints: angle!.beatsJson as string[] }, c.forbiddenTerms, await blocklistOf(store, ws));
+    if (checkCodes.length) throw new DomainError('INVALID_TRANSITION', '각도가 현재 안전 검사를 통과하지 못했습니다.', [], 'GATE');
     if ((await approvalsOn(store, ws, kstDay(now))) >= DAILY.approvals) throw new DomainError('BUDGET', `오늘 승인 상한(${DAILY.approvals}개)에 도달했습니다.`, [], 'DAILY_APPROVAL_CAP');
 
     const decisionId = randomUUID();
     const brief = buildBrief({
       candidateId: c.id, angleId: angle!.id, policyVersion: c.policyVersion, category: c.category as TopicCategory, path: c.path ?? 'DIRECT',
       title: angle!.title, hook: angle!.hook, hints: angle!.beatsJson as string[], forbiddenTerms: c.forbiddenTerms,
-      sources: (c.evidenceJson as { url: string }[]).map((e) => e.url),
+      sources: [...new Set((c.evidenceJson as { url: string }[]).map((e) => e.url))],
     });
     let row: TopicBrief;
     try {
@@ -145,7 +156,7 @@ export async function approveTopic(ctx: PlatformContext, actor: Actor, id: strin
     }
     await store.topicDecisions.insert({ id: decisionId, workspaceId: ws, candidateId: c.id, angleId: angle!.id, actorId: actor.userId, action: 'APPROVE', reasonCode: null, note: null, policyVersion: c.policyVersion });
     await store.topicAngles.update(ws, angle!.id, { state: 'SELECTED' });
-    await store.topicCandidates.update(ws, c.id, { state: 'APPROVED', version: c.version + 1 });
+    await store.topicCandidates.update(ws, c.id, { state: 'APPROVED', version: c.version + 1 }, { version: c.version });
     return { candidateId: c.id, decisionId, brief: briefView(row) };
   });
 }
@@ -192,7 +203,7 @@ export async function classifyHeldTopic(ctx: PlatformContext, actor: Actor, id: 
     if (c.gateState !== 'HOLD') throw new DomainError('INVALID_TRANSITION', '보류 상태의 주제만 카테고리를 지정할 수 있습니다.', [], 'NOT_HOLD');
     await store.topicDecisions.insert({ workspaceId: ws, candidateId: c.id, angleId: null, actorId: actor.userId, action: 'CLASSIFY', reasonCode: category, note: null, policyVersion: c.policyVersion });
     const s0 = c.scoreJson as Record<string, unknown>;
-    const s = scoreTopic({ medianViewsPerHour: (s0.medianViewsPerHour as number) ?? null, views: (s0.views as number) ?? null, validationViews: null, sources: c.sourceKeys.length, category, path: 'DIRECT', shortability: null, novelty: (s0.novelty as number) ?? 1 });
+    const s = scoreTopic({ publicMetrics: s0.publicMetrics as PublicMetrics | undefined, medianViewsPerHour: (s0.medianViewsPerHour as number) ?? null, views: (s0.views as number) ?? null, validationViews: null, sources: c.sourceKeys.length, category, path: 'DIRECT', shortability: null, novelty: (s0.novelty as number) ?? 1 });
     return candidateView(await store.topicCandidates.update(ws, c.id, {
       category, path: 'DIRECT', gateState: 'PASS', gateCodes: [...c.gateCodes.filter((x) => x !== 'UNCLASSIFIED'), 'OWNER_CLASSIFIED'],
       state: 'ANGLES_PENDING', score: s.score, scoreJson: { ...s0, ...s } as never, version: c.version + 1,
@@ -218,28 +229,42 @@ export async function listBriefs(ctx: PlatformContext, actor: Actor, q: { state?
   return { formatReady: explainerFormatReady(), consumer: BRIEF_CONSUMER, briefs: (await ctx.store.topicBriefs.find(actor.workspaceId, where, { orderBy: 'createdAt', desc: true, limit: 100 })).map(briefView) };
 }
 
+const runView = (r: Awaited<ReturnType<PlatformStore['trendRuns']['find']>>[number]) => ({
+  sourceKey: r.sourceKey, id: r.id, trigger: r.trigger, state: r.state, startedAt: r.startedAt.toISOString(),
+  finishedAt: r.finishedAt?.toISOString() ?? null, unitsSpent: r.unitsSpent, counts: r.countsJson, errorCode: r.errorCode,
+});
+
 /** Source status for Settings > trend sources (key state only, never the value). */
 export async function trendSources(ctx: PlatformContext, actor: Actor, env: NodeJS.ProcessEnv = process.env) {
   await ctx.requireRole(actor, READERS);
-  const ws = actor.workspaceId, now = ctx.now();
-  const runs = await ctx.store.trendRuns.find(ws, { sourceKey: SOURCE_YOUTUBE }, { orderBy: 'startedAt', desc: true, limit: 10 });
-  return {
-    sources: [{
-      key: SOURCE_YOUTUBE, role: 'DISCOVER+VALIDATE', keyConfigured: !!env.ACS_YOUTUBE_TREND_API_KEY, enabled: !!env.ACS_YOUTUBE_TREND_API_KEY,
-      quota: { day: quotaDay(now), dailyUnits: YOUTUBE_BUDGET.dailyUnits, spentToday: await unitsSpentOn(ctx.store, ws, quotaDay(now)) },
-      schedule: { enabled: env.ACS_TREND_COLLECT === 'on', cron: env.ACS_TREND_COLLECT_CRON ?? null },
-      runs: runs.map((r) => ({ id: r.id, trigger: r.trigger, state: r.state, startedAt: r.startedAt.toISOString(), finishedAt: r.finishedAt?.toISOString() ?? null, unitsSpent: r.unitsSpent, counts: r.countsJson, errorCode: r.errorCode })),
-    }],
-  };
+  const ws = actor.workspaceId, qDay = quotaDay(ctx.now());
+  const configured = !!env.ACS_YOUTUBE_TREND_API_KEY;
+  const schedule = { enabled: env.ACS_TREND_COLLECT === 'on', cron: env.ACS_TREND_COLLECT_CRON ?? null };
+  const sources = await Promise.all([SOURCE_YOUTUBE, SOURCE_WIKIPEDIA, SOURCE_GOOGLE].map(async (key) => {
+    const youtube = key === SOURCE_YOUTUBE;
+    const runs = await ctx.store.trendRuns.find(ws, { sourceKey: key }, { orderBy: 'startedAt', desc: true, limit: 10 });
+    return {
+      key, role: youtube ? 'DISCOVER+VALIDATE' : 'DISCOVER', keyRequired: youtube, keyConfigured: youtube ? configured : null,
+      enabled: !youtube || configured,
+      quota: youtube ? { day: qDay, dailyUnits: YOUTUBE_BUDGET.dailyUnits, spentToday: await unitsSpentOn(ctx.store, ws, qDay) } : null,
+      schedule, runs: runs.map(runView),
+    };
+  }));
+  return { sources };
 }
 
-/** OWNER: run one collection now (real API calls within the day's budget), then angles when a local generator is wired. */
-export async function collectNow(ctx: PlatformContext, actor: Actor, o: { env?: NodeJS.ProcessEnv; angles?: AngleGenerator; fetchImpl?: CollectOptions['fetchImpl'] } = {}) {
+/** The old YouTube-specific route still requires a key. The shared route runs both public sources with or without it. */
+export async function collectNow(ctx: PlatformContext, actor: Actor, o: {
+  env?: NodeJS.ProcessEnv; angles?: AngleGenerator; fetchImpl?: CollectOptions['fetchImpl']; youtubeOnly?: boolean;
+} = {}) {
   await ctx.requireRole(actor, [...OWNER_ONLY]);
   const key = (o.env ?? process.env).ACS_YOUTUBE_TREND_API_KEY;
-  if (!key) throw new DomainError('DEPENDENCY', 'YouTube 키가 설정되지 않았습니다 (YOUTUBE_DATA 소스 꺼짐).', [], 'SOURCE_DISABLED');
+  if (o.youtubeOnly && !key) throw new DomainError('DEPENDENCY', 'YouTube 키가 설정되지 않았습니다 (YOUTUBE_DATA 소스 꺼짐).', [], 'SOURCE_DISABLED');
   const deps = { store: ctx.store, now: ctx.now };
-  const summary = await collectYouTubeTopics(deps, actor.workspaceId, { apiKey: key, trigger: 'MANUAL', fetchImpl: o.fetchImpl });
+  const options = { trigger: 'MANUAL' as const, fetchImpl: o.fetchImpl };
+  const summary = o.youtubeOnly && key
+    ? await collectYouTubeTopics(deps, actor.workspaceId, { ...options, apiKey: key })
+    : await collectTopics(deps, actor.workspaceId, { ...options, apiKey: key });
   const angles = o.angles ? await generateTopicAngles(deps, actor.workspaceId, o.angles) : null;
   return { ...summary, angles };
 }

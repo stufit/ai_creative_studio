@@ -18,6 +18,7 @@ const PURPOSE_LABEL: Record<string, string> = { HOOK: '훅', FACT: '사실', TWI
 const INTENTS = ['QUESTION', 'CONTEXT', 'DETAIL', 'COMPARISON', 'EXAMPLE', 'CONFLICT', 'REVERSAL', 'PAYOFF'];
 /** The server's codes in words (FACT_SOURCE:<code>:<scene>…). */
 const ISSUE_LABEL: Record<string, string> = {
+  DISCOVERY_METRICS: '트렌드 지표 페이지는 발췌 출처로 사용할 수 없음',
   CLAIM_WITHOUT_EXCERPT: '인용한 출처에 발췌가 없음', CLAIM_NUMBER_NOT_IN_SOURCE: '숫자가 발췌에 없음', CLAIM_SUPERLATIVE_NOT_IN_SOURCE: '최상급 표현이 발췌에 없음',
   SUBJECT_NOT_IN_SOURCES: '발췌에 주인공 동물 이름이 없음', BRIEF_SUBJECT_REQUIRED: '동물 주제는 주인공 동물이 필요함', BRIEF_FACT_WITHOUT_SOURCE: '사실 비트에 출처 번호가 없음',
   BRIEF_BEAT_COUNT: '비트 수(훅 + 사실·반전 4–7개 + 결론)', BRIEF_BEAT_ORDER: '비트 순서', BRIEF_HOOK_TOO_LONG: '훅이 2초에 말하기엔 김', BRIEF_SOURCE_REF: '없는 출처 번호',

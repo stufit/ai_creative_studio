@@ -51,7 +51,11 @@ export class TopicsController {
   @Get('trend-sources')
   sources(@CurrentActor() a: Actor) { return trendSources(this.ctx, a); }
 
-  @Post('trend-sources/youtube/collect')
+  @Post('trend-sources/collect')
   @HttpCode(200)
   collect(@CurrentActor() a: Actor) { return collectNow(this.ctx, a, { angles: MlxScriptAngleGenerator.fromEnv() }); }
+
+  @Post('trend-sources/youtube/collect')
+  @HttpCode(200)
+  collectYouTube(@CurrentActor() a: Actor) { return collectNow(this.ctx, a, { youtubeOnly: true, angles: MlxScriptAngleGenerator.fromEnv() }); }
 }

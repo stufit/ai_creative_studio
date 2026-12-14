@@ -128,6 +128,12 @@ export async function claimBriefForExplainer(ctx: PlatformContext, actor: Actor,
     const shape = topicBriefSchema.safeParse(brief);
     const problems: Issue[] = [
       ...(shape.success ? [] : shape.error.issues.map((i) => ({ path: ['topicBrief', ...i.path.map(String)].join('.'), message: i.message }))),
+      ...brief.factCheckSources.flatMap((source, index) => {
+        const host = URL.parse(source.url)?.hostname;
+        return host === 'trends.google.com' || host === 'wikimedia.org'
+          ? [{ path: `topicBrief.factCheckSources.${index}.url`, message: 'FACT_SOURCE:DISCOVERY_METRICS' }]
+          : [];
+      }),
       ...briefIssues(brief, { durationSec, language: 'ko-KR' }).map((code) => ({ path: 'topicBrief', message: code })),
     ];
     if (problems.length) {
