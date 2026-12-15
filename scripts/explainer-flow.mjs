@@ -12,6 +12,7 @@
  *
  *   node scripts/explainer-flow.mjs --base http://127.0.0.1:3210 --inbox 호랑이 --angle "호랑이 눈, 무엇이 달라?"
  *     --claim .data/inbox-run/claim-tiger.json [--unbacked .data/inbox-run/claim-tiger-unbacked.json]
+ * Use --auto to test automatic preparation from approval and exit before media. Use --hold CODE to expect a hold.
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,7 +34,9 @@ const inboxLabel = opt('inbox', null);
 const angleTitle = opt('angle', null);
 const claimFile = opt('claim', null);
 const unbackedFile = opt('unbacked', null);
-const until = null;
+const automatic = flag('auto');
+const expectedHold = opt('hold', null);
+const until = automatic ? '2 ' : null;
 const headful = flag('headful');
 mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -269,8 +272,29 @@ if (inboxLabel) {
     await waitText(inboxLabel);
     await shot('inbox');
     await click('이 각도로 승인', { near: angleTitle ?? inboxLabel });
-    await waitText('제작은 출처·발췌를 붙인 뒤');
     await click('승인', { selector: '[role=dialog] button' });
+    if (automatic) {
+      const handoff = await waitFor('approved topic hand-off', async () => {
+        const { data } = await apiGet('/v1/topics');
+        const candidate = data?.items?.find((it) => it.label === inboxLabel);
+        if (candidate?.state !== 'APPROVED') return null;
+        const { data: result } = await apiGet('/v1/topic-briefs');
+        const row = result?.briefs?.find((b) => b.candidateId === candidate.id);
+        return row?.projectId || row?.automationIssue ? row : null;
+      }, { timeout: waitMin * 60_000, interval: 1_000 });
+      if (expectedHold) {
+        assert(handoff.automationIssue === expectedHold && !handoff.projectId, JSON.stringify(handoff));
+        await waitText(expectedHold);
+      } else {
+        assert(handoff.handoffState === 'CONSUMED' && handoff.projectId, JSON.stringify(handoff));
+        await waitText('제작 보드에서 보기');
+        S.projectId = handoff.projectId;
+        writeFileSync(join(out, 'project-id.txt'), S.projectId);
+      }
+      writeFileSync(join(out, 'handoff.json'), JSON.stringify(handoff, null, 2));
+      await shot('inbox-approved');
+      return expectedHold ?? S.projectId;
+    }
     await waitText('출처 붙여 설명형으로 제작');
     await shot('inbox-approved');
     S.approved = true;

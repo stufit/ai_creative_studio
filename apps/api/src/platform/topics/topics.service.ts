@@ -12,6 +12,7 @@ import { gate2 } from './gates';
 import { SOURCE_GOOGLE, SOURCE_WIKIPEDIA } from './public-sources';
 import { quotaDay } from './youtube';
 import type { AngleGenerator } from './angles';
+import { lockTopicWorkspace, withMemoryTopicLock } from './topic-lock';
 
 /**
  * W17 topic inbox (docs/PLATFORM_WEB_DESIGN.md §5.16, ADR-0014 §10). Reads are for members; approve and dismiss for
@@ -124,7 +125,7 @@ export async function approveTopic(ctx: PlatformContext, actor: Actor, id: strin
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const angleId = str(b.angleId, 'angleId', 64);
   const ws = actor.workspaceId, now = ctx.now();
-  return inTx(ctx, async (store) => {
+  const approve = async (store: PlatformStore) => {
     const c = await loadOpen(store, ws, id, b.version, now);
     if (c.gateState !== 'PASS' && c.gateState !== 'ABSTRACT_ONLY') throw new DomainError('INVALID_TRANSITION', '게이트를 통과하지 않은 주제는 승인할 수 없습니다.', [], 'GATE');
     if (c.state !== 'READY') throw new DomainError('INVALID_TRANSITION', '각도가 준비되지 않았습니다.', [], 'ANGLES_PENDING');
@@ -148,7 +149,7 @@ export async function approveTopic(ctx: PlatformContext, actor: Actor, id: strin
     try {
       row = await store.topicBriefs.insert({
         workspaceId: ws, candidateId: c.id, angleId: angle!.id, decisionId, schema: brief.schema, briefJson: brief as never, briefHash: briefHash(brief),
-        consumer: BRIEF_CONSUMER, handoffState: explainerFormatReady() ? 'READY_FOR_FORMAT' : 'WAITING_FORMAT', projectId: null, consumedAt: null,
+        consumer: BRIEF_CONSUMER, handoffState: explainerFormatReady() ? 'READY_FOR_FORMAT' : 'WAITING_FORMAT', projectId: null, consumedAt: null, automationIssue: null,
       });
     } catch (e) {
       if (e instanceof DomainError && e.reason === 'DUPLICATE') throw new DomainError('CONFLICT', '이미 승인된 주제입니다.', [], 'ALREADY_DECIDED');
@@ -158,6 +159,11 @@ export async function approveTopic(ctx: PlatformContext, actor: Actor, id: strin
     await store.topicAngles.update(ws, angle!.id, { state: 'SELECTED' });
     await store.topicCandidates.update(ws, c.id, { state: 'APPROVED', version: c.version + 1 }, { version: c.version });
     return { candidateId: c.id, decisionId, brief: briefView(row) };
+  };
+  if (!ctx.db) return withMemoryTopicLock(ws, () => approve(ctx.store));
+  return ctx.db.$transaction(async (tx) => {
+    await lockTopicWorkspace(tx, ws);
+    return approve(prismaPlatformStore(tx as PrismaClient));
   });
 }
 
@@ -215,7 +221,7 @@ export function briefView(b: TopicBrief) {
   return {
     id: b.id, candidateId: b.candidateId, angleId: b.angleId, decisionId: b.decisionId, schema: b.schema, brief: b.briefJson as unknown as TopicBriefV1,
     briefHash: b.briefHash, consumer: b.consumer, handoffState: b.handoffState, projectId: b.projectId, consumedAt: b.consumedAt?.toISOString() ?? null,
-    createdAt: b.createdAt.toISOString(),
+    automationIssue: b.automationIssue, createdAt: b.createdAt.toISOString(),
   };
 }
 

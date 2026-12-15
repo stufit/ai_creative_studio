@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -9,7 +9,7 @@ import { FakeWorker, MODELS } from '../../packages/providers/test/local-worker.f
 import { prismaInputResolver } from '../../apps/api/src/studio.factory';
 import { InMemoryQueue } from '@acs/orchestrator';
 import { DEMO_DB as DEMO, DEMO_DB_IDS as ID, toDemoDbRequest } from '@acs/persistence';
-import { example, nodeStatus } from '../e2e/helpers';
+import { example, nodeStatus, ROOT } from '../e2e/helpers';
 import { ADMIN_URL, type PgRig, type TestDb, createTestDb, pgRig } from './helpers';
 
 const req = (name: string, patch: (x: any) => void = () => {}) => toDemoDbRequest(example(name, patch));
@@ -30,8 +30,12 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
   it('runs on the expected server version with every migration applied', async () => {
     const [v] = await t.db.$queryRaw<{ v: string }[]>`SELECT current_setting('server_version') AS v`;
     expect(v!.v.startsWith('17.')).toBe(true);
-    const [m] = await t.db.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM _prisma_migrations WHERE finished_at IS NOT NULL`;
-    expect(m!.n).toBe(11);
+    const files = await readdir(join(ROOT, 'packages/db/prisma/migrations'), { withFileTypes: true });
+    const expected = files.filter((file) => file.isDirectory()).map((file) => file.name).sort();
+    const applied = await t.db.$queryRaw<{ migration_name: string }[]>`
+      SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+      ORDER BY migration_name`;
+    expect(applied.map((migration) => migration.migration_name)).toEqual(expected);
   });
 
   it('every table, column and enum carries a COMMENT (what DataGrip shows)', async () => {

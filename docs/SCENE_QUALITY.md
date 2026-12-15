@@ -135,6 +135,8 @@ Qwen 3.5 9B 시각 QA는 사람이 통과시킨 키프레임 15장을 전부(프
 
 #### 설명형 사실·문장·종 검사 (2026-12-14)
 
+인박스 승인에서 자동으로 붙인 발췌는 한국어 위키백과 고정 판본에서 받은 원문 문자열과 대조한 뒤 해당 비트에 연결한다. 모델이 발췌나 URL을 출력하면 자동 준비를 보류한다. 자동 브리프도 아래 주장·대사 판정과 스토리보드 검증을 통과해야 한다. [자동 준비와 대본 진단](TREND_TOPICS_YOUTUBE.md#승인-후-출처대본-자동-준비-2026-12-15)
+
 카피바라 실행에서 사람이 잡은 결함(s02 햄스터, s05 수달, "십 마리에서 스물 마리")과 인박스 각도의 사실 오류를 생성 전·중에 막는다. 코드는 `packages/orchestrator/src/explainer/facts.ts`다.
 
 - **출처 게이트(결정적, `sourceGateIssues`)**: 출처마다 원문 발췌 `excerpt`(최대 600자)를 받을 수 있다. 훅이 아닌 비트의 주장에 든 수(고유어 수는 숫자로 바꿔 비교)와 최상급 낱말("가장", "최대" 등)은 그 비트가 가리키는 출처의 발췌에 그대로 있어야 한다(`CLAIM_NUMBER_NOT_IN_SOURCE`, `CLAIM_SUPERLATIVE_NOT_IN_SOURCE`). 인박스에서 온 브리프(`inboxBriefId`)는 사실 비트마다 발췌가 있어야 하고(`CLAIM_WITHOUT_EXCERPT`), 주인공 동물 이름이 발췌에 나와야 한다(`SUBJECT_NOT_IN_SOURCES`). 실패하면 프로젝트를 만들지 않는다(claim 422 `FACT_SOURCES_INSUFFICIENT`, 엔진 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`).

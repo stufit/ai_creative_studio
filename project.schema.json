@@ -732,6 +732,16 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 600
+              },
+              "provenance": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "provider": { "const": "WIKIPEDIA_KO" },
+                  "revision": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$" },
+                  "retrievedAt": { "type": "string", "format": "date-time", "pattern": "Z$" }
+                },
+                "required": ["provider", "revision", "retrievedAt"]
               }
             },
             "required": [

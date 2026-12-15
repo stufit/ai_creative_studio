@@ -1,6 +1,6 @@
 const MAX_BYTES = 10 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
-const HOSTS = new Set(['www.googleapis.com', 'trends.google.com', 'wikimedia.org']);
+const HOSTS = new Set(['www.googleapis.com', 'trends.google.com', 'wikimedia.org', 'ko.wikipedia.org']);
 
 export type FetchLike = (url: string, init: { signal: AbortSignal; redirect: 'error'; headers: Record<string, string> }) =>
   Promise<{ ok: boolean; status: number; text(): Promise<string>; body?: ReadableStream<Uint8Array> | null }>;

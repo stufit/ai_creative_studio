@@ -1707,11 +1707,12 @@ API 요청의 Idempotency-Key 기록. 같은 키로 같은 요청이 다시 오�
 | `handoff_state` | TopicHandoffState |  |  |  |  |
 | `project_id` | uuid | O |  |  |  |
 | `consumed_at` | timestamptz | O |  |  |  |
+| `automation_issue` | text | O |  |  | 출처 및 대본 자동 준비가 보류된 사유 코드. |
 | `created_at` | timestamptz |  | `CURRENT_TIMESTAMP` |  |  |
 | `updated_at` | timestamptz |  |  |  |  |
 
 - **유일 제약**: (`candidate_id`)
-- **트리거**: `topic_briefs_frozen`, `topic_briefs_no_delete` — UPDATE/DELETE를 거부한다
+- **트리거**: `topic_briefs_frozen`, `topic_briefs_no_delete` — 승인 본문·해시 갱신과 브리프 삭제를 거부한다
 
 ## 5. Enum
 

@@ -1,20 +1,23 @@
+import { randomUUID } from 'node:crypto';
+import type { PrismaClient } from '@acs/db';
 import {
   BRIEF_LIMITS, type BriefSubject, DomainError, type Issue, TOPIC_BRIEF_SCHEMA, type TopicBrief as ExplainerBrief, briefBeatSchema, briefSubjectSchema, factCheckSourceSchema, topicBriefSchema,
 } from '@acs/contracts';
-import { type Actor, EXPLAINER, SUBJECTS, briefIssues } from '@acs/orchestrator';
+import { type Actor, EXPLAINER, InMemoryQueue, SUBJECTS, briefIssues } from '@acs/orchestrator';
 import { OPERATORS, type PlatformContext } from '../context';
-import { generateConcepts, selectConcept } from '../create/concepts.core';
-import type { TopicBrief as BriefRow } from '../store/platform-store';
-import { type TopicBriefV1, explainerFormatReady } from './brief';
-import { kstDay } from './collect';
+import { buildRequest, CONCEPT_MODEL_REF, mockConcept, runKeyFor } from '../create/concepts.core';
+import { type PlatformStore, prismaPlatformStore, type TopicBrief as BriefRow } from '../store/platform-store';
+import { type TopicBriefV1, briefHash, explainerFormatReady } from './brief';
+import { blocklistOf, kstDay } from './collect';
 import { dailyGenerations } from './policy';
+import { gate2 } from './gates';
+import { lockTopicWorkspace, withMemoryTopicLock } from './topic-lock';
 
 /**
  * Hand-off of an approved inbox brief to the NARRATED_EXPLAINER format (TT-09, docs/TREND_TOPICS_YOUTUBE.md).
  *
  * The inbox brief is frozen (body and hash) and was written by a small local model: its angle can be wrong. Claiming it
- * therefore takes what only a person can add — the sources with the passage (excerpt) that backs each beat, the beats
- * as they should be said, and the subject the pictures must show — and builds the explainer brief (topic-brief/v1 of
+ * takes the excerpts and supported beats from a person or from automated source preparation and builds the explainer brief (topic-brief/v1 of
  * @acs/contracts) that points back at the inbox brief by id and hash. The explainer's checks then decide:
  *  - the deterministic source gate here (briefIssues: every factual beat cites an excerpt that carries its numbers and
  *    superlatives) refuses the claim with 422 FACT_SOURCES_INSUFFICIENT — nothing is created, the brief stays waiting;
@@ -38,11 +41,6 @@ export function countsTowardCap(i: { project: { state: string }; jobs: readonly 
   const stopped = i.project.state === 'FAILED' || i.project.state.startsWith('BLOCKED_');
   return !stopped || i.jobs.some((j) => MEDIA_CAPABILITIES.includes(j.capability));
 }
-async function claimCounts(ctx: PlatformContext, actor: Actor, projectId: string | null | undefined): Promise<boolean> {
-  if (!projectId) return true;
-  try { return countsTowardCap(await ctx.studio.inspect(actor, projectId)); } catch { return true; }
-}
-
 export interface ClaimBody {
   title?: string; hook?: string; beats?: ExplainerBrief['beats']; sources: ExplainerBrief['factCheckSources']; subject?: BriefSubject;
   durationSec?: number; voiceProfileId?: string;
@@ -50,7 +48,7 @@ export interface ClaimBody {
 const KEYS = ['title', 'hook', 'beats', 'sources', 'subject', 'durationSec', 'voiceProfileId'];
 
 /** Shape check of a claim body with the brief's own schemas (content rules are the explainer's briefIssues). */
-export function parseClaim(raw: unknown): ClaimBody {
+function parseClaim(raw: unknown, automatic: boolean): ClaimBody {
   const b = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
   const issues: Issue[] = Object.keys(b).filter((k) => !KEYS.includes(k)).map((k) => ({ path: k, message: 'unknown field' }));
   const zodIssues = (path: string, r: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }) => {
@@ -62,7 +60,12 @@ export function parseClaim(raw: unknown): ClaimBody {
   };
   str('title', BRIEF_LIMITS.title); str('hook', BRIEF_LIMITS.hook);
   if (!Array.isArray(b.sources) || !b.sources.length || b.sources.length > BRIEF_LIMITS.sources) issues.push({ path: 'sources', message: `1–${BRIEF_LIMITS.sources} sources` });
-  else b.sources.forEach((x, n) => zodIssues(`sources.${n}`, factCheckSourceSchema.safeParse(x)));
+  else b.sources.forEach((x, n) => {
+    zodIssues(`sources.${n}`, factCheckSourceSchema.safeParse(x));
+    if (!automatic && x && typeof x === 'object' && 'provenance' in x) {
+      issues.push({ path: `sources.${n}.provenance`, message: 'reserved for retrieved sources' });
+    }
+  });
   if (b.beats !== undefined) {
     if (!Array.isArray(b.beats) || b.beats.length > 9) issues.push({ path: 'beats', message: 'at most 9 beats' });
     else b.beats.forEach((x, n) => zodIssues(`beats.${n}`, briefBeatSchema.safeParse(x)));
@@ -101,62 +104,115 @@ export function explainerBriefOf(row: BriefRow, body: ClaimBody, label: string):
   };
 }
 
-const inFlight = new Set<string>();
 const isFactIssue = (m: string) => /^(FACT_SOURCE:|BRIEF_SUBJECT_REQUIRED|BRIEF_FACT_WITHOUT_SOURCE|BRIEF_SOURCE_REF)/.test(m);
 export { isFactIssue };
 
-export async function claimBriefForExplainer(ctx: PlatformContext, actor: Actor, id: string, raw: unknown) {
+async function checkClaimSlot(ctx: PlatformContext, actor: Actor, id: string, now: Date, store: PlatformStore, tx?: Pick<PrismaClient, 'project' | 'generationJob'>) {
+  const ws = actor.workspaceId;
+  const row = await store.topicBriefs.get(ws, id);
+  if (!row) throw new DomainError('NOT_FOUND', 'Not found');
+  if (row.handoffState === 'CONSUMED') throw new DomainError('CONFLICT', 'Brief already consumed', [], 'ALREADY_CONSUMED');
+  const today = (await store.topicBriefs.find(ws, { handoffState: 'CONSUMED' })).filter((x) => x.consumedAt && kstDay(x.consumedAt) === kstDay(now));
+  let counted = 0;
+  for (const x of today) {
+    if (x.projectId && tx) {
+      const project = await tx.project.findFirst({ where: { id: x.projectId, workspaceId: ws }, select: { state: true } });
+      const jobs = project && await tx.generationJob.findMany({ where: { projectId: x.projectId, workspaceId: ws }, select: { capability: true } });
+      if (project && jobs && !countsTowardCap({ project, jobs })) continue;
+    } else if (x.projectId) {
+      const snapshot = await ctx.studio.inspect(actor, x.projectId).catch(() => undefined);
+      if (snapshot && !countsTowardCap(snapshot)) continue;
+    }
+    counted++;
+  }
+  const cap = dailyGenerations();
+  if (counted >= cap) throw new DomainError('BUDGET', `오늘 생성 상한(${cap}편)에 도달했습니다.`, [], 'DAILY_GENERATION_CAP');
+}
+
+export async function claimBriefForExplainer(ctx: PlatformContext, actor: Actor, id: string, raw: unknown, automatic = false) {
   await ctx.requireRole(actor, OPERATORS);
   if (!explainerFormatReady()) throw new DomainError('UNSUPPORTED', 'NARRATED_EXPLAINER 형식이 아직 열리지 않았습니다.', [], 'FORMAT_NOT_READY');
-  const body = parseClaim(raw);
-  const ws = actor.workspaceId, now = ctx.now();
-  if (inFlight.has(id)) throw new DomainError('CONFLICT', 'Claim already in progress', [], 'CLAIM_IN_PROGRESS');
-  inFlight.add(id);
-  try {
-    const row = await ctx.store.topicBriefs.get(ws, id);
-    if (!row) throw new DomainError('NOT_FOUND', 'Not found');
-    if (row.handoffState === 'CONSUMED') throw new DomainError('CONFLICT', 'Brief already consumed', [], 'ALREADY_CONSUMED');
-    const consumedToday = (await ctx.store.topicBriefs.find(ws, { handoffState: 'CONSUMED' })).filter((x) => x.consumedAt && kstDay(x.consumedAt) === kstDay(now));
-    let today = 0;
-    for (const x of consumedToday) if (await claimCounts(ctx, actor, x.projectId)) today++;
-    const cap = dailyGenerations();
-    if (today >= cap) throw new DomainError('BUDGET', `오늘 생성 상한(${cap}편)에 도달했습니다.`, [], 'DAILY_GENERATION_CAP');
-    const candidate = await ctx.store.topicCandidates.get(ws, row.candidateId);
-    const brief = explainerBriefOf(row, body, candidate?.label ?? '');
-    const durationSec = body.durationSec ?? EXPLAINER.durationSec.default;
-    // Every problem at once (shape and content), so the person sees what the sources must still back.
-    const shape = topicBriefSchema.safeParse(brief);
-    const problems: Issue[] = [
-      ...(shape.success ? [] : shape.error.issues.map((i) => ({ path: ['topicBrief', ...i.path.map(String)].join('.'), message: i.message }))),
-      ...brief.factCheckSources.flatMap((source, index) => {
-        const host = URL.parse(source.url)?.hostname;
-        return host === 'trends.google.com' || host === 'wikimedia.org'
-          ? [{ path: `topicBrief.factCheckSources.${index}.url`, message: 'FACT_SOURCE:DISCOVERY_METRICS' }]
-          : [];
-      }),
-      ...briefIssues(brief, { durationSec, language: 'ko-KR' }).map((code) => ({ path: 'topicBrief', message: code })),
-    ];
-    if (problems.length) {
-      const fact = problems.some((i) => isFactIssue(i.message));
-      throw new DomainError('VALIDATION', fact ? '출처 발췌가 각 비트의 주장을 뒷받침하지 않습니다.' : '브리프를 만들 수 없습니다.', problems, fact ? 'FACT_SOURCES_INSUFFICIENT' : 'BRIEF_INVALID');
-    }
-    let group;
-    try {
-      group = await generateConcepts(ctx, actor, {
-        purpose: 'ENTERTAINMENT', format: 'WHAT_IF', style: 'ANIMATION_2D', executionMode: 'LOCAL_ONLY', durationSec,
-        input: { topicBrief: brief, voiceProfileId: body.voiceProfileId ?? EXPLAINER.voice.voiceProfileId },
-      });
-    } catch (e) {
-      // The source gate: a claim whose beats are not backed by excerpts is refused as a whole, and nothing is created.
-      if (e instanceof DomainError && e.code === 'VALIDATION' && e.issues.some((i) => isFactIssue(i.message))) {
-        throw new DomainError('VALIDATION', '출처 발췌가 각 비트의 주장을 뒷받침하지 않습니다.', e.issues, 'FACT_SOURCES_INSUFFICIENT');
-      }
-      throw e;
-    }
-    const chosen = await selectConcept(ctx, actor, group.drafts[0]!.id);
-    const updated = await ctx.store.topicBriefs.update(ws, id, { handoffState: 'CONSUMED', projectId: chosen.projectId, consumedAt: now });
-    return { projectId: chosen.projectId, conceptDraftId: chosen.conceptDraftId, state: chosen.state, briefId: updated.id, handoffState: updated.handoffState, explainerBrief: brief };
-  } finally {
-    inFlight.delete(id);
+  const body = parseClaim(raw, automatic);
+  const ws = actor.workspaceId;
+  const row = await ctx.store.topicBriefs.get(ws, id);
+  if (!row) throw new DomainError('NOT_FOUND', 'Not found');
+  if (row.handoffState === 'CONSUMED') throw new DomainError('CONFLICT', 'Brief already consumed', [], 'ALREADY_CONSUMED');
+  const frozen = row.briefJson as unknown as TopicBriefV1;
+  if (briefHash(frozen) !== row.briefHash) throw new DomainError('CONFLICT', '승인 브리프 해시가 일치하지 않습니다.', [], 'BRIEF_HASH_MISMATCH');
+  if (automatic && frozen.path !== 'DIRECT') throw new DomainError('INVALID_TRANSITION', '주제만 경로의 출처는 직접 입력해야 합니다.', [], 'ABSTRACTED_MANUAL');
+  const candidate = await ctx.store.topicCandidates.get(ws, row.candidateId);
+  const brief = explainerBriefOf(row, body, candidate?.label ?? '');
+  const durationSec = body.durationSec ?? EXPLAINER.durationSec.default;
+  // Every problem at once (shape and content), so the person sees what the sources must still back.
+  const shape = topicBriefSchema.safeParse(brief);
+  const problems: Issue[] = [
+    ...(shape.success ? [] : shape.error.issues.map((i) => ({ path: ['topicBrief', ...i.path.map(String)].join('.'), message: i.message }))),
+    ...brief.factCheckSources.flatMap((source, index) => {
+      const host = URL.parse(source.url)?.hostname;
+      return host === 'trends.google.com' || host === 'wikimedia.org'
+        ? [{ path: `topicBrief.factCheckSources.${index}.url`, message: 'FACT_SOURCE:DISCOVERY_METRICS' }]
+        : [];
+    }),
+    ...briefIssues(brief, { durationSec, language: 'ko-KR' }).map((code) => ({ path: 'topicBrief', message: code })),
+  ];
+  if (problems.length) {
+    const fact = problems.some((i) => isFactIssue(i.message));
+    throw new DomainError('VALIDATION', fact ? '출처 발췌가 각 비트의 주장을 뒷받침하지 않습니다.' : '브리프를 만들 수 없습니다.', problems, fact ? 'FACT_SOURCES_INSUFFICIENT' : 'BRIEF_INVALID');
   }
+
+  const verifyPolicy = async (store: PlatformStore) => {
+    if (!automatic) return;
+    const block = await blocklistOf(store, ws);
+    const codes = gate2({ title: brief.title, hook: brief.hook, hints: brief.beats.map((b) => b.hint) }, frozen.forbiddenTerms, block);
+    if (codes.length || block.categories.includes(brief.category)) throw new DomainError('VALIDATION', '자동 준비 결과가 주제 정책을 통과하지 못했습니다.', [], 'GATE');
+  };
+  const { request } = await buildRequest(ctx, actor, {
+    purpose: 'ENTERTAINMENT', format: 'WHAT_IF', style: 'ANIMATION_2D', executionMode: 'LOCAL_ONLY', durationSec,
+    input: { topicBrief: brief, voiceProfileId: body.voiceProfileId ?? EXPLAINER.voice.voiceProfileId },
+  });
+  const { script, estimate } = mockConcept(request, 1, []);
+  const projectId = randomUUID(), conceptDraftId = randomUUID();
+  const commit = () => ctx.studio.transaction({ workspaceId: ws, projectId }, async (stage) => {
+    let consumedAt = ctx.now();
+    if (!ctx.db) {
+      await checkClaimSlot(ctx, actor, id, consumedAt, ctx.store);
+      await verifyPolicy(ctx.store);
+    }
+    await ctx.studio.createProject(actor, request, projectId);
+    await ctx.studio.updateProjectMeta(actor, projectId, { conceptDraftId, title: script.title });
+    await ctx.studio.runProject(actor, projectId, runKeyFor(conceptDraftId));
+    stage(async (rawTx) => {
+      const tx = rawTx as PrismaClient | undefined;
+      const store = tx ? prismaPlatformStore(tx) : ctx.store;
+      if (tx) {
+        await lockTopicWorkspace(tx, ws);
+        consumedAt = ctx.now();
+        try {
+          await checkClaimSlot(ctx, actor, id, consumedAt, store, tx);
+          await verifyPolicy(store);
+        } catch (error) {
+          if (!(error instanceof DomainError)) throw error;
+          // The project and its create/run audit belong to the same aborted claim.
+          throw new Error('Topic claim rolled back', { cause: error });
+        }
+      }
+      await store.conceptDrafts.insert({
+        id: conceptDraftId, workspaceId: ws, groupId: randomUUID(), position: 1, purpose: request.purpose, format: request.format,
+        style: request.style, campaignId: null, productVersionId: null, automationRuleId: null, keyframeAssetId: null,
+        requestJson: request as never, scriptJson: script as never, estimateJson: estimate as never, modelRef: CONCEPT_MODEL_REF,
+        state: 'SELECTED', selectedProjectId: projectId, createdBy: actor.userId,
+      });
+      await store.topicBriefs.update(ws, id, { handoffState: 'CONSUMED', projectId, consumedAt, automationIssue: null }, { handoffState: row.handoffState, briefHash: row.briefHash });
+    });
+  });
+  try {
+    if (ctx.db) await commit(); else await withMemoryTopicLock(ws, commit);
+  } catch (error) {
+    if (error instanceof Error && error.cause instanceof DomainError) throw error.cause;
+    throw error;
+  }
+  if (ctx.studio.queue instanceof InMemoryQueue) await ctx.studio.drain();
+  await ctx.events.emit('project.created', { actor, projectId, conceptDraftId });
+  const project = await ctx.studio.getProject(actor, projectId);
+  return { projectId, conceptDraftId, state: project.state, briefId: id, handoffState: 'CONSUMED' as const, explainerBrief: brief };
 }

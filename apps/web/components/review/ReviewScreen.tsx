@@ -43,7 +43,10 @@ function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explaine
         <p className="muted">문체 메모(재작성 1회 뒤에도 남은 항목, 차단 아님): {e.styleNotes.map((n) => STYLE_NOTE[n.split(':')[1] ?? ''] ? `${n.split(':')[0]} ${STYLE_NOTE[n.split(':')[1]!]}` : n).join(' · ')}</p>
       )}
       <ol className={s.checklist}>
-        {e.sources.map((x) => <li key={x.ref}>[{x.ref}] <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a> <span className="muted">{x.url}</span>{x.excerpt && <blockquote className="muted">{x.excerpt}</blockquote>}</li>)}
+        {e.sources.map((x) => <li key={x.ref}>[{x.ref}] <a href={x.url} target="_blank" rel="noopener noreferrer">{x.title}</a>
+          {x.provenance && <span className="muted"> · 한국어 위키백과 · 판 {x.provenance.revision} · 조회 {kst(x.provenance.retrievedAt)} · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></span>}
+          {x.excerpt && <blockquote className="muted">{x.excerpt}</blockquote>}
+        </li>)}
       </ol>
       <ul className={s.checklist}>
         {e.lines.map((l, i) => (
