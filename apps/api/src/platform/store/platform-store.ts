@@ -37,7 +37,7 @@ const SPECS = {
   topicDecisions: { name: 'topic_decisions', appendOnly: { mutable: [] } } as CollectionSpec<TopicDecision>,
   topicBlocklist: { name: 'topic_blocklist', unique: [['workspaceId', 'kind', 'value']] } as CollectionSpec<TopicBlock>,
   // Frozen brief; only the hand-off fields change (database trigger).
-  topicBriefs: { name: 'topic_briefs', updatedAt: true, unique: [['candidateId']], appendOnly: { mutable: ['handoffState', 'projectId', 'consumedAt'] } } as CollectionSpec<TopicBrief>,
+  topicBriefs: { name: 'topic_briefs', updatedAt: true, unique: [['candidateId']], appendOnly: { mutable: ['handoffState', 'projectId', 'consumedAt', 'automationIssue'] } } as CollectionSpec<TopicBrief>,
 };
 
 export interface PlatformStore {

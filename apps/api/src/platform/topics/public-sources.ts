@@ -6,7 +6,7 @@ export const SOURCE_GOOGLE = 'GOOGLE_TRENDS_RSS';
 export const RSS_FRESH_MS = 24 * 3600_000;
 const DAY_MS = 86400_000;
 const WIKI_TOP = 'https://wikimedia.org/api/rest_v1/metrics/pageviews/top/ko.wikipedia/all-access/';
-const WIKI_AGENT = 'AICreativeStudioTrendBot/1.0 (https://github.com/stufit/ai_creative_studio)';
+export const WIKI_AGENT = 'AICreativeStudioTrendBot/1.0 (https://github.com/stufit/ai_creative_studio)';
 const GOOGLE_FEED = 'https://trends.google.com/trending/rss?geo=KR';
 const GOOGLE_DISCOVERY = 'https://trends.google.com/trending?geo=KR';
 const TRENDS_NS = 'https://trends.google.com/trending/rss';
@@ -67,7 +67,7 @@ function pageviews(body: string, date: string): Pageview[] {
 
 const NON_ARTICLE = /^(?:특수|토론|사용자(?:토론| 토론)?|위키백과(?:토론| 토론)?|백|위키프로젝트(?:토론| 토론)?|파일(?:토론| 토론)?|그림|미디어|미디어위키(?:토론| 토론)?|틀(?:토론| 토론)?|도움말(?:토론| 토론)?|분류(?:토론| 토론)?|포털(?:토론| 토론)?|초안(?:토론| 토론)?|모듈(?:토론| 토론)?|special|talk|user(?: talk)?|wikipedia(?: talk)?|wp|project(?: talk)?|file(?: talk)?|image(?: talk)?|media|mediawiki(?: talk)?|template(?: talk)?|help(?: talk)?|category(?: talk)?|portal(?: talk)?|draft(?: talk)?|module(?: talk)?|timedtext(?: talk)?|gadget(?: definition)?(?: talk)?)\s*:/i;
 const WIKI_NOISE = new Set(['대문', 'main page', '문화방송', '한국방송공사', '한국교육방송공사', 'sbs', '네이버', '다음', '구글', '유튜브']);
-function articleTopic(article: string): boolean {
+export function articleTopic(article: string): boolean {
   const key = discoveryKey(article);
   return !NON_ARTICLE.test(key) && !WIKI_NOISE.has(key) && !/\(동음이의(?:어)?\)$/.test(key);
 }

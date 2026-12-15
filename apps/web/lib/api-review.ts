@@ -23,7 +23,10 @@ export interface FeedbackRecord {
   id: string; sceneId: string; sceneIds: string[]; text: string; authorId: string; createdAt: string; baseRenderId: string; resultRenderId: string | null;
   state: 'REJECTED_BY_POLICY' | 'QUEUED' | 'DONE' | 'FAILED'; estimateKrw: number | null; estimateSec: number | null; actualCostKrw: number | null; invalidatedApprovalId: string | null;
 }
-export interface ExplainerSource { ref: number; url: string; title: string; excerpt: string | null }
+export interface ExplainerSource {
+  ref: number; url: string; title: string; excerpt: string | null;
+  provenance?: { provider: 'WIKIPEDIA_KO'; revision: string; retrievedAt: string } | null;
+}
 export interface ExplainerReview {
   category: string; path: string; hook: string; forbiddenTerms: string[]; factCheckRequired: boolean; sources: ExplainerSource[];
   subject: { ko: string; en: string } | null; inboxBriefId: string | null; inboxBriefHash: string | null; angle: string | null; factGate: { ran: boolean; modelKey: string | null } | null; styleNotes?: string[];

@@ -13,6 +13,20 @@ const TAB_LABEL: Record<TopicTab, string> = { today: '오늘', hold: '보류', r
 const num = (n: number | null | undefined) => (n === null || n === undefined ? NULL_TEXT : n.toLocaleString('ko-KR'));
 const pct = (n: number | null | undefined) => (n === null || n === undefined ? NULL_TEXT : n.toFixed(2));
 const codeText = (c: string) => CODE_LABEL[c] ?? c;
+const AUTOMATION_ISSUE: Record<string, string> = {
+  SOURCES_INSUFFICIENT: '승인한 각도를 설명할 공개 발췌가 부족합니다.',
+  TOPIC_MISMATCH: '공개 발췌가 승인한 주제나 질문과 일치하지 않습니다.',
+  PASSAGE_MISMATCH: '제안된 발췌를 원문에서 확인하지 못했습니다.',
+  MODEL_OUTPUT_INVALID: '로컬 모델이 유효한 주장과 출처 연결을 반환하지 않았습니다.',
+  MODEL_UNAVAILABLE: '로컬 모델을 실행할 수 없습니다.',
+  DAILY_GENERATION_CAP: '오늘 생성 상한에 도달했습니다.',
+  FACT_SOURCES_INSUFFICIENT: '공개 발췌가 비트별 주장을 뒷받침하지 않습니다.',
+  BRIEF_INVALID: '자동 브리프가 대본 입력 검사를 통과하지 못했습니다.',
+  ABSTRACTED_MANUAL: '주제만 경로는 승인된 일반 주제에 맞는 출처를 직접 확인해야 합니다.',
+  GATE: '자동 브리프가 현재 주제 정책을 통과하지 못했습니다.',
+};
+const automationIssueText = (code: string) => AUTOMATION_ISSUE[code] ??
+  (/^(HTTP_|NETWORK$|TIMEOUT$|BAD_RESPONSE$|TOO_LARGE$)/.test(code) ? '공개 출처의 응답을 확인하지 못했습니다.' : '자동 준비 중 문제가 발생했습니다.');
 
 /** W17 topic inbox (docs/PLATFORM_WEB_DESIGN.md §5.16, ADR-0014). */
 export function TopicsView() {
@@ -70,6 +84,8 @@ export function TopicsView() {
         <div className={s.list}>
           {d.items.map((it, i) => (
             <TopicCard key={it.id} rank={tab === 'today' ? i + 1 : null} item={it} canDecide={canDecide} isOwner={isOwner} capReached={capReached}
+              automationEnabled={briefs.data?.automationEnabled ?? false}
+              onPrepare={(b) => run(() => topicsApi.prepare(b.id), '자동 준비 결과를 아래 카드에서 확인할 수 있습니다.')}
               brief={briefs.data?.briefs.find((b) => b.candidateId === it.id) ?? null} onClaim={(b) => setClaiming({ brief: b, label: it.label })}
               onApprove={(angle) => setApproving({ item: it, angle })}
               onDismiss={(reason) => run(() => topicsApi.dismiss(it.id, reason, it.version), '제외했습니다.')}
@@ -80,7 +96,7 @@ export function TopicsView() {
       )}
 
       {approving && (
-        <ApproveSheet item={approving.item} angle={approving.angle} formatReady={d.formatReady} isOwner={isOwner}
+        <ApproveSheet item={approving.item} angle={approving.angle} formatReady={d.formatReady} isOwner={isOwner} automationEnabled={briefs.data?.automationEnabled ?? false}
           onClose={() => setApproving(null)}
           onDone={async (text) => { setApproving(null); setNotice({ tone: 'success', text }); await data.reload(); await briefs.reload(); }} />
       )}
@@ -89,12 +105,14 @@ export function TopicsView() {
   );
 }
 
-function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onClaim, onApprove, onDismiss, onBlock, onClassify }: {
+function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, automationEnabled, onPrepare, onClaim, onApprove, onDismiss, onBlock, onClassify }: {
   rank: number | null; item: TopicItem; canDecide: boolean; isOwner: boolean; capReached: boolean; brief: BriefView | null; onClaim: (b: BriefView) => void;
+  automationEnabled: boolean; onPrepare: (b: BriefView) => Promise<void>;
   onApprove: (a: TopicAngle) => void; onDismiss: (reason: string) => void; onBlock: (value: string) => void; onClassify: (c: TopicCategory) => void;
 }) {
   const [reason, setReason] = useState('');
   const [cat, setCat] = useState<TopicCategory | ''>('');
+  const [preparing, setPreparing] = useState(false);
   const b = it.scoreBreakdown;
   const open = it.state === 'READY' || it.state === 'ANGLES_PENDING' || it.state === 'NEW';
   const drafts = it.angles.filter((a) => a.state !== 'REJECTED_BY_CHECK');
@@ -136,7 +154,7 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onCl
       </details>
       {it.evidence.length > 0 && (
         <details className={s.details}>
-          <summary>발견 출처 {it.evidence.length}건 · 대본 사실 확인용 발췌는 제작 요청에서 입력</summary>
+          <summary>주제 발견 신호 {it.evidence.length}건</summary>
           <ul className={s.evidence}>
             {it.evidence.map((e) => {
               const source = SOURCE_LABEL[e.sourceKey] ?? e.sourceKey;
@@ -185,11 +203,24 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onCl
       )}
 
       {brief && (
+        <>
+        {brief.automationIssue && <Alert tone="warning">
+          자동 준비 보류 · {automationIssueText(brief.automationIssue)} <code>{brief.automationIssue}</code>
+          {canDecide && ' 출처와 비트를 직접 입력해 제작할 수 있습니다.'}
+        </Alert>}
         <div className={s.actions}>
           {brief.handoffState === 'CONSUMED' && brief.projectId
-            ? <span>설명형 프로젝트로 넘어감 · <a href={`/board?highlight=${encodeURIComponent(brief.projectId)}`}>제작 보드에서 보기</a></span>
-            : canDecide && brief.handoffState === 'READY_FOR_FORMAT' && <Button size="sm" onClick={() => onClaim(brief)}>출처 붙여 설명형으로 제작</Button>}
+            ? <span>설명형 프로젝트로 넘어감 · <a href={`/board?highlight=${encodeURIComponent(brief.projectId)}`}>제작 보드에서 보기</a>
+              {canDecide && <> · <a href="/new">수동 브리프 작성</a></>}</span>
+            : canDecide && brief.handoffState === 'READY_FOR_FORMAT' && <>
+              {automationEnabled && brief.brief.path === 'DIRECT' && <Button size="sm" variant="secondary" loading={preparing} onClick={async () => {
+                setPreparing(true);
+                try { await onPrepare(brief); } finally { setPreparing(false); }
+              }}>자동 준비 다시 실행</Button>}
+              <Button size="sm" onClick={() => onClaim(brief)}>출처 붙여 설명형으로 제작</Button>
+            </>}
         </div>
+        </>
       )}
       {canDecide && open && (
         <div className={s.actions}>
@@ -206,7 +237,7 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, onCl
   );
 }
 
-function ApproveSheet({ item, angle, formatReady, isOwner, onClose, onDone }: { item: TopicItem; angle: TopicAngle; formatReady: boolean; isOwner: boolean; onClose: () => void; onDone: (text: string) => void }) {
+function ApproveSheet({ item, angle, formatReady, isOwner, automationEnabled, onClose, onDone }: { item: TopicItem; angle: TopicAngle; formatReady: boolean; isOwner: boolean; automationEnabled: boolean; onClose: () => void; onDone: (text: string) => void }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -215,7 +246,9 @@ function ApproveSheet({ item, angle, formatReady, isOwner, onClose, onDone }: { 
     setBusy(true); setError(null);
     try {
       const r = await topicsApi.approve(item.id, angle.id, item.version, confirm);
-      onDone(formatReady ? '승인했습니다. 이 주제 카드의 "출처 붙여 설명형으로 제작"에서 출처와 발췌를 붙이면 제작이 시작됩니다.' : `승인했습니다. 브리프를 저장했습니다(해시 ${r.brief.briefHash.slice(0, 12)}…, 형식 준비 중).`);
+      onDone(r.brief.projectId ? '승인했습니다. 제작 보드에서 대본 검증을 확인할 수 있습니다.'
+        : r.brief.automationIssue ? '승인했습니다. 자동 준비 보류 사유를 아래 카드에서 확인할 수 있습니다.'
+        : '승인했습니다. 브리프를 저장했습니다.');
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   };
   return (
@@ -227,7 +260,8 @@ function ApproveSheet({ item, angle, formatReady, isOwner, onClose, onDone }: { 
         <dt>주제</dt><dd>{item.label} · {item.category ? CATEGORY_LABEL[item.category] : NULL_TEXT}</dd>
         <dt>각도</dt><dd><strong>{angle.title}</strong><br />“{angle.hook}”</dd>
         <dt>형식·길이</dt><dd>{angle.format} · {angle.durationSec}초 · 비트 5개</dd>
-        <dt>인계</dt><dd>{formatReady ? '브리프가 고정됩니다. 제작은 출처·발췌를 붙인 뒤 시작합니다(각도의 주장을 출처로 확인).' : '형식 준비 중: 브리프와 인계 기록만 저장됩니다.'}</dd>
+        <dt>인계</dt><dd>{!formatReady ? '형식 준비 중입니다. 브리프를 저장합니다.' : automationEnabled && !abstracted
+          ? '공개 출처 발췌로 대본을 준비하고 검증합니다.' : '브리프를 저장합니다. 출처와 발췌를 입력해 제작을 시작할 수 있습니다.'}</dd>
       </dl>
       {['HISTORY', 'MYTH_FOLKLORE', 'SCIENCE', 'HERITAGE_PLACE'].includes(item.category ?? '') && <Alert tone="info">사실 확인이 필요한 카테고리입니다. 검수 화면에서 출처 링크로 확인해야 최종 승인할 수 있습니다.</Alert>}
       {abstracted && (

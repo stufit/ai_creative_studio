@@ -36,7 +36,7 @@ export interface InboxBrief {
   title: string; hook: string; factCheckRequired: boolean; forbiddenTerms: string[]; category: TopicCategory; path: 'DIRECT' | 'ABSTRACTED';
   beats: { purpose: string; intent: string; hint: string }[]; factCheckSources: string[];
 }
-export interface BriefView { id: string; candidateId: string; briefHash: string; consumer: string; handoffState: 'WAITING_FORMAT' | 'READY_FOR_FORMAT' | 'CONSUMED'; projectId: string | null; consumedAt: string | null; brief: InboxBrief }
+export interface BriefView { id: string; candidateId: string; briefHash: string; consumer: string; handoffState: 'WAITING_FORMAT' | 'READY_FOR_FORMAT' | 'CONSUMED'; projectId: string | null; consumedAt: string | null; automationIssue: string | null; brief: InboxBrief }
 /** Body of POST /v1/topic-briefs/:id/claim (the person's sources, beats and subject; the server builds the explainer brief). */
 export interface ClaimBody {
   title?: string; hook?: string; subject?: { ko: string; en: string };
@@ -74,7 +74,8 @@ export const topicsApi = {
   dismiss: (id: string, reasonCode: string, version: number) => apiFetch<TopicItem>(`/v1/topics/${enc(id)}/dismiss`, { method: 'POST', body: { reasonCode, version } }),
   block: (id: string, value: string, reason: string) => apiFetch<unknown>(`/v1/topics/${enc(id)}/block`, { method: 'POST', body: { kind: 'TERM', value, reason } }),
   classify: (id: string, category: TopicCategory, version: number) => apiFetch<TopicItem>(`/v1/topics/${enc(id)}/hold/classify`, { method: 'POST', body: { category, version } }),
-  briefs: (signal?: AbortSignal) => apiFetch<{ formatReady: boolean; consumer: string; briefs: BriefView[] }>('/v1/topic-briefs', { signal }),
+  briefs: (signal?: AbortSignal) => apiFetch<{ formatReady: boolean; automationEnabled: boolean; consumer: string; briefs: BriefView[] }>('/v1/topic-briefs', { signal }),
+  prepare: (briefId: string) => apiFetch<BriefView>(`/v1/topic-briefs/${enc(briefId)}/prepare`, { method: 'POST' }),
   claim: (briefId: string, body: ClaimBody) =>
     apiFetch<{ projectId: string; conceptDraftId: string; state: string }>(`/v1/topic-briefs/${enc(briefId)}/claim`, { method: 'POST', body, idempotencyKey: newIdempotencyKey() }),
 };

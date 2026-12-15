@@ -64,6 +64,8 @@
 
 ## 인계: 승인 → 출처 → 설명형 프로젝트 (2026-12-14, feat-narrated-explainer 병합)
 
+아래 수동 claim은 초기 구현이자 현재의 수동 경로다. 로컬 모델이 설정된 자동 준비는 다음 절을 참고한다.
+
 - 승인된 브리프는 `handoff_state = READY_FOR_FORMAT`로 저장된다(형식이 열려 있으면. 아니면 이전처럼 `WAITING_FORMAT`).
 - `POST /v1/topic-briefs/:id/claim`(OPERATORS)이 입구다(`apps/api/src/platform/topics/claim.ts`). 본문은 제목, 훅 질문, 주인공 동물 `{ko, en}`, 비트 6–9개, 출처 `{url, title, excerpt}`다. 인박스 브리프의 각도·금지어·분류는 그대로 쓰고, 사람이 각 비트의 주장과 그 주장을 담은 출처 원문 발췌를 붙인다. YouTube 영상 링크는 사실 출처로 쓰지 않는다.
 - 하루 생성 상한은 기본 2편이다(시험 스택만 `ACS_TOPIC_DAILY_GENERATIONS`로 바꾼다). 오늘(KST) 소비된 브리프를 세는데, 프로젝트가 키프레임·클립 작업(`IMAGE_GENERATE`, `IMAGE_EDIT`, `IMAGE_TO_VIDEO`, `MOTION_TRANSFER`)을 하나도 시작하지 않고 `FAILED`나 `BLOCKED_*`로 멈췄으면 세지 않는다(소유자 결정 2026-12-14, `countsTowardCap`). 대본·판정·TTS·STT만 돈 실패는 매체 생성이 아니다. 진행 중이거나 취소된 프로젝트, 그림·클립 작업에 들어간 프로젝트, 읽을 수 없는 프로젝트는 센다. 막힌 프로젝트를 재개해 매체까지 가면 다음 claim부터 다시 센다.
@@ -71,6 +73,14 @@
 - 통과하면 `ENTERTAINMENT/WHAT_IF/ANIMATION_2D/LOCAL_ONLY` 프로젝트를 만들고 시안을 고른 뒤 브리프를 `CONSUMED`와 `project_id`로 표시한다. 브리프에는 `inboxBriefId`·`inboxBriefHash`가 들어간다.
 - 엔진은 대본 전에 주장 판정 모델로 각 주장이 발췌에 있는지 다시 본다. SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`로 멈춘다. 자세한 검사는 [장면 품질](SCENE_QUALITY.md)의 "설명형 사실·문장·종 검사"다.
 - 웹 `/topics`: 승인한 카드에 "출처 붙여 설명형으로 제작" 버튼(시트, JSON 붙여넣기 가능), 소비된 카드에는 제작 보드 링크.
+
+### 승인 후 출처·대본 자동 준비 (2026-12-15)
+
+- Mac API에 기존 `ACS_TOPIC_ANGLE_PYTHON`과 `ACS_TOPIC_ANGLE_MODEL_DIR`을 설정하면 `POST /v1/topics/:id/approve`가 승인·브리프 해시를 커밋하고 자동 준비를 호출한다. `ACS_TOPIC_AUTO_SCRIPT=off` 또는 mock 환경에서는 수동 claim을 사용한다. 로컬 생성은 기존 네트워크 차단 러너와 호스트 GPU 잠금을 쓴다. 승인 응답은 준비 결과까지 기다리며, 준비 중 프로세스가 중단되거나 보류되면 `POST /v1/topic-briefs/:id/prepare`로 재시도할 수 있다.
+- 첫 버전은 승인한 DIRECT 주제 라벨과 정규화 후 제목이 일치하는 한국어 위키백과 문서 서두를 [MediaWiki Action API](https://www.mediawiki.org/wiki/API:Get_the_contents_of_a_page/en)로 읽는다. 발견 링크는 조회에 사용하지 않는다. 조회에는 고정 HTTPS 호스트, 공용 시간·응답 크기 제한, 리디렉션 거부와 [Wikimedia User-Agent 정책](https://www.mediawiki.org/wiki/Wikimedia_APIs/Access_policy)을 적용한다. 동음이의·리디렉션·주제 불일치·응답 오류·발췌 부족은 보류한다. ABSTRACTED는 승인된 일반 주제에 출처를 직접 붙이는 경로로 간다.
+- 로컬 모델은 원문의 문장 번호를 선택하고 한국어 주장 다섯 개를 제안한다. 서버는 문장을 원문에서 확인해 제공자·문서 제목·고정 판본 URL·판 번호·조회 시각을 저장한다. 비트는 `sourceRefs`로 자기 발췌를 참조한다. 두 번째 로컬 출력은 열거형으로만 받아 승인 각도와 훅에 맞는지 확인한다. 기존 주장·대사 판정과 20~30초 스토리보드 검증을 이어서 실행한다.
+- 자동 준비와 수동 claim은 워크스페이스 단위 PostgreSQL 잠금에서 하루 한도와 브리프 소비를 확인한다. 프로젝트·선택 시안·실행 키·outbox·브리프 소비를 함께 커밋하며 승인 해시와 매체 전 실패 예외를 적용한다. 준비가 보류되면 인박스의 사유 코드 옆에서 수동 claim으로 복구할 수 있다. 프로젝트 단계에서 멈추면 제작 보드에서 원인을 확인하고 수동 브리프 작성 경로를 쓸 수 있다.
+- 격리 DB·포트에서 웹 승인만 검증하려면 `scripts/explainer-flow.mjs --auto --inbox <라벨> --angle <각도>`를 사용한다. 출처 누락은 `--hold SOURCES_INSUFFICIENT`로 확인한다. 일반 제작 워커가 없는 격리 스택에서 `node --import tsx scripts/topic-script-check.mts <projectId>`에 로컬 SCRIPT 프로필을 연결하면 기존 DAG의 스토리보드까지 실행하고 출처와 판정 JSON을 출력한다. 진단에서는 오디오·영상 작업을 실행하지 않는다.
 
 ### 초기 스케줄
 

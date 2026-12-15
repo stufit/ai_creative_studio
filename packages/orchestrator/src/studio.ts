@@ -180,11 +180,12 @@ export class Studio {
 
   // ---------------------------------------------------------------- projects
   /** POST /v1/projects — schema (422) then ownership of every referenced ID (404, no existence leak). Nothing runs. */
-  createProject(actor: Actor, raw: unknown): Promise<ProjectRecord> {
-    return this.work({ workspaceId: actor.workspaceId }, (c) => this.doCreate(c, actor, raw));
+  createProject(actor: Actor, raw: unknown, projectId?: string): Promise<ProjectRecord> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => this.doCreate(c, actor, raw, projectId ?? randomUUID()));
   }
-  private doCreate(c: Ctx, actor: Actor, raw: unknown): ProjectRecord {
+  private doCreate(c: Ctx, actor: Actor, raw: unknown, id: string): ProjectRecord {
     this.requireRole(c, actor, OPERATORS);
+    if (c.store.projects.has(id)) throw new DomainError('CONFLICT', 'Project already exists');
     const request: ProjectRequest = parseProjectRequest(raw);
     const s = c.store, w = actor.workspaceId, i = request.input;
     const refs: [string, unknown][] = [
@@ -206,7 +207,7 @@ export class Studio {
     }
     const at = this.now().toISOString();
     const p: ProjectRecord = {
-      id: randomUUID(), workspaceId: w, createdBy: actor.userId, request, state: 'DRAFT', stateReasons: [], version: 1, scenes: {},
+      id, workspaceId: w, createdBy: actor.userId, request, state: 'DRAFT', stateReasons: [], version: 1, scenes: {},
       disclosures: [], caption: '', routeAudit: [], qaRetries: 0, createdAt: at, updatedAt: at,
     };
     s.projects.set(p.id, p);
@@ -221,7 +222,7 @@ export class Studio {
   /** POST /v1/projects/:id/run — 202 semantics; the same Idempotency-Key always maps to the same run (T02). */
   async runProject(actor: Actor, id: string, idempotencyKey: string): Promise<{ projectId: string; accepted: boolean; duplicate: boolean }> {
     const out = await this.work({ workspaceId: actor.workspaceId, projectId: id }, (c) => this.doRun(c, actor, id, idempotencyKey));
-    await this.relayOutbox();
+    if (!this.ambient.getStore()) await this.relayOutbox();
     return out;
   }
   private doRun(c: Ctx, actor: Actor, id: string, idempotencyKey: string): { projectId: string; accepted: boolean; duplicate: boolean } {

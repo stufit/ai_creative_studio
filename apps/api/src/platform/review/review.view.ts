@@ -52,7 +52,7 @@ export function sceneRows(i: ProjectInspection, feedback: SceneFeedback[], now: 
 export function explainerView(i: ProjectInspection) {
   const p = i.project, brief = p.request.input.topicBrief;
   if (!brief) return null;
-  const sources = brief.factCheckSources.map((x, n) => ({ ref: n + 1, url: x.url, title: x.title, excerpt: x.excerpt ?? null }));
+  const sources = brief.factCheckSources.map((x, n) => ({ ref: n + 1, url: x.url, title: x.title, excerpt: x.excerpt ?? null, provenance: x.provenance ?? null }));
   const fc = p.explainer?.factCheck;
   // The line judge verdicts of the line that was kept (the last check that judged it).
   const lineVerdict = (id: string) => [...(p.explainer?.lineChecks ?? [])].reverse().flatMap((c) => c.lines).find((l) => l.sceneId === id && !l.discarded) ?? null;

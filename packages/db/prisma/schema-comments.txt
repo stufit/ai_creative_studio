@@ -811,6 +811,7 @@ consumer = 브리프를 가져갈 형식 키(ENTERTAINMENT/WHAT_IF/NARRATED_EXPL
 handoff_state = 인계 상태. WAITING_FORMAT(형식 미개방) / READY_FOR_FORMAT / CONSUMED.
 project_id = 브리프로 만든 프로젝트. 아직 없으면 비어 있다.
 consumed_at = 형식이 브리프를 가져간 시각.
+automation_issue = 출처 및 대본 자동 준비가 보류된 사유 코드.
 
 !enum TrendRunState = 트렌드 수집 실행 상태.
 !enum TopicCategory = 허용 카테고리(정보·상식 채널, ADR-0014 §5).

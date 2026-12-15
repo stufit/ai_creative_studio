@@ -5,8 +5,8 @@ import { z } from 'zod';
  * until the topic inbox (TT-10) stores briefs and projects point at them by ID. The brief is human-approved input:
  * the engine fixes the beat structure from it and the script model only fills the narration of each beat.
  *
- * `factCheckSources` are for the human review screen only and never enter a model prompt. A beat that states a fact
- * cites at least one of them by 1-based index (`sourceRefs`); that rule and the beat order are semantic checks
+ * `factCheckSources` are for human review and structured fact judgement. They are excluded from narration and image
+ * generation prompts. A factual beat cites at least one by 1-based index (`sourceRefs`); this and the beat order are semantic checks
  * (`briefIssues` in @acs/orchestrator), not schema rules.
  */
 export const TOPIC_BRIEF_SCHEMA = 'topic-brief/v1' as const;
@@ -35,11 +35,16 @@ export const factCheckSourceSchema = z.object({
   url: z.string().max(BRIEF_LIMITS.url).regex(/^https:\/\/[^\s/]+\/\S*$/, 'https URL'),
   title: text(BRIEF_LIMITS.sourceTitle),
   /**
-   * The passage of the source that backs the beats citing it, copied by the person who entered the source. With an
+   * A passage from the source that backs its beats, copied from a provider extract or entered by an operator. With an
    * excerpt the fact gate checks each claim against it (numbers, superlatives, the local judge); a claim citing only
    * sources without one cannot pass the gate of an inbox brief.
    */
   excerpt: z.string().min(1).max(BRIEF_LIMITS.excerpt).optional(),
+  provenance: z.object({
+    provider: z.literal('WIKIPEDIA_KO'),
+    revision: z.string().regex(/^[1-9][0-9]{0,15}$/),
+    retrievedAt: z.string().datetime(),
+  }).strict().optional(),
 }).strict();
 /**
  * What the pictures must show (an animal brief: the named species). `en` is the English common name the image prompts

@@ -32,7 +32,7 @@ describe.skipIf(!ADMIN_URL)('trend topics on PostgreSQL', () => {
     const d = await s.topicDecisions.insert({ workspaceId: DEMO.workspaceId, candidateId: c.id, angleId: angle.id, actorId: 'u', action: 'APPROVE', reasonCode: null, note: null, policyVersion: 'p' });
     await expect(t.db.$executeRawUnsafe(`UPDATE topic_decisions SET reason_code = 'X' WHERE id = '${d.id}'`)).rejects.toThrow(/not allowed/);
     await expect(t.db.$executeRawUnsafe(`DELETE FROM topic_decisions WHERE id = '${d.id}'`)).rejects.toThrow(/not allowed/);
-    const b = await s.topicBriefs.insert({ workspaceId: DEMO.workspaceId, candidateId: c.id, angleId: angle.id, decisionId: d.id, schema: 'topic-brief/v1', briefJson: { a: 1 }, briefHash: 'h1', consumer: 'X', handoffState: 'WAITING_FORMAT', projectId: null, consumedAt: null });
+    const b = await s.topicBriefs.insert({ workspaceId: DEMO.workspaceId, candidateId: c.id, angleId: angle.id, decisionId: d.id, schema: 'topic-brief/v1', briefJson: { a: 1 }, briefHash: 'h1', consumer: 'X', handoffState: 'WAITING_FORMAT', projectId: null, consumedAt: null, automationIssue: null });
     await expect(s.topicBriefs.insert({ ...b, id: undefined } as never)).rejects.toMatchObject({ code: 'CONFLICT' });
     await expect(t.db.$executeRawUnsafe(`UPDATE topic_briefs SET brief_hash = 'h2' WHERE id = '${b.id}'`)).rejects.toThrow(/frozen/);
     const moved = await s.topicBriefs.update(DEMO.workspaceId, b.id, { handoffState: 'READY_FOR_FORMAT' });

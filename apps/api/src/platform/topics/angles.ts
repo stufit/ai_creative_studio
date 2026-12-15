@@ -103,21 +103,37 @@ export class MlxScriptAngleGenerator implements AngleGenerator {
     return env.ACS_TOPIC_ANGLE_PYTHON && env.ACS_TOPIC_ANGLE_MODEL_DIR ? new MlxScriptAngleGenerator(env.ACS_TOPIC_ANGLE_PYTHON, env.ACS_TOPIC_ANGLE_MODEL_DIR) : undefined;
   }
   async generate(input: AngleInput): Promise<unknown> {
-    const dir = await mkdtemp(join(tmpdir(), 'acs-topic-angle-'));
+    return this.complete(anglePrompt(input), false);
+  }
+  async complete(prompt: string, lockGpu = true): Promise<unknown> {
+    const dir = await mkdtemp(join(tmpdir(), 'acs-topic-script-'));
     try {
       const job = {
         profileKey: 'qwen35.9b.mlx', capability: 'SCRIPT', modelDir: this.modelDir, outDir: join(dir, 'out'), inputs: [], output: {},
-        parameters: { prompt: anglePrompt(input), seed: 7 },
+        parameters: { prompt, seed: 7 },
         options: { maxTokens: 1200, temperature: 0.6, topP: 0.8, topK: 20, enableThinking: false, defaultSeed: 0 },
       };
       await writeFile(join(dir, 'runner-input.json'), JSON.stringify(job));
       await new Promise<void>((ok, fail) => {
-        const p = spawn(this.python, [this.runner, '--job', join(dir, 'runner-input.json')], {
-          cwd: dir, stdio: ['ignore', 'ignore', 'ignore'], env: { ...process.env, PATH: `${resolve(this.python, '..')}:${process.env.PATH ?? ''}` },
+        const args = [this.runner, '--job', join(dir, 'runner-input.json')];
+        const gpuLock = resolve(__dirname, '../../../../../services/local-inference/tools/gpu_lock.py');
+        const p = spawn(this.python, lockGpu ? [gpuLock, '--label', 'topic script preparation', '--wait-sec', '20', '--', this.python, ...args] : args, {
+          cwd: dir, detached: lockGpu, stdio: ['ignore', 'ignore', 'ignore'], env: { ...process.env, PATH: `${resolve(this.python, '..')}:${process.env.PATH ?? ''}` },
         });
-        const t = setTimeout(() => { p.kill('SIGTERM'); fail(new Error('angle runner timed out')); }, this.timeoutMs);
+        let timedOut = false;
+        const t = setTimeout(() => {
+          timedOut = true;
+          if (lockGpu && p.pid) {
+            try { process.kill(-p.pid, 'SIGKILL'); } catch { /* Already exited. */ }
+          } else p.kill('SIGTERM');
+        }, this.timeoutMs);
         p.on('error', (e) => { clearTimeout(t); fail(e); });
-        p.on('exit', (code) => { clearTimeout(t); code === 0 ? ok() : fail(new Error(`angle runner exit ${code}`)); });
+        p.on('exit', (code) => {
+          clearTimeout(t);
+          if (timedOut) fail(new Error('local topic runner timed out'));
+          else if (code === 0) ok();
+          else fail(new Error(`local topic runner exit ${code}`));
+        });
       });
       const out = JSON.parse(await readFile(join(dir, 'out', 'script.json'), 'utf8')) as { json: unknown };
       return out.json;

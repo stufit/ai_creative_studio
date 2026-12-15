@@ -1,8 +1,10 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { DomainError } from '@acs/contracts';
 import type { Actor } from '@acs/orchestrator';
 import { CurrentActor } from '../../auth/auth.guard';
-import { PLATFORM_CONTEXT, PlatformContext } from '../context';
+import { OPERATORS, PLATFORM_CONTEXT, PlatformContext } from '../context';
 import { MlxScriptAngleGenerator } from './angles';
+import { autoPrepareTopic, topicScriptModel } from './auto-script';
 import { claimBriefForExplainer } from './claim';
 import {
   approveTopic, blockTopic, classifyHeldTopic, collectNow, dismissTopic, getTopic, listBriefs, listTopics, trendSources,
@@ -21,7 +23,12 @@ export class TopicsController {
 
   @Post('topics/:id/approve')
   @HttpCode(200)
-  approve(@CurrentActor() a: Actor, @Param('id') id: string, @Body() body: unknown) { return approveTopic(this.ctx, a, id, body); }
+  async approve(@CurrentActor() a: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const result = await approveTopic(this.ctx, a, id, body);
+    const model = topicScriptModel();
+    if (!model || result.brief.handoffState !== 'READY_FOR_FORMAT') return result;
+    return { ...result, brief: await autoPrepareTopic(this.ctx, a, result.brief.id, { complete: (prompt) => model.complete(prompt) }) };
+  }
 
   @Post('topics/:id/dismiss')
   @HttpCode(200)
@@ -36,7 +43,18 @@ export class TopicsController {
   classify(@CurrentActor() a: Actor, @Param('id') id: string, @Body() body: unknown) { return classifyHeldTopic(this.ctx, a, id, body); }
 
   @Get('topic-briefs')
-  briefs(@CurrentActor() a: Actor, @Query('state') state?: string) { return listBriefs(this.ctx, a, { state }); }
+  async briefs(@CurrentActor() a: Actor, @Query('state') state?: string) {
+    return { ...await listBriefs(this.ctx, a, { state }), automationEnabled: !!topicScriptModel() };
+  }
+
+  @Post('topic-briefs/:id/prepare')
+  @HttpCode(200)
+  async prepare(@CurrentActor() a: Actor, @Param('id') id: string) {
+    await this.ctx.requireRole(a, OPERATORS);
+    const model = topicScriptModel();
+    if (!model) throw new DomainError('DEPENDENCY', '로컬 대본 모델이 준비되지 않았습니다.', [], 'MODEL_UNAVAILABLE');
+    return autoPrepareTopic(this.ctx, a, id, { complete: (prompt) => model.complete(prompt) });
+  }
 
   /**
    * Hand-off: an approved brief becomes a NARRATED_EXPLAINER project. The body adds the sources with excerpts, the beats
