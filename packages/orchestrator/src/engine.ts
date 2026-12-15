@@ -15,12 +15,12 @@ import {
 import { BEAT_EDIT_VERSION, type BeatEdit, type Renderer, buildEditSpec, lockedComposite } from '@acs/render';
 import { type PlanNode, type WorkflowTemplate, compilePlan, conditionHolds, isSupported, nextNode } from '@acs/workflows';
 import { Budget, type LedgerBackend, Semaphore } from './budget';
-import type { GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
+import type { ExplainerLineCheck, GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
   beatIssues, isSoftCode, shotOf, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard,
-  factGateRunnable, forbiddenTermHits, gateCodes, lineJudgeCodes, lineJudgePrompt, readClaimJudge, readFill, readLineJudge, repairLines, retime, sourceGateIssues, spokenCounts,
-  subjectCheckPrompt,
+  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, readClaimJudge, readFill, readLineJudge, readSpokenReview, repairLines, retime, sourceGateIssues, spokenCounts,
+  spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
@@ -1115,14 +1115,18 @@ export class Engine {
       const add = (id: string, codes: readonly string[]) => { if (codes.length) failing[id] = [...new Set([...(failing[id] ?? []), ...codes])]; };
       for (const s of beats) add(s.sceneId, beatIssues(s, merged[s.sceneId]!, brief));
       for (const [id, codes] of Object.entries(shotVarietyIssues(merged, beats.map((s) => s.sceneId), brief.subject, (id) => shotOf(beats.find((x) => x.sceneId === id)!.beat!).framing))) if (fresh.has(id)) add(id, codes);
-      // Lines without hard failures go to the line judge (facts against hint + excerpts, Korean grammar).
+      // Only new lines without hard failures need evidence and spoken Korean checks.
       const judged = beats.filter((s) => s.beat !== 0 && fresh.has(s.sceneId) && !(failing[s.sceneId] ?? []).some((c) => !isSoftCode(c)));
-      if (judged.length) {
-        for (const [id, codes] of Object.entries(await this.explainerLineJudge(p, brief, judged, merged, seed))) add(id, codes);
-      }
+      const checked = judged.length ? await this.explainerLineJudge(p, brief, judged, merged, seed) : undefined;
+      for (const line of checked?.lines ?? []) add(line.sceneId, lineJudgeCodes(line));
       for (const [id, prev] of styleOnly) {
-        if ((failing[id] ?? []).some((c) => !isSoftCode(c))) { merged[id] = prev.fill; failing[id] = prev.codes; }
+        if (!(failing[id] ?? []).some((c) => !isSoftCode(c))) continue;
+        merged[id] = prev.fill;
+        failing[id] = prev.codes;
+        const discarded = checked?.lines.find((l) => l.sceneId === id);
+        if (discarded) discarded.discarded = true;
       }
+      if (checked) p.explainer = { ...p.explainer, lineChecks: [...(p.explainer?.lineChecks ?? []), checked] };
       attempts.push({ seed, codes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) });
       if (!Object.keys(failing).length) break;
     }
@@ -1161,8 +1165,8 @@ export class Engine {
     if (bad.length) block('BLOCKED_POLICY', ['FACT_REVIEW_REQUIRED', ...bad.map((id) => `FACT_CHECK:${id}:${v[id]}`)]);
   }
 
-  /** Line judge on one script answer: gate-3 codes per line (fact and grammar verdicts are recorded). */
-  private async explainerLineJudge(p: ProjectRecord, brief: TopicBrief, slots: readonly ExplainerSlot[], fill: Record<string, FilledBeat>, seed: number): Promise<Record<string, string[]>> {
+  /** Keep the general check and use a second, focused pass for sentence structures it tends to underreport. */
+  private async explainerLineJudge(p: ProjectRecord, brief: TopicBrief, slots: readonly ExplainerSlot[], fill: Record<string, FilledBeat>, seed: number): Promise<ExplainerLineCheck> {
     const items = slots.map((s) => {
       const beat = brief.beats[s.beat!]!;
       return { sceneId: s.sceneId, line: fill[s.sceneId]!.narration, hint: beat.hint,
@@ -1172,10 +1176,25 @@ export class Engine {
     const prompt = lineJudgePrompt(items);
     const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
       options: { seed: 0, lineJudge: ids }, generationNo: seed, modelKey: EXPLAINER.profiles.judge });
-    const v = readLineJudge(art.json, ids);
-    if (!v) throw new Halt('FAILED', ['NARRATION_CHECK_UNAVAILABLE']);
-    p.explainer = { ...p.explainer, lineChecks: [...(p.explainer?.lineChecks ?? []), { seed, modelKey: art.modelKey, lines: ids.map((id) => ({ sceneId: id, ...v[id]! })) }] };
-    return Object.fromEntries(ids.map((id) => [id, lineJudgeCodes(v[id]!)]));
+    const verdicts = readLineJudge(art.json, ids);
+    if (!verdicts) throw new Halt('FAILED', ['NARRATION_CHECK_UNAVAILABLE']);
+
+    for (const i of items) {
+      const v = verdicts[i.sceneId]!;
+      if (v.fact === 'SUPPORTED' && dropsMethodRestriction(i)) v.fact = 'NOT_IN_SOURCE';
+      if (v.grammar === 'OK' && subjectAsEvent(i.line)) v.grammar = 'AWKWARD';
+    }
+    const focused = items.filter((i) => verdicts[i.sceneId]!.grammar === 'OK' && needsSpokenReview(i.line));
+    if (focused.length) {
+      const focusedIds = focused.map((i) => i.sceneId);
+      const prompt = spokenReviewPrompt(focused);
+      const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+        options: { seed: 0, spokenReview: focusedIds }, generationNo: seed, modelKey: EXPLAINER.profiles.judge });
+      const grammar = readSpokenReview(art.json, focusedIds);
+      if (!grammar) throw new Halt('FAILED', ['NARRATION_CHECK_UNAVAILABLE', 'NARRATION_CHECK:spoken']);
+      for (const id of focusedIds) verdicts[id]!.grammar = grammar[id]!;
+    }
+    return { seed, modelKey: art.modelKey, lines: ids.map((id) => ({ sceneId: id, ...verdicts[id]! })) };
   }
 
   /**

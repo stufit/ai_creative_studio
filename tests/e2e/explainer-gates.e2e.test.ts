@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EXPLAINER, beatIssues, briefIssues, explainerImagePrompt, explainerSkeleton, factCheckRequired, koreanGrammarIssues, numbersIn, readClaimJudge, readLineJudge,
+  EXPLAINER, beatIssues, briefIssues, dropsMethodRestriction, explainerImagePrompt, explainerSkeleton, factCheckRequired, koreanGrammarIssues, numbersIn, readClaimJudge, readLineJudge, readSpokenReview, subjectAsEvent,
   sourceGateIssues, subjectCheckPrompt, visualNamesSubject, copiesHint, shotVarietyIssues, shotOf, motionPromptOf, tidyNarration,
 } from '@acs/orchestrator';
 import type { ModelEntry } from '@acs/providers';
+import { mockExplainerFill } from '../../packages/providers/src/mock/mock-scripts';
+import { explainerView } from '../../apps/api/src/platform/review/review.view';
 import { DEMO, type Rig, createAndRun, example, rig } from './helpers';
 
 /**
@@ -43,6 +45,18 @@ const calls = (r: Rig, capability: string) => r.providers['mock-local']!.submits
 const fills = (r: Rig) => calls(r, 'SCRIPT').filter((s) => Array.isArray(s.options.explainerBeats));
 const judges = (r: Rig, kind: 'factJudge' | 'lineJudge') => calls(r, 'SCRIPT').filter((s) => Array.isArray(s.options[kind]));
 const live = async (r: Rig, id: string) => (await r.studio.getProject(DEMO.operator, id)) as any;
+
+const SHARK_SOURCE = '상어는 경골어류와 달리 부레가 없기 때문에 이를 이용해 부력을 얻을 수 없다.';
+
+function scriptLines(r: Rig, first: Record<string, string>, repair = first) {
+  let n = 0;
+  r.providers['mock-local']!.scriptOverride = (req) => {
+    const values = n++ === 0 ? first : repair;
+    const fill = mockExplainerFill(req.options.explainerBeats as Parameters<typeof mockExplainerFill>[0], String(req.options.explainerSubject));
+    for (const beat of fill.beats) beat.narration = values[beat.beatId] ?? beat.narration;
+    return fill;
+  };
+}
 
 describe('explainer fact gate (claim judge before the script)', () => {
   it('judges every factual beat against its excerpts first, on the pinned judge, then runs to review', async () => {
@@ -94,26 +108,105 @@ describe('explainer fact gate (claim judge before the script)', () => {
 });
 
 describe('explainer line judge and Korean rules', () => {
-  it('a line the judge finds ungrammatical or unsourced gets the one repair with fixed sentences; other lines are kept', async () => {
-    let n = 0;
-    const r = gateRig({ judge: (req) => {
-      if (!req.options.lineJudge) return undefined;
-      n += 1;
-      return { lines: req.options.lineJudge.map((id: string) => ({ id, fact: n === 1 && id === 's04' ? 'NOT_IN_SOURCE' : 'SUPPORTED', grammar: n === 1 && id === 's03' ? 'PARTICLE' : 'OK' })) };
-    } });
+  it.each([true, false])('rechecks just the repaired factual and awkward lines (repair succeeds: %s)', async (fixed) => {
+    const r = gateRig();
+    const rejected = { s03: '이빨은 계속 바뀌는 일이에요', s04: '부레가 없어서 뜰 수 없거든요' };
+    scriptLines(r, rejected, fixed ? { s03: '상어는 평생 이빨이 새로 나요', s04: '부레로 몸을 띄우는 건 상어에겐 불가능해요' } : rejected);
+    const p = await createAndRun(r, backed((x) => {
+      const b = x.input.topicBrief;
+      b.beats[2].hint = '상어 이빨은 평생 계속 교체된다';
+      b.beats[3].hint = '상어는 부레로 부력을 얻지 못한다';
+      b.factCheckSources[1].excerpt = '상어의 이빨은 평생 동안 지속적으로 교체된다.';
+      b.factCheckSources[2].excerpt = SHARK_SOURCE;
+      b.beats[2].sourceRefs = [2];
+      b.beats[3].sourceRefs = [3];
+      b.beats[1].sourceRefs = b.beats[4].sourceRefs = [1];
+    }));
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe(fixed ? 'REVIEW_REQUIRED' : 'BLOCKED_POLICY');
+    expect(fills(r)).toHaveLength(2);
+    const [, second] = fills(r);
+    const retry = String(second!.prompt);
+    expect(retry).toContain('Rewrite unnatural lines');
+    expect(retry).toContain('Keep any qualifier');
+    expect(retry).not.toContain(SHARK_SOURCE);
+    const lj = judges(r, 'lineJudge');
+    const allLines = ['s02', 's03', 's04', 's05', 's06', 's07'];
+    const repairedLines = ['s03', 's04'];
+    expect(lj.map((c) => c.options.lineJudge)).toEqual([allLines, repairedLines]);
+    expect(String(lj[0]!.prompt)).toContain(SHARK_SOURCE);
+    const failures = ['s03:GRAMMAR_AWKWARD', 's04:NARRATION_NOT_IN_SOURCE'];
+    expect(l.explainer.script.map((a: any) => a.codes)).toEqual([failures, fixed ? [] : failures]);
+    if (fixed) {
+      const view = explainerView(await r.studio.inspect(DEMO.operator, p.id))!;
+      expect(view.lines[3]).toMatchObject({ sceneId: 's04', lineFact: 'SUPPORTED', grammar: 'OK', sources: [{ ref: 3, excerpt: SHARK_SOURCE }] });
+      expect(view.lines[0]).toMatchObject({ purpose: 'HOOK', text: BRIEF.hook, lineFact: null, grammar: null });
+      expect(view.lines.at(-1)).toMatchObject({ purpose: 'CTA', lineFact: null, grammar: null });
+    } else {
+      expect(l.stateReasons).toEqual(failures.map((c) => `EXPLAINER_SCRIPT:${c}`));
+      expect(calls(r, 'TTS')).toHaveLength(0);
+      expect(calls(r, 'IMAGE_GENERATE')).toHaveLength(0);
+    }
+  });
+
+  it.each([
+    ['lineJudge', {}, ['NARRATION_CHECK_UNAVAILABLE']],
+    ['spokenReview', { lines: [] }, ['NARRATION_CHECK_UNAVAILABLE', 'NARRATION_CHECK:spoken']],
+    ['spokenReview', { lines: [{ id: 's03', grammar: 'MAYBE' }] }, ['NARRATION_CHECK_UNAVAILABLE', 'NARRATION_CHECK:spoken']],
+  ])('fails closed if %s has missing or malformed verdicts', async (check, answer, reasons) => {
+    const r = gateRig({ judge: (req) => req.options[check] ? answer : undefined });
+    scriptLines(r, { s03: '먹이를 다루는 부분이에요' });
     const p = await createAndRun(r, backed());
     const l = await live(r, p.id);
-    expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
-    const [first, second] = fills(r);
-    expect(second).toBeDefined();
-    const retry = String(second!.prompt);
-    expect(retry).toContain('Check the particles');
-    expect(retry).toContain('Say only what the hint says');
-    const lj = judges(r, 'lineJudge');
-    expect(lj.map((c) => c.options.lineJudge)).toEqual([['s02', 's03', 's04', 's05', 's06', 's07'], ['s03', 's04']]);
-    expect(String(lj[0]!.prompt)).toContain(EXCERPT.slice(0, 20));
-    expect(l.explainer.script.map((a: any) => a.codes)).toEqual([['s03:GRAMMAR_PARTICLE', 's04:NARRATION_NOT_IN_SOURCE'], []]);
-    expect(first).toBeDefined();
+    expect([l.state, l.stateReasons]).toEqual(['FAILED', reasons]);
+    expect(fills(r)).toHaveLength(1);
+    expect(calls(r, 'TTS')).toHaveLength(0);
+    expect(calls(r, 'IMAGE_GENERATE')).toHaveLength(0);
+  });
+
+  it('a narration check timeout follows the existing pinned model failure path before any media', async () => {
+    const r = gateRig();
+    scriptLines(r, { s03: '먹이를 다루는 부분이에요' });
+    const local = r.providers['mock-local']!;
+    const status = local.status.bind(local);
+    local.status = async (task) => {
+      const req = local.submits[Number(task.externalId.split('-').pop()) - 1];
+      return req?.options.spokenReview ? 'RUNNING' : status(task);
+    };
+    const p = await createAndRun(r, backed());
+    const l = await live(r, p.id);
+    expect([l.state, l.stateReasons[0]]).toEqual(['BLOCKED_UNSUPPORTED', 'NO_RUNNABLE_MODEL:SCRIPT']);
+    expect(r.store.attempts.some((a) => a.state === 'FAILED' && a.error === 'POLL_TIMEOUT')).toBe(true);
+    expect(fills(r)).toHaveLength(1);
+    expect(calls(r, 'TTS')).toHaveLength(0);
+    expect(calls(r, 'IMAGE_GENERATE')).toHaveLength(0);
+  });
+
+  it('reads only focused Korean verdicts for candidate lines and uses no judge text on repair', async () => {
+    const r = gateRig({ judge: (req) => req.options.spokenReview
+      ? { lines: [{ id: 's03', grammar: 'AWKWARD', comment: 'ignored judge text' }] } : undefined });
+    scriptLines(r, { s03: '먹이를 다루는 부분이에요' }, { s03: '주로 풀을 뜯어 먹어요' });
+    const p = await createAndRun(r, backed());
+    expect((await live(r, p.id)).state).toBe('REVIEW_REQUIRED');
+    const spoken = calls(r, 'SCRIPT').filter((c) => c.options.spokenReview);
+    expect(spoken.map((c) => c.options.spokenReview)).toEqual([['s03']]);
+    expect(spoken[0]!.prompt).not.toContain(EXCERPT);
+    expect(fills(r)[1]!.prompt).toContain('Rewrite unnatural lines');
+    expect(fills(r)[1]!.prompt).not.toContain('ignored judge text');
+  });
+
+  it('preserves qualified paraphrases and applies the narrow scope and Korean rules', () => {
+    const item = { sceneId: 's06', line: '부레가 없어서 뜰 수 없거든요', hint: '부레로 부력을 얻을 수 없다', excerpts: [SHARK_SOURCE] };
+    expect(dropsMethodRestriction(item)).toBe(true);
+    expect(dropsMethodRestriction({ ...item, line: '부레가 없어서 물속에서만 살 수 있어요' })).toBe(true);
+    expect(dropsMethodRestriction({ ...item, line: '부레가 없어서 부레로 부력을 얻을 수 없어요' })).toBe(false);
+    expect(dropsMethodRestriction({ ...item, line: '상어는 부레로 뜨는 게 불가능해요' })).toBe(false);
+    expect(dropsMethodRestriction({ ...item, excerpts: [] })).toBe(false);
+    expect(dropsMethodRestriction({ ...item, excerpts: [SHARK_SOURCE, '상어는 부력이 없어서 아예 뜰 수 없다.'] })).toBe(false);
+    expect(dropsMethodRestriction({ ...item, excerpts: [SHARK_SOURCE + ' 상어는 수면 위로 떠오를 수 없다.'] })).toBe(false);
+    expect(subjectAsEvent('이빨은 계속 바뀌는 일이에요')).toBe(true);
+    expect(subjectAsEvent('이빨은 계속 바뀌어요')).toBe(false);
+    expect(subjectAsEvent('다음은 얼음이 다시 녹는 일이에요')).toBe(false);
   });
 
   it('Korean rules: native numbers before counters, particles after a final consonant, no doubled words', () => {
@@ -137,12 +230,12 @@ describe('explainer line judge and Korean rules', () => {
   it('judge answers are enums only: anything else is not read', () => {
     expect(readClaimJudge({ claims: [{ id: 's02', verdict: 'SUPPORTED' }] }, ['s02'])).toEqual({ s02: 'SUPPORTED' });
     expect(readClaimJudge({ claims: [{ id: 's02', verdict: 'SUPPORTED', why: 'x' }] }, ['s02', 's03'])).toBeNull();
-    expect(readLineJudge({ lines: [{ id: 's02', fact: 'SUPPORTED', grammar: 'BAD' }] }, ['s02'])).toBeNull();
-    expect(readLineJudge({ lines: [{ id: 's02', fact: 'SUPPORTED', grammar: 'COUNTER' }] }, ['s02'])).toEqual({ s02: { fact: 'SUPPORTED', grammar: 'COUNTER' } });
-    // Real run (호랑이, 2026-12-14): Qwen echoed the input under `items` with the line, hint and sources. Only the enums are kept.
-    expect(readLineJudge({ items: [{ id: 's02', line: '호랑이는…', hint: 'x', sources: ['y'], fact: 'SUPPORTED', grammar: 'OK' }] }, ['s02']))
-      .toEqual({ s02: { fact: 'SUPPORTED', grammar: 'OK' } });
-    expect(readLineJudge({ items: [{ id: 's02', line: '호랑이는…', fact: 'maybe', grammar: 'OK' }] }, ['s02'])).toBeNull();
+    const row = { id: 's02', fact: 'SUPPORTED', grammar: 'COUNTER' };
+    expect(readLineJudge({ items: [{ ...row, line: '호랑이는…' }] }, ['s02'])).toEqual({ s02: { fact: 'SUPPORTED', grammar: 'COUNTER' } });
+    expect(readLineJudge({ lines: [row, row] }, ['s02', 's03'])).toBeNull();
+    expect(readLineJudge({ lines: [row, { ...row, id: 's04' }] }, ['s02', 's03'])).toBeNull();
+    expect(readSpokenReview({ lines: [{ ...row, grammar: 'BAD' }] }, ['s02'])).toBeNull();
+    expect(readSpokenReview({ lines: [{ ...row, extra: 'x' }] }, ['s02'])).toEqual({ s02: 'COUNTER' });
   });
 });
 
@@ -260,15 +353,18 @@ describe('explainer style: own words, shot variety, one hook, number spacing (20
   });
 
   it('copied lines get one repair with a fixed sentence; a repair that breaks a line keeps the checked copy; style never blocks', async () => {
-    const r = gateRig();
+    const r = gateRig({ judge: (req) => {
+      if (!req.options.lineJudge || n !== 2) return undefined;
+      return { lines: req.options.lineJudge.map((id: string) => ({ id, fact: id === 's03' ? 'NOT_IN_SOURCE' : 'SUPPORTED', grammar: 'OK' })) };
+    } });
     const SCENES = ['on a riverbank at dawn', 'in tall grass at noon', 'swimming in a pond', 'under a tree in the rain', 'on sand at dusk', 'on mossy rocks at night', 'among reeds in a marsh', 'in a forest burrow'];
     let n = 0;
     r.providers['mock-local']!.scriptOverride = (req) => {
       n += 1;
       return { beats: (req.options.explainerBeats as any[]).map((b, i) => ({
         beatId: b.beatId,
-        // First answer: every line is the hint itself. Repair: s02 in its own words; s03 now far too long (a hard failure).
-        narration: b.hook ? '' : n === 1 ? b.hint : b.beatId === 's02' ? '설치류 가운데 가장 큰 건 바로 카피바라예요' : b.beatId === 's03' ? '가'.repeat(80) : b.hint,
+        // The style repair for s03 adds a new fact. Keep the earlier line and its verdict in review.
+        narration: b.hook ? '' : n === 1 ? b.hint : b.beatId === 's02' ? '설치류 가운데 가장 큰 건 바로 카피바라예요' : b.beatId === 's03' ? '나무 열매도 잘 먹어요' : b.hint,
         visual: `A capybara ${SCENES[i]}`,
       })) };
     };
@@ -283,5 +379,8 @@ describe('explainer style: own words, shot variety, one hook, number spacing (20
     expect(sb[2].dialogue).toBe(tidyNarration(BRIEF.beats[2].hint));
     expect(l.explainer.styleNotes).toEqual(expect.arrayContaining(['s03:NARRATION_COPIES_HINT']));
     expect(l.explainer.styleNotes.some((x: string) => x.startsWith('s02:'))).toBe(false);
+    expect(l.explainer.lineChecks.at(-1).lines).toContainEqual({ sceneId: 's03', fact: 'NOT_IN_SOURCE', grammar: 'OK', discarded: true });
+    const view = explainerView(await r.studio.inspect(DEMO.operator, p.id))!;
+    expect(view.lines[2]).toMatchObject({ sceneId: 's03', text: tidyNarration(BRIEF.beats[2].hint), lineFact: 'SUPPORTED' });
   });
 });
