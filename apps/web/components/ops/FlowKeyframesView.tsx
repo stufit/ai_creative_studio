@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { api, ApiError, errorMessage } from '../../lib/api';
+import { api, ApiError, errorMessage, newIdempotencyKey } from '../../lib/api';
 import { catalogApi, type Rights } from '../../lib/api-catalog';
 import { useApi, usePolling } from '../../lib/hooks';
 import { useSession } from '../../lib/session-context';
@@ -69,12 +69,13 @@ export function FlowKeyframesView({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   usePolling(async (signal) => {
-    if (data?.state === 'GENERATING' && !data.flowKeyframes?.progress?.waiting) setData(await api.projects.get(id, signal));
+    if (['VALIDATING', 'READY', 'GENERATING'].includes(data?.state ?? '') && !data?.flowKeyframes?.progress?.waiting) setData(await api.projects.get(id, signal));
   }, 5000, [data?.state, data?.flowKeyframes?.progress?.waiting, id]);
 
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
   const flow = data.flowKeyframes;
   const progress = flow?.progress;
+  const canRetry = data.state === 'FAILED' || data.state.startsWith('BLOCKED_');
   const rights = (rightsData?.rights ?? []).filter((r) => r.status === 'APPROVED' && r.expiry !== 'EXPIRED' && r.generativeProcessingAllowed);
   return (
     <div className="stack">
@@ -95,6 +96,12 @@ export function FlowKeyframesView({ id }: { id: string }) {
               rights={rights} write={canWrite && progress.waiting} reload={reload} />;
           })}
           <p>마지막 장면은 직전 장면의 이미지를 재사용합니다.</p>
+          {canRetry && canWrite && <Button loading={busy} onClick={async () => {
+            setBusy(true); setActionError('');
+            try { await api.projects.run(id, newIdempotencyKey()); }
+            catch (e) { setActionError(message(e)); }
+            finally { await reload(); setBusy(false); }
+          }}>제작 다시 시도</Button>}
           {progress.waiting && canWrite && <Button loading={busy} disabled={progress.registered !== progress.total} onClick={async () => {
             setBusy(true); setActionError('');
             try { await api.projects.completeFlow(id, data.version); }

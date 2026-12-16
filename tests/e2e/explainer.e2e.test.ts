@@ -137,6 +137,40 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     expect([...r.store.renders.values()].find((x) => x.projectId === p.id)!.editSpec.beat!.shots.reduce((n, s) => n + s.durationMs, 0)).toBe(30_000);
   });
 
+  it('resumes only a timed-out Flow audio attempt after the local provider confirms cancellation', async () => {
+    const r = explainerRig();
+    const p = await createAndRun(r, explainer((x) => { x.input.keyframeSource = 'MANUAL_UPLOAD'; }));
+    const sceneId = p.storyboard!.scenes.at(-1)!.sceneId;
+    const stt = [...r.store.jobs.values()].find((j) => j.sceneId === sceneId && j.capability === 'STT')!;
+    const failed = r.store.attempts.find((a) => a.jobId === stt.id)!;
+    p.scenes[sceneId]!.audio = undefined;
+    p.scenes[sceneId]!.lineCheck = undefined;
+    p.plan!.nodes.find((n) => n.key === 'audio')!.status = 'FAILED';
+    p.plan!.nodes.find((n) => n.key === 'generate')!.status = 'PENDING';
+    p.state = 'BLOCKED_UNSUPPORTED';
+    stt.state = 'FAILED';
+    stt.artifact = undefined;
+    failed.state = 'FAILED';
+    failed.error = 'POLL_TIMEOUT';
+
+    const provider = r.providers['mock-local']!;
+    const status = provider.status.bind(provider);
+    provider.status = (task) => task.externalId === failed.externalId ? Promise.resolve('RUNNING') : status(task);
+    const count = r.submits();
+    await r.studio.runProject(DEMO.operator, p.id, 'before-confirmation');
+    await r.studio.drain();
+    expect(p.state).toBe('BLOCKED_UNSUPPORTED');
+    expect(r.submits()).toBe(count);
+
+    provider.status = (task) => task.externalId === failed.externalId ? Promise.resolve('CANCELED') : status(task);
+    await r.studio.runProject(DEMO.operator, p.id, 'after-confirmation');
+    await r.studio.drain();
+    expect(nodeStatus(p).generate).toBe('WAITING_HUMAN');
+    expect(r.submits()).toBe(count + 1);
+    const resumed = await r.studio.getProject(DEMO.operator, p.id);
+    expect(resumed.scenes[sceneId]!.lineCheck?.passed).toBe(true);
+  });
+
   it('re-times the scenes from the narration takes and keeps the total length', async () => {
     const r = explainerRig({ takeSec: (t) => Math.max(0.8, [...t].filter((c) => /[가-힣]/.test(c)).length / 8.7) });
     const p = await createAndRun(r, explainer());

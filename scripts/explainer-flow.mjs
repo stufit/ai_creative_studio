@@ -41,6 +41,7 @@ const automatic = flag('auto');
 const flowPrepare = flag('flow-prepare');
 const flowFiles = opt('flow-files', null);
 const flowProject = opt('flow-project', null);
+const retryFlow = flag('flow-retry');
 const duration = opt('duration', null);
 const flowMode = flowPrepare || flowFiles;
 const expectedHold = opt('hold', null);
@@ -376,6 +377,12 @@ if (!inboxLabel && !flowProject) await step('3 시안 선택 → 제작 시작',
 });
 
 if (flowProject) { S.projectId = flowProject; S.startedAt = Date.now(); }
+if (retryFlow) await step('3r Flow 제작 다시 시도', ['projectId'], async () => {
+  await go(`/library/${encodeURIComponent(S.projectId)}/keyframes`);
+  await waitText('제작 다시 시도');
+  await shot('flow-retry');
+  await click('제작 다시 시도');
+});
 if (flowMode) await step('3a Flow 이미지 등록 대기', ['projectId'], async () => {
   const path = `/v1/projects/${encodeURIComponent(S.projectId)}`;
   const pending = await waitFor('Flow keyframe wait', async () => {

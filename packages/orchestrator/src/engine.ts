@@ -1454,7 +1454,16 @@ export class Engine {
     for (const a of attempts()) if (a !== resumable && (a.state === 'SUBMITTING' || a.state === 'RUNNING')) { a.state = 'SUBMIT_UNKNOWN'; a.error = 'INTERRUPTED_IN_FLIGHT'; }
     if (attempts().some((a) => a.state === 'SUBMIT_UNKNOWN')) throw new Halt('SUBMIT_UNKNOWN', [`attempt:${attempts().find((a) => a.state === 'SUBMIT_UNKNOWN')!.id}`]);
 
-    const failedModels = attempts().filter((a) => a.state === 'FAILED' && !a.error?.startsWith('TRANSIENT')).map((a) => a.modelKey);
+    let failedModels = attempts().filter((a) => a.state === 'FAILED' && !a.error?.startsWith('TRANSIENT')).map((a) => a.modelKey);
+    // A provider-confirmed cancellation prevents an operator retry from duplicating an accepted local task.
+    // Keep succeeded takes and make the exception only for an explicit resume of the manual Flow audio stage.
+    const last = attempts().at(-1);
+    if (spec.nodeKey === 'audio' && p.request.input.keyframeSource === 'MANUAL_UPLOAD' && p.stateReasons.includes('RESUME')
+      && last?.state === 'FAILED' && last.location === 'LOCAL' && last.error === 'POLL_TIMEOUT' && last.externalId) {
+      const provider = this.d.providers[last.provider];
+      const state = await provider?.status({ externalId: last.externalId, state: 'RUNNING' }).catch(() => undefined);
+      if (state === 'CANCELED') failedModels = failedModels.filter((model) => model !== last.modelKey);
+    }
     if (resumable) {
       const artifact = await this.resume(p, job, resumable);
       if (artifact) return artifact;
