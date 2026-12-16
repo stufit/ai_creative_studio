@@ -1,4 +1,4 @@
-import type { ClientReviewView, ProjectInspection, ProjectRecord } from '@acs/orchestrator';
+import { FLOW_IMAGE_MODEL, flowKeyframeProgress, flowKeyframeScenes, type ClientReviewView, type ProjectInspection, type ProjectRecord } from '@acs/orchestrator';
 
 /** Response shapes for the web app. Never include asset bytes, token hashes or other workspaces' rows. */
 
@@ -28,6 +28,13 @@ export const projectView = (p: ProjectRecord) => ({
       sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, purpose: s.purpose, renderStrategy: s.renderStrategy,
       visualDescription: s.visualDescription, dialogue: s.dialogue, onScreenText: s.onScreenText, fictionalDepiction: s.fictionalDepiction,
       claimIds: s.claimIds, productAssetIds: s.productAssetIds,
+    })),
+  } : null,
+  flowKeyframes: p.request.input.keyframeSource === 'MANUAL_UPLOAD' ? {
+    model: FLOW_IMAGE_MODEL, progress: flowKeyframeProgress(p),
+    scenes: flowKeyframeScenes(p).map((scene) => ({
+      sceneId: scene.sceneId, imagePrompt: scene.imagePrompt, registration: p.scenes[scene.sceneId]?.flowKeyframe ?? null,
+      check: p.scenes[scene.sceneId]?.keyframeCheck ?? null,
     })),
   } : null,
   routeAudit: p.routeAudit.map((r) => ({ ...r })),

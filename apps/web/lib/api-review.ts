@@ -1,3 +1,4 @@
+import type { FlowKeyframeRegistration } from './types';
 import { API_BASE, apiFetch } from './api';
 
 /** Review screens (W08) — response shapes of apps/api/src/platform/review. */
@@ -33,7 +34,8 @@ export interface ExplainerReview {
   lines: {
     sceneId: string; purpose: string; text: string; intent: string | null; sources: ExplainerSource[]; media: 'CLIP' | 'STILL' | 'KEN_BURNS' | null;
     hint: string | null; claimVerdict: string | null; lineFact: string | null; grammar: string | null;
-    fallback: { codes: string[]; generationNo: number } | null; keyframeCheck: { passed: boolean; codes: string[]; seed: number; subjectChecked: boolean } | null;
+    fallback: { codes: string[]; generationNo: number } | null; keyframeCheck: { passed: boolean; codes: string[]; seed?: number; subjectChecked: boolean } | null;
+    keyframeModel?: string | null; clipModel?: string | null; flowKeyframe?: FlowKeyframeRegistration | null;
     clipCheck: { passed: boolean; codes: string[] } | null; generationNo: number;
   }[];
 }

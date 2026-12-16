@@ -19,7 +19,26 @@
  */
 import { BRIEF_BEATS, type BriefBeat, type BriefSubject, FACT_CHECK_REQUIRED_CATEGORIES, type TopicBrief, hashJson } from '@acs/contracts';
 import type { BeatEdit, BeatShot } from '@acs/render';
+import type { ProjectRecord } from '../domain';
 import { factGateRunnable, koreanGrammarIssues, sourceGateIssues, subjectPromptLine, visualNamesSubject } from './facts';
+
+export const FLOW_IMAGE_MODEL = 'Google Flow · Nano Banana 3';
+export function flowKeyframeScenes(p: ProjectRecord) {
+  if (p.request.input.keyframeSource !== 'MANUAL_UPLOAD') return [];
+  return p.storyboard?.scenes.filter((s) => s.purpose !== 'CTA') ?? [];
+}
+export function flowKeyframeProgress(p: ProjectRecord) {
+  const scenes = flowKeyframeScenes(p);
+  if (!scenes.length) return null;
+  return {
+    waiting: p.state === 'GENERATING' && p.plan?.nodes.some((n) => n.key === 'generate' && n.status === 'WAITING_HUMAN') === true,
+    registered: scenes.filter((s) => {
+      const st = p.scenes[s.sceneId];
+      return st?.flowKeyframe && st.keyframeCheck?.passed !== false;
+    }).length,
+    total: scenes.length,
+  };
+}
 
 export const EXPLAINER_VARIANT = 'NARRATED_EXPLAINER' as const;
 export const EXPLAINER = {
@@ -401,7 +420,7 @@ export function repairLines(codes: readonly string[]): string[] {
 }
 
 /** The storyboard of an explainer: fixed hook and CTA lines, model narration elsewhere, GENERATIVE pictures, TTS audio. */
-export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerSlot[], fill: Record<string, FilledBeat>) {
+export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerSlot[], fill: Record<string, FilledBeat>, manual = false) {
   return {
     schemaVersion: '2.0' as const, title: b.title, durationMs: skeleton.reduce((n, s) => n + s.durationMs, 0),
     scenes: skeleton.map((s) => {
@@ -414,7 +433,10 @@ export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerS
       return {
         sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, purpose: s.purpose, characterIds: [],
         visualDescription: isCta ? 'Follow call to action over the last picture.' : visual,
-        dialogue, imagePrompt: explainerImagePrompt(visual, b.subject, shot), videoPrompt: isCta ? '' : motionPromptOf(shot),
+        dialogue, imagePrompt: explainerImagePrompt(visual, b.subject, manual && b.category !== 'NATURE_ANIMAL'
+          ? { ...shot, composition: 'keep the subject of the scene clear and its geometry stable' } : shot), videoPrompt: isCta ? '' : manual
+          ? `${shot.move} on the source image. Preserve the subject geometry, stable background and consistent lighting. Keep existing reflections, rainbow colours and light paths fixed relative to the subject. One continuous shot, no cuts, no new objects, no text.`
+          : motionPromptOf(shot),
         productAssetIds: [], claimIds: [], renderStrategy: 'GENERATIVE' as const,
         onScreenText: isCta ? EXPLAINER.cta.button : isHook ? b.hook : '',
         fictionalDepiction: false, audioStrategy: 'TTS' as const,

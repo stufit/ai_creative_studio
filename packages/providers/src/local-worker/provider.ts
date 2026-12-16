@@ -191,7 +191,14 @@ export class LocalWorkerProvider implements GenerationProvider {
     // Roles first: nothing is resolved, staged or sent for a request that cannot fill them.
     const roles = this.assignRoles(req, profile.inputRoles[capability] ?? []);
     const inputs: PlannedInput[] = [];
-    for (const { assetId, role } of roles) inputs.push({ role, assetId, ...(await this.resolve(assetId, req.workspaceId)) });
+    const expectedInputSha256 = req.options.expectedInputSha256;
+    for (const { assetId, role } of roles) {
+      const input = await this.resolve(assetId, req.workspaceId);
+      if (isObject(expectedInputSha256) && assetId in expectedInputSha256 && input.sha256 !== expectedInputSha256[assetId]) {
+        throw reject('INVALID_ASSET', `Input asset ${assetId} does not match the expected sha256`);
+      }
+      inputs.push({ role, assetId, ...input });
+    }
 
     const mode = req.options.executionMode;
     const prompt = this.o.buildPrompt?.(req) ?? req.prompt;

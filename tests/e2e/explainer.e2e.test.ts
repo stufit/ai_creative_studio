@@ -81,6 +81,62 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     expect(beat.shots.reduce((n, s) => n + s.durationMs, 0)).toBe(25_000);
   });
 
+  it('waits for all Flow originals, rejects the failed keyframe, and resumes only the changed scene input', async () => {
+    const rejected = 'a'.repeat(64);
+    const r = explainerRig({ quality: (req) => {
+      const rejectedOriginal = req.options.rubric === 'EXPLAINER_KEYFRAME' && req.inputAssetIds.includes('wrong-image');
+      const wrongClip = req.options.rubric === 'EXPLAINER_CLIP' && req.options.sceneId === 's02';
+      return rejectedOriginal || wrongClip ? { hardFails: ['FOREIGN_TEXT'] } : undefined;
+    } });
+    const p = await createAndRun(r, explainer((x) => { x.input.keyframeSource = 'MANUAL_UPLOAD'; x.durationSec = 30; }));
+    const operator = DEMO.operator;
+    expect(nodeStatus(p).generate).toBe('WAITING_HUMAN');
+    expect(calls(r, 'IMAGE_GENERATE')).toHaveLength(0);
+    expect(calls(r, 'IMAGE_TO_VIDEO')).toHaveLength(0);
+    const complete = (version: number) => r.studio.completeFlowKeyframes(operator, p.id, version);
+    await expect(complete(p.version)).rejects.toMatchObject({ code: 'CONFLICT' });
+    const scenes = p.storyboard!.scenes.filter((s) => s.purpose !== 'CTA');
+    const setImage = (sceneId: string, assetId: string, sha256: string, previous: string | null = null, rightsId = 'rights_demo', actor = operator) => {
+      const image = { assetId, sha256, mime: 'image/png', sourceRef: 'synthetic-test-id', rightsId, filename: 'fixture.png' };
+      return r.studio.registerFlowKeyframe(actor, p.id, sceneId, image, previous, async () => {
+        r.store.assets.set(assetId, { id: assetId, kind: 'FLOW_KEYFRAME', workspaceId: p.workspaceId, mime: image.mime, sha256, rightsId, bytes: new Uint8Array() });
+      });
+    };
+    await expect(setImage('s01', 'foreign-rights', rejected, null, 'rights_other')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(setImage('s01', 'other-workspace', rejected, null, 'rights_other', DEMO.outsider)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(setImage('s01', 'viewer-upload', rejected, null, 'rights_demo', DEMO.viewer)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(setImage(p.storyboard!.scenes.at(-1)!.sceneId, 'cta-image', rejected)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    for (const [index, scene] of scenes.entries()) await setImage(scene.sceneId, index === 0 ? 'wrong-image' : scene.sceneId, index === 0 ? rejected : String(index).repeat(64));
+    expect((await setImage('s01', 'duplicate', rejected)).assetId).toBe('wrong-image');
+    expect(r.store.assets.has('duplicate')).toBe(false);
+    const version = p.version;
+    await expect(complete(version - 1)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await complete(version)).toEqual({ duplicate: false });
+    expect(await complete(version)).toEqual({ duplicate: true });
+    await r.studio.drain();
+    expect(nodeStatus(p).generate).toBe('WAITING_HUMAN');
+    expect(p.scenes.s01!.keyframeCheck).toMatchObject({ passed: false, codes: ['FOREIGN_TEXT'] });
+    expect(calls(r, 'IMAGE_TO_VIDEO')).toHaveLength(0);
+    const tts = calls(r, 'TTS').length;
+    const replacement = 'b'.repeat(64);
+    await expect(setImage('s01', 'stale-image', replacement)).rejects.toMatchObject({ code: 'CONFLICT' });
+    await setImage('s01', 'corrected', replacement, 'wrong-image');
+    await complete(p.version);
+    await r.studio.drain();
+    expect(p.state, JSON.stringify(p.stateReasons)).toBe('REVIEW_REQUIRED');
+    expect(calls(r, 'IMAGE_GENERATE')).toHaveLength(0);
+    expect(calls(r, 'TTS')).toHaveLength(tts);
+    expect(calls(r, 'QUALITY_CHECK').filter((c) => c.options.rubric === 'EXPLAINER_KEYFRAME')).toHaveLength(scenes.length + 1);
+    const clips = calls(r, 'IMAGE_TO_VIDEO');
+    expect(clips.map((c) => c.modelKey)).toEqual(Array(scenes.length + 1).fill(EXPLAINER.profiles.video));
+    expect(clips.map((c) => c.options.shotId)).toEqual([...scenes.map((s) => s.sceneId), 's02']);
+    expect(clips[0]!.inputAssetIds).toEqual([replacement]);
+    expect(clips.at(-1)!.inputAssetIds).toEqual([p.scenes.s02!.flowKeyframe!.sha256]);
+    expect(p.scenes.s02!.fallback).toMatchObject({ kind: 'KEN_BURNS', codes: ['FOREIGN_TEXT'] });
+    expect(p.scenes.s01!.flowKeyframe).toMatchObject({ assetId: 'corrected', sha256: replacement, rightsId: 'rights_demo' });
+    expect([...r.store.renders.values()].find((x) => x.projectId === p.id)!.editSpec.beat!.shots.reduce((n, s) => n + s.durationMs, 0)).toBe(30_000);
+  });
+
   it('re-times the scenes from the narration takes and keeps the total length', async () => {
     const r = explainerRig({ takeSec: (t) => Math.max(0.8, [...t].filter((c) => /[가-힣]/.test(c)).length / 8.7) });
     const p = await createAndRun(r, explainer());

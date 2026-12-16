@@ -10,7 +10,10 @@ import s from './create.module.css';
  * Sources are for the review screen and are never sent to a model.
  */
 export interface BriefBeatDraft { purpose: string; intent: string; hint: string; sourceRefs: number[] }
-export interface BriefSourceDraft { url: string; title: string }
+export interface BriefSourceDraft {
+  url: string; title: string; excerpt?: string;
+  provenance?: { provider: 'WIKIPEDIA_KO'; revision: string; retrievedAt: string };
+}
 export interface BriefDraft {
   category: string; path: string; title: string; hook: string; angle: string;
   beats: BriefBeatDraft[]; forbiddenTerms: string; sources: BriefSourceDraft[];
@@ -43,7 +46,8 @@ export function briefToInput(b: BriefDraft): Record<string, unknown> {
     ...(b.angle.trim() ? { angle: b.angle.trim() } : {}),
     beats: b.beats.map((x) => ({ purpose: x.purpose, intent: x.intent, hint: x.hint.trim(), ...(x.sourceRefs.length ? { sourceRefs: x.sourceRefs } : {}) })),
     forbiddenTerms: b.forbiddenTerms.split(/[,\n]/).map((t) => t.trim()).filter(Boolean),
-    factCheckSources: b.sources.map((x) => ({ url: x.url.trim(), title: x.title.trim() })).filter((x) => x.url || x.title),
+    factCheckSources: b.sources.map((x) => ({ url: x.url.trim(), title: x.title.trim(),
+      ...(x.excerpt?.trim() && { excerpt: x.excerpt.trim() }), ...(x.provenance && { provenance: x.provenance }) })).filter((x) => x.url || x.title),
   };
 }
 
@@ -59,7 +63,12 @@ export function briefFromJson(text: string): BriefDraft | null {
     category: str(v.category), path: str(v.path) || 'DIRECT', title: str(v.title), hook: str(v.hook), angle: str(v.angle),
     beats: v.beats.map((x: any) => ({ purpose: str(x?.purpose), intent: str(x?.intent), hint: str(x?.hint), sourceRefs: Array.isArray(x?.sourceRefs) ? x.sourceRefs.filter((n: unknown) => Number.isInteger(n)) : [] })),
     forbiddenTerms: Array.isArray(v.forbiddenTerms) ? v.forbiddenTerms.filter((t: unknown) => typeof t === 'string').join(', ') : '',
-    sources: v.factCheckSources.map((x: any) => ({ url: str(x?.url), title: str(x?.title) })),
+    sources: v.factCheckSources.map((x: any) => ({
+      url: str(x?.url), title: str(x?.title), excerpt: str(x?.excerpt),
+      ...(x?.provenance?.provider === 'WIKIPEDIA_KO' && { provenance: {
+        provider: 'WIKIPEDIA_KO', revision: str(x.provenance.revision), retrievedAt: str(x.provenance.retrievedAt),
+      } }),
+    })),
   };
 }
 
@@ -120,13 +129,18 @@ export function BriefFields({ brief, voice, set, issues }: { brief: BriefDraft; 
       <TextField label="관점 (선택)" value={brief.angle} maxLength={LIMITS.angle} onChange={(e) => upd({ angle: e.target.value })} />
 
       <fieldset className={s.fieldset}>
-        <legend className="field__label">출처 (검토 화면에만 표시, 모델에 보내지 않음)</legend>
+        <legend className="field__label">사실 확인 출처</legend>
         {brief.sources.map((x, i) => (
-          <div key={i} className="grid-3">
-            <TextField label={`[${i + 1}] URL`} value={x.url} placeholder="https://" onChange={(e) => source(i, { url: e.target.value })} />
+          <div key={i} className="stack">
+            <div className="grid-3">
+            <TextField label={`[${i + 1}] URL`} value={x.url} placeholder="https://" onChange={(e) => source(i, { url: e.target.value, excerpt: '', provenance: undefined })} />
             <TextField label="제목" value={x.title} onChange={(e) => source(i, { title: e.target.value })} />
             <div><Button variant="secondary" size="sm" disabled={brief.sources.length <= 1}
               onClick={() => upd({ sources: brief.sources.filter((_, j) => j !== i), beats: brief.beats.map((b) => ({ ...b, sourceRefs: b.sourceRefs.filter((r) => r !== i + 1).map((r) => (r > i + 1 ? r - 1 : r)) })) })}>삭제</Button></div>
+            </div>
+            <TextArea label="출처 발췌 (선택)" rows={2} maxLength={600} value={x.excerpt ?? ''}
+              onChange={(e) => source(i, { excerpt: e.target.value, provenance: undefined })}
+              hint={x.provenance ? `한국어 위키백과 판 ${x.provenance.revision}` : '발췌는 주장과 대사의 사실 검사에 사용합니다.'} />
           </div>
         ))}
         <div><Button variant="secondary" size="sm" disabled={brief.sources.length >= LIMITS.sources} onClick={() => upd({ sources: [...brief.sources, { url: '', title: '' }] })}>출처 추가</Button></div>

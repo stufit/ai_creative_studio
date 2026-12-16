@@ -44,6 +44,15 @@ export class ProjectsController {
     return r;
   }
 
+  @Post('projects/:id/flow-keyframes/complete')
+  @HttpCode(202)
+  async completeFlowKeyframes(@CurrentActor() a: Actor, @Param('id') id: string, @Body() body: { version?: number }) {
+    if (!Number.isSafeInteger(body?.version)) throw new DomainError('VALIDATION', 'Project version is required');
+    const out = await this.studio.completeFlowKeyframes(a, id, body.version!);
+    if (this.studio.queue instanceof InMemoryQueue) await this.studio.drain();
+    return out;
+  }
+
   @Get('projects/:id/costs')
   costs(@CurrentActor() a: Actor, @Param('id') id: string) { return this.studio.costs(a, id); }
 
