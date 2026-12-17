@@ -5,13 +5,13 @@ import {
   activeAuthorization, canTransition, hashJson, isBlocked, parseProjectRequest,
 } from '@acs/contracts';
 import { POLICY_VERSION, approvalBindingHash, platformIssues, rightsIssues } from '@acs/compliance';
-import { type FxSnapshot, type ModelRegistry, route, usdMicrosToKrw } from '@acs/providers';
+import { type FxSnapshot, type ModelRegistry, localArtifactPath, route, usdMicrosToKrw } from '@acs/providers';
 import { MockRenderer, type Renderer } from '@acs/render';
 import { type WorkflowTemplate, compilePlan } from '@acs/workflows';
 import { Semaphore } from './budget';
-import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, type FlowKeyframe, InMemoryStore, type ProjectRecord, type PublishJob, type RenderCause, type RenderRecord } from './domain';
+import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, type FlowKeyframe, InMemoryStore, type MediaRef, type ProjectRecord, type PublishJob, type RenderCause, type RenderRecord } from './domain';
 import { Engine } from './engine';
-import { flowKeyframeProgress, flowKeyframeScenes } from './explainer';
+import { EXPLAINER, flowKeyframeProgress, flowKeyframeScenes } from './explainer';
 import { type ExtraWrite, InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
 import { type PollPolicyResolver, abandonsUnit } from './polling';
 import { InMemoryQueue, type JobQueue, type QueueJob } from './queue';
@@ -475,6 +475,85 @@ export class Studio {
     this.audit(c, actor, feedback ? 'scene.feedback.regenerate' : 'scene.regenerate', p.id, { sceneIds, cause: opts.cause ?? null, revokedApprovalIds });
     this.emitAdvance(c, p);
     return { sceneIds, revokedApprovalIds, version: p.version };
+  }
+
+  /** Trusted local maintenance entry point for a verified replacement clip and narration set. */
+  async reviseLocalExplainer(actor: Actor, projectId: string, input: {
+    expect: { version: number; renderId: string };
+    clip: { sceneId: string; media: MediaRef; flowSha256: string; check: string };
+    takes: Record<string, { media: MediaRef; durationMs: number; lineCheck: NonNullable<ProjectRecord['scenes'][string]['lineCheck']> }>;
+  }): Promise<RenderRecord> {
+    if (!this.durable) throw new Error('Local explainer revisions require transactional persistence');
+    const scope = { workspaceId: actor.workspaceId, projectId, exclusive: true };
+    return this.transaction(scope, () => this.work(scope, async (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      if (p.version !== input.expect.version || p.renderId !== input.expect.renderId) {
+        throw new DomainError('CONFLICT', 'The project changed since the previous render was inspected', [], 'STALE_PREVIEW');
+      }
+      const previous = c.store.renders.get(input.expect.renderId);
+      if (p.request.executionMode !== 'LOCAL_ONLY' || p.request.input.keyframeSource !== 'MANUAL_UPLOAD'
+        || p.request.format !== 'WHAT_IF' || !p.request.input.topicBrief || !p.plan || !p.storyboard
+        || !previous?.editSpec.beat || previous.output.mock
+        || !['REVIEW_REQUIRED', 'APPROVED', 'SCHEDULED'].includes(p.state)) {
+        throw new DomainError('CONFLICT', 'Expected a completed local Flow explainer');
+      }
+      const preflight = c.engine.preflight(p);
+      if (preflight) throw new DomainError('CONFLICT', preflight[1].join(', '), [], preflight[0]);
+      const clip = p.scenes[input.clip.sceneId];
+      const shot = previous.editSpec.beat.shots.find((s) => s.sceneId === input.clip.sceneId);
+      if (!clip || clip.composite || shot?.kind !== 'clip' || clip.flowKeyframe?.sha256 !== input.clip.flowSha256 || !input.clip.check.trim()
+        || !Object.values(p.scenes).every((scene) => scene.qa?.passed)) {
+        throw new DomainError('CONFLICT', 'Expected checked scenes and the matching original Flow keyframe');
+      }
+      const verifyRef = (media: MediaRef, ext: 'mp4' | 'wav') => {
+        localArtifactPath('.', media.uri);
+        if (!media.uri.endsWith('.' + ext) || !/^[a-f0-9]{64}$/.test(media.sha256) || !media.modelKey) {
+          throw new DomainError('VALIDATION', 'Expected a local artifact with a SHA-256 and provenance');
+        }
+      };
+      verifyRef(input.clip.media, 'mp4');
+      const lines = previous.editSpec.beat.lines;
+      if (Object.keys(input.takes).length !== lines.length) throw new DomainError('VALIDATION', 'Expected one take per line');
+      for (const [index, line] of lines.entries()) {
+        const take = input.takes[line.sceneId];
+        const endMs = lines[index + 1]?.atMs ?? p.storyboard.durationMs;
+        if (!take?.lineCheck.passed || !(take.lineCheck.cer >= 0 && take.lineCheck.cer <= EXPLAINER.ttsMaxCer)
+          || !Number.isSafeInteger(take.durationMs) || take.durationMs < 1 || line.atMs + take.durationMs > endMs) {
+          throw new DomainError('VALIDATION', `Narration must pass transcription and fit its slot: ${line.sceneId}`);
+        }
+        verifyRef(take.media, 'wav');
+      }
+
+      const oldClipSha256 = clip.media?.sha256;
+      clip.media = input.clip.media;
+      clip.humanDirection = undefined;
+      clip.qaRetryIssues = undefined;
+      clip.qa = { passed: true, score: null, hardFails: [] };
+      clip.checkModelKey = input.clip.check;
+      clip.subjectModelKey = undefined;
+      for (const line of lines) {
+        const scene = p.scenes[line.sceneId]!;
+        const take = input.takes[line.sceneId]!;
+        scene.audio = take.media;
+        scene.takeMs = take.durationMs;
+        scene.lineCheck = take.lineCheck;
+      }
+      this.revokeApprovals(c, p, 'LOCAL_MEDIA_REVISED');
+      if (p.state === 'SCHEDULED') c.engine.setState(p, 'REVIEW_REQUIRED', ['LOCAL_MEDIA_REVISED']);
+      p.nextRenderCause = 'HUMAN_FEEDBACK';
+      c.engine.setState(p, 'GENERATING', ['LOCAL_MEDIA_REVISED']);
+      c.engine.reopen(p, ['render', 'final_qa', 'approval']);
+      this.audit(c, actor, 'explainer.media.revised', p.id, {
+        sceneId: clip.sceneId, oldClipSha256, clip: input.clip, takes: input.takes, parentRenderId: previous.id,
+      });
+      while (await c.engine.advance(p.id)) { /* Run only the reopened render and review nodes. */ }
+      const revised = c.store.renders.get(p.renderId!);
+      if (!revised || revised.output.mock || revised.parentRenderId !== previous.id || !p.finalQa?.passed || p.state !== 'REVIEW_REQUIRED') {
+        throw new Error(`Explainer revision failed: ${p.stateReasons.join(', ')}`);
+      }
+      return revised;
+    }));
   }
 
   /**
