@@ -5,7 +5,6 @@
   "parameters": {
     "prompt": "안녕하세요. 오늘 소개할 제품은 휴대용 미니 가습기입니다.",
     "language": "ko",
-    "voiceProfileId": "unknown-voice-id",
     "seed": 7
   },
   "output": {},

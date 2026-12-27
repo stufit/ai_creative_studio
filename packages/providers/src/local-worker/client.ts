@@ -99,6 +99,8 @@ function asModel(json: unknown): WorkerModel | undefined {
     modelDigest: typeof json.modelDigest === 'string' ? json.modelDigest : null,
     smokeStatus: json.smokeStatus === 'PASS' || json.smokeStatus === 'FAIL' ? json.smokeStatus : 'NOT_RUN',
     enabled: json.enabled === true,
+    ...(typeof json.voiceSettingsDigest === 'string' && { voiceSettingsDigest: json.voiceSettingsDigest }),
+    ...(Array.isArray(json.voiceProfileIds) && { voiceProfileIds: json.voiceProfileIds.filter((id): id is string => typeof id === 'string') }),
   };
 }
 

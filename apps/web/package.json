@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@acs/contracts": "workspace:*",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

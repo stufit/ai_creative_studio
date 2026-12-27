@@ -168,7 +168,7 @@ export async function claimBriefForExplainer(ctx: PlatformContext, actor: Actor,
   };
   const { request } = await buildRequest(ctx, actor, {
     purpose: 'ENTERTAINMENT', format: 'WHAT_IF', style: 'ANIMATION_2D', executionMode: 'LOCAL_ONLY', durationSec,
-    input: { topicBrief: brief, voiceProfileId: body.voiceProfileId ?? EXPLAINER.voice.voiceProfileId },
+    input: { topicBrief: brief, voiceProfileId: body.voiceProfileId ?? frozen.voiceProfileId ?? EXPLAINER.voice.voiceProfileId },
   });
   const { script, estimate } = mockConcept(request, 1, []);
   const projectId = randomUUID(), conceptDraftId = randomUUID();

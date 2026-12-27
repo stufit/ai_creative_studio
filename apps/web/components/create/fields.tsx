@@ -1,4 +1,5 @@
 'use client';
+import { NarrationVoice } from './NarrationVoice';
 import type { ApiIssue } from '../../lib/types';
 import type { ConceptRequest, CreateOptions, SupportMatrix } from '../../lib/api-create';
 import { EXECUTION_LABEL, FORMAT_LABEL, PURPOSE_LABEL, STYLE_LABEL } from '../../lib/labels';
@@ -152,9 +153,8 @@ export function SubjectFields({ matrix, options, d, set, issues }: { matrix: Sup
                   </Select>
                   {recipe && (
                     <>
-                      <Select label={`내레이션 음성 (${recipe.tts})`} value={d.voiceProfileId} onChange={(e) => set({ voiceProfileId: e.target.value })} error={issueFor(issues, 'input.voiceProfileId')}>
-                        {recipe.voices.map((v) => <option key={v} value={v}>{v}{v === recipe.defaultVoice ? ' (기본)' : ''}</option>)}
-                      </Select>
+                      <NarrationVoice value={d.voiceProfileId || recipe.defaultVoice} onChange={(voiceProfileId) => set({ voiceProfileId })}
+                        voices={recipe.voices} defaultVoice={recipe.defaultVoice} excerpt={recipe.sampleText} error={issueFor(issues, 'input.voiceProfileId')} />
                       <p className={s.hint}>
                         등록 사진 {recipe.productViews.length}장이 필요합니다(순서: {recipe.productViews.join(', ')}). 필요한 승인 주장: {recipe.claimTexts.join(' / ') || '없음'}.
                         출력에는 AI 생성 표시와 가상 인물 안내가 들어갑니다.

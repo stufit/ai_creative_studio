@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   DURATION_SEC, DomainError, EXECUTION_MODES, FORMATS, type Issue, PURPOSES, type ProjectRequest, STYLES, type TopicBrief,
-  isCommercial, parseProjectRequest, topicBriefSchema,
+  isCommercial, koreanNarrationVoice, parseProjectRequest, topicBriefSchema,
 } from '@acs/contracts';
 import { type Actor, EXPLAINER, InMemoryQueue, adRecipe, briefIssues, explainerSkeleton, factCheckRequired } from '@acs/orchestrator';
 import { isSupported } from '@acs/workflows';
@@ -47,6 +47,8 @@ export async function buildRequest(ctx: PlatformContext, actor: Actor, raw: unkn
   let product: ProductOption | undefined;
   const o = opts ?? await catalogFor(ctx).options(actor);
   const issues: Issue[] = [];
+  const voiceProfileId = optStr(inp.voiceProfileId);
+  if (inp.voiceProfileId !== undefined && !voiceProfileId) issues.push({ path: 'input.voiceProfileId', message: 'choose a voice' });
 
   if (isCommercial(purpose)) {
     const pvId = optStr(inp.productVersionId) ?? fail('input.productVersionId', 'required');
@@ -65,7 +67,6 @@ export async function buildRequest(ctx: PlatformContext, actor: Actor, raw: unkn
     const productRenderMode = oneOf(inp.productRenderMode ?? 'LOCKED_COMPOSITE', OFFERED_RENDER_MODES, 'input.productRenderMode');
     // APPROVED_GENERATIVE is offered only as an ad recipe; the recipe fixes the length and offers its TTS voices.
     const recipeId = optStr(inp.adRecipeId), recipe = adRecipe(recipeId);
-    const voiceProfileId = optStr(inp.voiceProfileId);
     if (productRenderMode === 'APPROVED_GENERATIVE' && !recipe) issues.push({ path: 'input.adRecipeId', message: recipeId ? 'unknown ad recipe' : 'required for APPROVED_GENERATIVE' });
     if (recipe && productRenderMode !== 'APPROVED_GENERATIVE') issues.push({ path: 'input.adRecipeId', message: 'an ad recipe needs productRenderMode APPROVED_GENERATIVE' });
     if (recipe && durationSec !== recipe.durationSec) issues.push({ path: 'durationSec', message: `the ad recipe lasts ${recipe.durationSec} s` });
@@ -95,10 +96,10 @@ export async function buildRequest(ctx: PlatformContext, actor: Actor, raw: unkn
     if (!parsed.success) {
       vErr(parsed.error.issues.map((i) => ({ path: ['input', 'topicBrief', ...i.path].join('.'), message: i.message })), 'Invalid topic brief');
     } else {
-      const voiceProfileId = optStr(inp.voiceProfileId) ?? EXPLAINER.voice.voiceProfileId;
-      if (!(EXPLAINER.voice.voices as readonly string[]).includes(voiceProfileId)) issues.push({ path: 'input.voiceProfileId', message: 'not a voice of the narrated explainer' });
+      const voice = voiceProfileId ?? EXPLAINER.voice.voiceProfileId;
+      if (!koreanNarrationVoice(voice)) issues.push({ path: 'input.voiceProfileId', message: 'not a voice of the narrated explainer' });
       for (const code of briefIssues(parsed.data, { durationSec, language: optStr(b.language) ?? 'ko-KR' })) issues.push({ path: 'input.topicBrief', message: code });
-      Object.assign(input, { topicBrief: parsed.data, voiceProfileId, keyframeSource: inp.keyframeSource });
+      Object.assign(input, { topicBrief: parsed.data, voiceProfileId: voice, keyframeSource: inp.keyframeSource });
     }
   }
   if (issues.length) vErr(issues);
@@ -204,7 +205,7 @@ function explainerConcept(request: ProjectRequest, brief: TopicBrief): { script:
       notes: [
         `비트 ${brief.beats.length}개 + CTA, ${request.durationSec}초. 내레이션은 선택 후 로컬 모델(${EXPLAINER.profiles.script})이 비트 안에서 씁니다.`,
         `출처 ${brief.factCheckSources.length}개: ${brief.factCheckSources.map((x, i) => `[${i + 1}] ${x.title}`).join(', ')}`,
-        `그림: ${EXPLAINER.profiles.keyframe} 키프레임 → ${EXPLAINER.profiles.video} 영상(검수 실패 시 정지 화면 켄 번스). 내레이션: ${EXPLAINER.profiles.tts} / ${request.input.voiceProfileId}`,
+        `그림: ${EXPLAINER.profiles.keyframe} 키프레임 → ${EXPLAINER.profiles.video} 영상(검수 실패 시 정지 화면 켄 번스). 내레이션: ${koreanNarrationVoice(request.input.voiceProfileId ?? EXPLAINER.voice.voiceProfileId)!.label}`,
         ...(factCheckRequired(brief) ? ['역사·신화 주제라 승인 전에 사실 확인 체크가 필요합니다.'] : []),
       ],
     },

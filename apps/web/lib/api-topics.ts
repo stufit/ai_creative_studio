@@ -33,13 +33,13 @@ export interface TopicList {
 }
 export interface RejectedList extends TopicList { byCode: Record<string, number>; items: never }
 export interface InboxBrief {
-  title: string; hook: string; factCheckRequired: boolean; forbiddenTerms: string[]; category: TopicCategory; path: 'DIRECT' | 'ABSTRACTED';
+  title: string; hook: string; voiceProfileId?: string; factCheckRequired: boolean; forbiddenTerms: string[]; category: TopicCategory; path: 'DIRECT' | 'ABSTRACTED';
   beats: { purpose: string; intent: string; hint: string }[]; factCheckSources: string[];
 }
 export interface BriefView { id: string; candidateId: string; briefHash: string; consumer: string; handoffState: 'WAITING_FORMAT' | 'READY_FOR_FORMAT' | 'CONSUMED'; projectId: string | null; consumedAt: string | null; automationIssue: string | null; brief: InboxBrief }
 /** Body of POST /v1/topic-briefs/:id/claim (the person's sources, beats and subject; the server builds the explainer brief). */
 export interface ClaimBody {
-  title?: string; hook?: string; subject?: { ko: string; en: string };
+  title?: string; hook?: string; voiceProfileId?: string; subject?: { ko: string; en: string };
   beats: { purpose: string; intent: string; hint: string; sourceRefs?: number[] }[];
   sources: { url: string; title: string; excerpt?: string }[];
 }
@@ -69,8 +69,8 @@ export const SOURCE_LABEL: Record<string, string> = {
 const enc = encodeURIComponent;
 export const topicsApi = {
   list: (tab: TopicTab, date?: string, signal?: AbortSignal) => apiFetch<TopicList>(`/v1/topics?tab=${tab}${date ? `&date=${enc(date)}` : ''}`, { signal }),
-  approve: (id: string, angleId: string, version: number, confirmAbstract: boolean) =>
-    apiFetch<{ candidateId: string; decisionId: string; brief: BriefView }>(`/v1/topics/${enc(id)}/approve`, { method: 'POST', body: { angleId, version, confirmAbstract }, idempotencyKey: newIdempotencyKey() }),
+  approve: (id: string, angleId: string, version: number, confirmAbstract: boolean, voiceProfileId: string) =>
+    apiFetch<{ candidateId: string; decisionId: string; brief: BriefView }>(`/v1/topics/${enc(id)}/approve`, { method: 'POST', body: { angleId, version, confirmAbstract, voiceProfileId }, idempotencyKey: newIdempotencyKey() }),
   dismiss: (id: string, reasonCode: string, version: number) => apiFetch<TopicItem>(`/v1/topics/${enc(id)}/dismiss`, { method: 'POST', body: { reasonCode, version } }),
   block: (id: string, value: string, reason: string) => apiFetch<unknown>(`/v1/topics/${enc(id)}/block`, { method: 'POST', body: { kind: 'TERM', value, reason } }),
   classify: (id: string, category: TopicCategory, version: number) => apiFetch<TopicItem>(`/v1/topics/${enc(id)}/hold/classify`, { method: 'POST', body: { category, version } }),

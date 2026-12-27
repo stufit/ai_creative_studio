@@ -1,4 +1,5 @@
 'use client';
+import { NarrationVoice } from './NarrationVoice';
 import { useState } from 'react';
 import type { ApiIssue } from '../../lib/types';
 import { Alert, Button, Select, TextArea, TextField } from '../ui';
@@ -26,8 +27,7 @@ export const BRIEF_CATEGORY_LABEL: Record<string, string> = {
 const PURPOSE_LABEL: Record<string, string> = { HOOK: '훅(질문)', FACT: '사실', TWIST: '반전', ENDING: '결론' };
 const INTENTS = ['QUESTION', 'CONTEXT', 'DETAIL', 'COMPARISON', 'EXAMPLE', 'CONFLICT', 'REVERSAL', 'PAYOFF'];
 const LIMITS = { title: 30, hook: 40, angle: 60, hint: 60, beatsMin: 6, beatsMax: 9, sources: 8 };
-export const EXPLAINER_VOICES = ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'];
-export const EXPLAINER_DEFAULT_VOICE = 'F4';
+export { DEFAULT_NARRATION_VOICE as EXPLAINER_DEFAULT_VOICE } from '@acs/contracts/src/narration';
 export const EXPLAINER_DEFAULT_SEC = 25;
 
 export const EMPTY_BRIEF: BriefDraft = {
@@ -119,10 +119,9 @@ export function BriefFields({ brief, voice, set, issues }: { brief: BriefDraft; 
           <option value="DIRECT">직접 (DIRECT)</option>
           <option value="ABSTRACTED">추상화 (ABSTRACTED)</option>
         </Select>
-        <Select label="내레이션 음성 (supertonic3.ko)" value={voice} onChange={(e) => set(brief, e.target.value)} error={issues.find((i) => i.path === 'input.voiceProfileId')?.message}>
-          {EXPLAINER_VOICES.map((v) => <option key={v} value={v}>{v}{v === EXPLAINER_DEFAULT_VOICE ? ' (기본)' : ''}</option>)}
-        </Select>
       </div>
+      <NarrationVoice value={voice} onChange={(id) => set(brief, id)} excerpt={brief.hook}
+        error={issues.find((i) => i.path === 'input.voiceProfileId')?.message} />
       {(brief.category === 'HISTORY' || brief.category === 'MYTH_FOLKLORE') && <Alert tone="info">역사·신화 주제는 검토 화면에서 사실 확인을 체크해야 승인됩니다.</Alert>}
       <TextField label="제목" value={brief.title} maxLength={LIMITS.title} onChange={(e) => upd({ title: e.target.value })} hint={`${LIMITS.title}자 이하 · 프로젝트 주제로 쓰입니다`} />
       <TextField label="훅 질문 (화면 0–2초)" value={brief.hook} maxLength={LIMITS.hook} onChange={(e) => upd({ hook: e.target.value })} hint="2초 안에 말할 수 있는 한 문장(20음절 이하)" />

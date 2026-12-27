@@ -1,4 +1,6 @@
 'use client';
+import { DEFAULT_NARRATION_VOICE, koreanNarrationVoice } from '@acs/contracts/src/narration';
+import { NarrationVoice } from '../create/NarrationVoice';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, errorMessage } from '../../lib/api';
@@ -38,6 +40,7 @@ export function ClaimSheet({ brief, label, onClose }: { brief: BriefView; label:
   const ko = label.split('·').map((x) => x.trim()).find((x) => KO_EN[x]) ?? '';
   const [title, setTitle] = useState([...b.title].slice(0, 30).join(''));
   const [hook, setHook] = useState([...b.hook].slice(0, 40).join(''));
+  const [voiceProfileId, setVoice] = useState(b.voiceProfileId ?? DEFAULT_NARRATION_VOICE);
   const [subjectKo, setSubjectKo] = useState(ko);
   const [subjectEn, setSubjectEn] = useState(KO_EN[ko] ?? '');
   const [beats, setBeats] = useState<BeatRow[]>(b.beats.map((x) => ({ purpose: x.purpose, intent: x.intent, hint: x.hint, refs: x.purpose === 'HOOK' ? '' : '1' })));
@@ -47,7 +50,7 @@ export function ClaimSheet({ brief, label, onClose }: { brief: BriefView; label:
   const [error, setError] = useState<{ text: string; issues: string[] } | null>(null);
 
   const body = (): ClaimBody => ({
-    title: title.trim(), hook: hook.trim(), ...(subjectKo.trim() && subjectEn.trim() ? { subject: { ko: subjectKo.trim(), en: subjectEn.trim().toLowerCase() } } : {}),
+    title: title.trim(), hook: hook.trim(), voiceProfileId, ...(subjectKo.trim() && subjectEn.trim() ? { subject: { ko: subjectKo.trim(), en: subjectEn.trim().toLowerCase() } } : {}),
     beats: beats.map((x) => {
       const refs = x.refs.split(/[,\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
       return { purpose: x.purpose, intent: x.intent, hint: x.hint.trim(), ...(refs.length ? { sourceRefs: refs } : {}) };
@@ -58,6 +61,8 @@ export function ClaimSheet({ brief, label, onClose }: { brief: BriefView; label:
     try {
       const v = JSON.parse(json) as ClaimBody;
       if (!Array.isArray(v.beats) || !Array.isArray(v.sources)) throw new Error('beats와 sources가 필요합니다.');
+      if (v.voiceProfileId !== undefined && !koreanNarrationVoice(v.voiceProfileId)) throw new Error('지원하는 한국어 음성을 선택하세요.');
+      if (v.voiceProfileId) setVoice(v.voiceProfileId);
       if (v.title) setTitle(v.title);
       if (v.hook) setHook(v.hook);
       if (v.subject) { setSubjectKo(v.subject.ko); setSubjectEn(v.subject.en); }
@@ -99,6 +104,7 @@ export function ClaimSheet({ brief, label, onClose }: { brief: BriefView; label:
         <TextField label="주인공 동물 (한국어)" value={subjectKo} onChange={(e) => setSubjectKo(e.target.value)} />
         <TextField label="주인공 동물 (영어 이름)" value={subjectEn} onChange={(e) => setSubjectEn(e.target.value)} hint="그림이 이 동물인지 검사합니다 (예: penguin)" />
       </div>
+      <NarrationVoice value={voiceProfileId} onChange={setVoice} excerpt={hook} />
       <h3 className="section-title">비트</h3>
       {beats.map((x, i) => (
         <div key={i} className={s.claimBeat}>

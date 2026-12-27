@@ -62,6 +62,13 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
+it('refuses a selected voice when an older worker profile does not declare it', async () => {
+  const profile = { ...MODELS[0]!, capabilities: ['TTS'], inputRoles: { TTS: [] } };
+  const input = request({ capability: 'TTS', options: { voiceProfileId: 'sohee', requireDeclaredVoice: true } });
+  await expect(provider({ models: [profile] }).submit(input)).rejects.toMatchObject({ code: 'VOICE_UNAVAILABLE' });
+  expect(worker.jobRequests()).toHaveLength(0);
+});
+
 describe('LocalWorkerClient: where it may connect', () => {
   it('refuses a base URL whose host is not loopback (T01: LOCAL_ONLY never leaves the machine)', () => {
     for (const url of ['http://192.168.0.10:8190', 'https://inference.example.com', 'http://127.0.0.1.example.com:8190', 'http://0.0.0.0:8190', 'http://localhost.evil.test']) {

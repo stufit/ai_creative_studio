@@ -17,7 +17,7 @@ export interface SupportMatrix {
 
 export interface AdRecipeOption {
   id: string; title: string; durationSec: number; language: string; productViews: string[]; claimTexts: string[];
-  tts: string; voices: string[]; defaultVoice: string;
+  tts: string; voices: string[]; defaultVoice: string; sampleText?: string;
 }
 
 export interface ProductOption {

@@ -80,6 +80,18 @@ describe('ad recipe (APPROVED_GENERATIVE)', () => {
     expect(render.editSpec.beat?.lines.map((l) => l.sceneId)).toEqual(R.scenes.map((s) => s.sceneId));
   });
 
+  it('uses the selected Supertonic speaker for every ad line and keeps the round trip', async () => {
+    const r = recipeRig();
+    const request = recipeAd();
+    request.input.voiceProfileId = 'M1';
+    const p = await createAndRun(r, request);
+    expect(p.state).toBe('REVIEW_REQUIRED');
+    expect(calls(r, 'TTS').map((c) => [c.modelKey, c.options.voiceProfileId, c.prompt])).toEqual(
+      R.scenes.map((scene) => [R.profiles.tts, 'M1', scene.line.tts]),
+    );
+    expect(calls(r, 'STT')).toHaveLength(R.scenes.length);
+  });
+
   it('a failed keyframe product check tries the next recipe seed; other shots are not called again', async () => {
     const target = R.shots[2]!;
     let failed = 0;
