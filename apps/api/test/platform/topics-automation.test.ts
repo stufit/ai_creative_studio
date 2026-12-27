@@ -71,4 +71,24 @@ describe('approved topic source preparation', () => {
     expect(repeated.projectId).toBe(retry.projectId);
     expect(await t.ctx.store.conceptDrafts.count(actor.workspaceId)).toBe(1);
   });
+
+  it('tries one fresh sourced outline with fixed instructions after an alignment failure', async () => {
+    const frozen = await readyTopic(t.ctx, actor);
+    const rejected = {
+      ...claimOutput,
+      claims: [...claimOutput.claims.slice(0, -1), { claim: '하늘의 색을 하나씩 소개한다', passageId: 5 }],
+    };
+    const complete = vi.fn()
+      .mockResolvedValueOnce(rejected)
+      .mockResolvedValueOnce({ result: 'TOPIC_MISMATCH' })
+      .mockResolvedValueOnce(claimOutput)
+      .mockResolvedValueOnce({ result: 'ALIGNED' });
+    const next = await autoPrepareTopic(t.ctx, actor, frozen.id, { complete, fetchImpl: articleFetch });
+    expect(next).toMatchObject({ handoffState: 'CONSUMED', briefHash: frozen.briefHash, automationIssue: null });
+    expect(complete).toHaveBeenCalledTimes(4);
+    expect(complete.mock.calls[2]![0]).toContain('The final claim must name how or why');
+    expect(complete.mock.calls[2]![0]).not.toContain(rejected.claims.at(-1)!.claim);
+    const project = await t.studio.getProject(actor, next.projectId!);
+    expect(project.request.input.topicBrief?.beats.at(-1)?.hint).toBe(claimOutput.claims.at(-1)!.claim);
+  });
 });

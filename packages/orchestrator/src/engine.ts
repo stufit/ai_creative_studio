@@ -18,10 +18,11 @@ import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { ExplainerLineCheck, GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
-  beatIssues, isSoftCode, shotOf, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, FLOW_IMAGE_MODEL, flowKeyframeScenes,
-  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, readClaimJudge, readFill, readLineJudge, readSpokenReview, repairLines, retime, sourceGateIssues, spokenCounts,
+  beatIssues, isSoftCode, shotForBrief, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, FLOW_IMAGE_MODEL, flowKeyframeScenes,
+  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
   spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
+import { needsStoryReview, readStoryJudge, storyJudgePrompt } from './explainer/story';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
 
@@ -1100,11 +1101,12 @@ export class Engine {
     await this.explainerFactGate(p, brief);
     const skeleton = explainerSkeleton(brief, p.request.durationSec);
     const beats = skeleton.filter((s) => s.beat !== null);
+    const storyReview = needsStoryReview(brief);
     const attempts: { seed: number; codes: string[] }[] = [];
     let merged: Record<string, FilledBeat> | null = null;
     let failing: Record<string, string[]> = {};
     for (const [n, seed] of EXPLAINER.scriptSeeds.entries()) {
-      const repair = n === 0 ? [] : repairLines(merged ? Object.values(failing).flat() : ['SCRIPT_OUTPUT_INVALID']);
+      const repair = n === 0 ? {} : merged ? failing : Object.fromEntries(beats.map((s) => [s.sceneId, ['SCRIPT_OUTPUT_INVALID']]));
       const localPrompt = explainerFillPrompt(brief, skeleton, repair);
       const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt: localPrompt, localPrompt,
         options: { seed, ...(brief.subject && { explainerSubject: brief.subject.en }), explainerBeats: beats.map((s) => ({ beatId: s.sceneId, maxSyllables: s.maxSyllables, hint: brief.beats[s.beat!]!.hint, hook: s.beat === 0 })) },
@@ -1120,7 +1122,6 @@ export class Engine {
       failing = {};
       const add = (id: string, codes: readonly string[]) => { if (codes.length) failing[id] = [...new Set([...(failing[id] ?? []), ...codes])]; };
       for (const s of beats) add(s.sceneId, beatIssues(s, merged[s.sceneId]!, brief));
-      for (const [id, codes] of Object.entries(shotVarietyIssues(merged, beats.map((s) => s.sceneId), brief.subject, (id) => shotOf(beats.find((x) => x.sceneId === id)!.beat!).framing))) if (fresh.has(id)) add(id, codes);
       // Only new lines without hard failures need evidence and spoken Korean checks.
       const judged = beats.filter((s) => s.beat !== 0 && fresh.has(s.sceneId) && !(failing[s.sceneId] ?? []).some((c) => !isSoftCode(c)));
       const checked = judged.length ? await this.explainerLineJudge(p, brief, judged, merged, seed) : undefined;
@@ -1133,6 +1134,15 @@ export class Engine {
         if (discarded) discarded.discarded = true;
       }
       if (checked) p.explainer = { ...p.explainer, lineChecks: [...(p.explainer?.lineChecks ?? []), checked] };
+      for (const [id, codes] of Object.entries(shotVarietyIssues(merged, beats.map((s) => s.sceneId), brief.subject, (id) => shotForBrief(brief, beats.find((s) => s.sceneId === id)!.beat!).framing))) add(id, codes);
+      if (storyReview) {
+        const prompt = storyJudgePrompt(brief, beats, merged);
+        const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+          options: { seed: 0, storyJudge: beats.map((s) => s.sceneId) }, generationNo: n, modelKey: EXPLAINER.profiles.judge });
+        const story = readStoryJudge(art.json, beats);
+        if (!story) throw new Halt('FAILED', ['STORY_CHECK_UNAVAILABLE']);
+        for (const [id, codes] of Object.entries(story)) add(id, codes);
+      }
       attempts.push({ seed, codes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) });
       if (!Object.keys(failing).length) break;
     }
