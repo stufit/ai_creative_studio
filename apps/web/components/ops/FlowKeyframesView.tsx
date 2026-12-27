@@ -1,4 +1,5 @@
 'use client';
+import { NarrationVoice } from '../create/NarrationVoice';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api, ApiError, errorMessage, newIdempotencyKey } from '../../lib/api';
@@ -81,6 +82,8 @@ export function FlowKeyframesView({ id }: { id: string }) {
     <div className="stack">
       <Link href={`/board?highlight=${encodeURIComponent(id)}`}>← 제작 보드</Link>
       <PageHeader title={data.storyboard?.title ?? data.summary.topic} description={flow?.model} />
+      {data.request.input?.voiceProfileId && <NarrationVoice value={data.request.input.voiceProfileId}
+        excerpt={data.storyboard?.scenes.find((scene) => scene.dialogue)?.dialogue} />}
       {!flow ? <Alert tone="warning">Flow 이미지 등록 대상 프로젝트가 아닙니다.</Alert> : !progress ? <p>대본과 장면을 준비하고 있습니다.</p> : (
         <>
           <p>Flow 이미지 {progress.registered}/{progress.total} 등록 · {data.summary.durationSec}초</p>

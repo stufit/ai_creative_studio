@@ -23,6 +23,7 @@ export interface TopicBriefV1 {
   language: 'ko-KR';
   title: string;
   hook: string;
+  voiceProfileId?: string;
   beats: { purpose: string; intent: string; hint: string }[];
   forbiddenTerms: string[];
   discoverySources?: string[];
@@ -37,12 +38,12 @@ export const BRIEF_CONSUMER = `${ANGLE_FORMAT.purpose}/${ANGLE_FORMAT.format}/${
 
 export function buildBrief(i: {
   candidateId: string; angleId: string; policyVersion: string; category: TopicCategory; path: 'DIRECT' | 'ABSTRACTED';
-  title: string; hook: string; hints: string[]; forbiddenTerms: string[]; sources: string[]; durationSec?: number;
+  title: string; hook: string; hints: string[]; forbiddenTerms: string[]; sources: string[]; durationSec?: number; voiceProfileId?: string;
 }): TopicBriefV1 {
   return {
     schema: BRIEF_SCHEMA, topicCandidateId: i.candidateId, angleId: i.angleId, policyVersion: i.policyVersion,
     category: i.category, path: i.path, purpose: ANGLE_FORMAT.purpose, format: ANGLE_FORMAT.format, variant: ANGLE_FORMAT.variant,
-    durationSec: i.durationSec ?? ANGLE_FORMAT.durationSec, language: 'ko-KR', title: i.title, hook: i.hook,
+    durationSec: i.durationSec ?? ANGLE_FORMAT.durationSec, language: 'ko-KR', title: i.title, hook: i.hook, ...(i.voiceProfileId && { voiceProfileId: i.voiceProfileId }),
     beats: BEAT_SKELETON.map((b, n) => ({ ...b, hint: i.hints[n] ?? '' })),
     forbiddenTerms: i.forbiddenTerms, discoverySources: i.sources, factCheckSources: [], factCheckRequired: needsFactCheck(i.category),
     disclosure: 'AI_GENERATED_IMAGERY',

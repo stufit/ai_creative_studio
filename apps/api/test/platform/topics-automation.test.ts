@@ -59,13 +59,14 @@ describe('approved topic source preparation', () => {
   });
 
   it('holds a topic when the approved angle and checked claims diverge, then allows retry', async () => {
-    const frozen = await readyTopic(t.ctx, actor);
+    const frozen = await readyTopic(t.ctx, actor, '무지개', 'sohee');
     const held = await autoPrepareTopic(t.ctx, actor, frozen.id, {
       fetchImpl: articleFetch, complete: async (p) => p.startsWith('Verify') ? { result: 'TOPIC_MISMATCH' } : claimOutput,
     });
-    expect(held).toMatchObject({ automationIssue: 'TOPIC_MISMATCH', projectId: null });
+    expect(held).toMatchObject({ brief: { voiceProfileId: 'sohee' }, automationIssue: 'TOPIC_MISMATCH', projectId: null });
     const retry = await autoPrepareTopic(t.ctx, actor, frozen.id, { complete: fakeComplete, fetchImpl: articleFetch });
     expect(retry).toMatchObject({ handoffState: 'CONSUMED', automationIssue: null });
+    expect(await t.studio.getProject(actor, retry.projectId!)).toMatchObject({ request: { input: { voiceProfileId: 'sohee' } } });
     const repeated = await autoPrepareTopic(t.ctx, actor, frozen.id, { complete: fakeComplete, fetchImpl: articleFetch });
     expect(repeated.projectId).toBe(retry.projectId);
     expect(await t.ctx.store.conceptDrafts.count(actor.workspaceId)).toBe(1);

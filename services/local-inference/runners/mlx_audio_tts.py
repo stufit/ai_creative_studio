@@ -5,7 +5,8 @@ Input:   parameters.prompt (text to speak), parameters.language (ISO-639-1 such 
          parameters.voiceProfileId (mapped to a built-in speaker), parameters.seed (optional).
 Options: voices {voiceProfileId: speaker}, defaultVoice, languages {code: model language}, defaultLanguage,
          temperature, topK, topP, repetitionPenalty, maxTokens (codec frames, 12.5 per second of audio),
-         instruct (style instruction, ignored by the 0.6B model), minPeakAmplitude, defaultSeed.
+         instruct (ignored by the 0.6B model), minPeakAmplitude, defaultSeed,
+         voiceOptions (override options for a selected voice ID).
 Output:  audio.wav (role "audio", audio/wav): mono 16-bit PCM at the model sample rate.
 """
 from __future__ import annotations
@@ -43,11 +44,13 @@ def resolve_language(job: rc.Job, supported: list[str]) -> str:
 
 
 def resolve_voice(job: rc.Job, supported: list[str]) -> tuple[str, bool]:
-    """Returns (speaker, mapped). Unknown or missing voiceProfileId falls back to options.defaultVoice."""
+    """Returns (speaker, mapped). Only an omitted voiceProfileId uses the default speaker."""
     voices = job.options.get("voices") or {}
     profile_id = job.parameters.get("voiceProfileId")
     speaker = voices.get(profile_id) if isinstance(profile_id, str) else None
     mapped = speaker is not None
+    if profile_id is not None and not mapped:
+        raise rc.RunnerError("VOICE_UNAVAILABLE", "the requested voice is not configured for this profile")
     if speaker is None:
         speaker = job.options.get("defaultVoice")
     if not speaker:
@@ -62,7 +65,10 @@ def run(job: rc.Job) -> None:
     job.require_capability("TTS")
     model_dir = job.require_model_dir()
     text = job.text_parameter("prompt")
-    opt = job.options
+    voice_id = job.parameters.get("voiceProfileId")
+    opt = {**job.options, **(job.options.get("voiceOptions") or {}).get(voice_id, {})}
+    if opt.get("sentenceEnd") and text[-1] not in ".?!。？！":
+        text += "."
     max_tokens = int(opt.get("maxTokens", 1024))
 
     job.progress("LOADING", 0.0)
@@ -124,6 +130,20 @@ def run(job: rc.Job) -> None:
     if not chunks:
         raise rc.RunnerError("OUTPUT_INVALID", "the model produced no audio")
     audio = np.concatenate(chunks)
+    if opt.get("trimSilence") and len(audio) >= sample_rate // 100:
+        # Same 10 ms RMS envelope and boundary padding used for the verified Sohee take.
+        block = sample_rate // 100
+        frames = audio[:len(audio) // block * block].reshape(-1, block)
+        levels = np.sqrt(np.mean(np.square(frames), axis=1))
+        active = np.flatnonzero(levels > max(0.005, 0.045 * float(np.max(levels))))
+        if len(active):
+            lo = max(0, (active[0] - 5) * block)
+            hi = min(len(audio), (active[-1] + 10) * block)
+            audio = audio[lo:hi].copy()
+            fade = min(sample_rate // 200, len(audio) // 2)
+            if fade:
+                audio[:fade] *= np.linspace(0, 1, fade)
+                audio[-fade:] *= np.linspace(1, 0, fade)
     duration = len(audio) / sample_rate
     peak = float(np.max(np.abs(audio))) if len(audio) else 0.0
     rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64)))) if len(audio) else 0.0
@@ -142,6 +162,8 @@ def run(job: rc.Job) -> None:
             "language": language,
         }
     )
+    if voice_id == "sohee" and token_count >= max_tokens:
+        raise rc.RunnerError("OUTPUT_INVALID", "the selected voice reached its codec frame limit")
     if duration <= 0 or not np.isfinite(audio).all():
         raise rc.RunnerError("OUTPUT_INVALID", "the generated audio is empty or not finite")
     if peak < float(opt.get("minPeakAmplitude", 0.01)):

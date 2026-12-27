@@ -1,4 +1,6 @@
 'use client';
+import { DEFAULT_NARRATION_VOICE, koreanNarrationVoice } from '@acs/contracts/src/narration';
+import { NarrationVoice } from '../create/NarrationVoice';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api';
 import { type BriefView, CATEGORY_LABEL, CODE_LABEL, DISMISS_REASONS, SOURCE_LABEL, type TopicAngle, type TopicCategory, type TopicItem, type TopicList, type TopicTab, topicsApi } from '../../lib/api-topics';
@@ -204,6 +206,7 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, auto
 
       {brief && (
         <>
+        {brief.brief.voiceProfileId && <p className="muted">내레이션 · {koreanNarrationVoice(brief.brief.voiceProfileId)?.label ?? brief.brief.voiceProfileId}</p>}
         {brief.automationIssue && <Alert tone="warning">
           자동 준비 보류 · {automationIssueText(brief.automationIssue)} <code>{brief.automationIssue}</code>
           {canDecide && ' 출처와 비트를 직접 입력해 제작할 수 있습니다.'}
@@ -242,10 +245,11 @@ function ApproveSheet({ item, angle, formatReady, isOwner, automationEnabled, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abstracted = item.path === 'ABSTRACTED';
+  const [voice, setVoice] = useState<string>(DEFAULT_NARRATION_VOICE);
   const submit = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await topicsApi.approve(item.id, angle.id, item.version, confirm);
+      const r = await topicsApi.approve(item.id, angle.id, item.version, confirm, voice);
       onDone(r.brief.projectId ? '승인했습니다. 제작 보드에서 대본 검증을 확인할 수 있습니다.'
         : r.brief.automationIssue ? '승인했습니다. 자동 준비 보류 사유를 아래 카드에서 확인할 수 있습니다.'
         : '승인했습니다. 브리프를 저장했습니다.');
@@ -263,6 +267,7 @@ function ApproveSheet({ item, angle, formatReady, isOwner, automationEnabled, on
         <dt>인계</dt><dd>{!formatReady ? '형식 준비 중입니다. 브리프를 저장합니다.' : automationEnabled && !abstracted
           ? '공개 출처 발췌로 대본을 준비하고 검증합니다.' : '브리프를 저장합니다. 출처와 발췌를 입력해 제작을 시작할 수 있습니다.'}</dd>
       </dl>
+      <NarrationVoice value={voice} onChange={setVoice} excerpt={angle.hook} />
       {['HISTORY', 'MYTH_FOLKLORE', 'SCIENCE', 'HERITAGE_PLACE'].includes(item.category ?? '') && <Alert tone="info">사실 확인이 필요한 카테고리입니다. 검수 화면에서 출처 링크로 확인해야 최종 승인할 수 있습니다.</Alert>}
       {abstracted && (
         isOwner

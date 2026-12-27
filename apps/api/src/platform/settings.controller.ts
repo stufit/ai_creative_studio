@@ -30,7 +30,7 @@ export class PlatformSettingsController {
       /** APPROVED_GENERATIVE runs only as a code-defined ad recipe (fixed shots, keyframe product checks, beat edit). */
       adRecipes: Object.values(AD_RECIPES).map((r) => ({
         id: r.id, title: r.title, durationSec: r.durationSec, language: r.language, productViews: [...PRODUCT_VIEWS],
-        claimTexts: [...new Set(r.scenes.flatMap((s) => (s.claimText ? [s.claimText] : [])))], tts: r.profiles.tts, voices: r.voice.voices, defaultVoice: r.voice.voiceProfileId,
+        claimTexts: [...new Set(r.scenes.flatMap((s) => (s.claimText ? [s.claimText] : [])))], tts: r.profiles.tts, voices: r.voice.voices, defaultVoice: r.voice.voiceProfileId, sampleText: r.scenes[0]?.line.tts,
       })),
       durationSec: { min: 5, max: 60 },
       conceptCount: 3,

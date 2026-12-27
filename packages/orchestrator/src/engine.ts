@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   AUDIO_STRATEGIES, RENDER_STRATEGIES, SCENE_PURPOSES, type BlockedState, type TopicBrief, type Capability, type CostEstimate, DomainError, type GenerationProvider, type MoneyMicros, type Platform, type ProjectState,
   type ProviderArtifact, type ProviderTask, type Storyboard, SubmitUnknownError, type TaskState, TransientProviderError,
-  assertTransition, canTransition, hashJson, isCommercial, parseStoryboard, sha256Hex,
+  assertTransition, canTransition, hashJson, isCommercial, koreanNarrationVoice, parseStoryboard, sha256Hex,
 } from '@acs/contracts';
 import {
   type RightsRecord, adCompliance, adPackshotIssues, adProductGenerationIssues, adScriptIssues, claimIssues, scriptLanguageIssues, destinationIssues, isRestrictedCategory, offerIssues, platformIssues,
@@ -1204,20 +1204,24 @@ export class Engine {
   }
 
   /**
-   * Explainer narration: every line (fixed hook and CTA, model lines) on Supertonic with the project voice, then the
+   * Explainer narration: every line (fixed hook and CTA, model lines) on the project's pinned voice profile, then the
    * Whisper round trip; the first seed within EXPLAINER.ttsMaxCer is kept (only the error rate and the take length are
    * stored). Then the scenes are re-timed from the takes so the lines fit (retime); a take that cannot fit fails.
    */
   private async explainerAudio(p: ProjectRecord): Promise<void> {
     const sb = p.storyboard!;
     const voiceProfileId = p.request.input.voiceProfileId ?? EXPLAINER.voice.voiceProfileId;
+    const voice = koreanNarrationVoice(voiceProfileId);
+    if (!voice) throw new Halt('BLOCKED_UNSUPPORTED', [`EXPLAINER_VOICE:${voiceProfileId}`]);
     for (const s of sb.scenes) {
       const st = p.scenes[s.sceneId]!;
       if (st.audio && st.lineCheck?.passed) continue;
       let best = 1;
-      for (const seed of EXPLAINER.ttsSeeds) {
+      for (const offset of EXPLAINER.ttsSeeds) {
+        const seed = voice.firstSeed + offset;
         const a = await this.call(p, { nodeKey: 'audio', sceneId: s.sceneId, capability: 'TTS', inputAssetIds: [], prompt: s.dialogue,
-          options: { language: p.request.language, voiceProfileId, seed }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.tts });
+          options: { language: p.request.language, voiceProfileId, seed, ...(voice.requireDeclaredVoice && { requireDeclaredVoice: true }) },
+          generationNo: st.generationNo, modelKey: voice.modelKey });
         const t = await this.call(p, { nodeKey: 'audio', sceneId: s.sceneId, capability: 'STT', inputAssetIds: [a.sha256],
           options: { language: p.request.language, purpose: 'TTS_ROUND_TRIP' }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.stt });
         const j = (t.json ?? {}) as { text?: unknown; durationSec?: unknown };

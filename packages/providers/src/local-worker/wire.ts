@@ -51,6 +51,8 @@ export interface WorkerModel {
   supportedOutputs: WorkerSupportedOutput[];
   modelDigest: string | null;
   smokeStatus: WorkerSmokeStatus;
+  voiceProfileIds?: string[];
+  voiceSettingsDigest?: string;
   enabled: boolean;
 }
 

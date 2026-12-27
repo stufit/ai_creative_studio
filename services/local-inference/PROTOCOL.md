@@ -60,6 +60,8 @@ Job states: `QUEUED → LOADING → RUNNING → SUCCEEDED | FAILED`, `CANCEL_REQ
 A succeeded job is immutable; a late cancel returns it unchanged. On restart, jobs found in `LOADING`/`RUNNING`
 become `FAILED` with `WORKER_RESTARTED` (retryable), and `QUEUED` jobs are re-queued.
 
+TTS 모델 목록의 선택 필드 `voiceProfileIds`는 프로필이 명시적으로 제공하는 내장 화자 ID다. 이 필드는 화자 이름을 제외한 실행기 옵션 및 호스트 경로를 노출하지 않는다. `voiceSettingsDigest`는 속도 등 실제 옵션이 달라졌을 때 미리 듣기 캐시를 무효화할 수 있도록 설정을 해시한 값이다. Qwen CustomVoice에서 화자 ID가 생략되면 기본 화자를 사용하고, 지정한 ID를 프로필이 제공하지 않으면 `VOICE_UNAVAILABLE`로 실패한다.
+
 Stable error codes: `MODEL_NOT_INSTALLED`, `CAPABILITY_UNSUPPORTED`, `INVALID_ASSET`, `DEVICE_UNSUPPORTED`, `GPU_OOM`,
 `DISK_LOW`, `MEMORY_PRESSURE`, `CANCELLED`, `RUNNER_FAILED`, `RUNNER_TIMEOUT`, `OUTPUT_INVALID`, `WORKER_RESTARTED`.
 

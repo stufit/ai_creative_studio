@@ -34,7 +34,7 @@ export const projectInputSchema = z.object({
   productRenderMode: z.enum(PRODUCT_RENDER_MODES).optional(),
   /** v2.1: a code-defined ad recipe (fixed shots, lines and edit) for APPROVED_GENERATIVE ads; see packages/orchestrator/src/recipes. */
   adRecipeId: id.optional(),
-  /** v2.1: narration voice of the TTS profile (e.g. a Supertonic voice style "F4"); used by recipe ads. */
+  /** v2.1: narration voice for an explainer or recipe ad (e.g. "F4", "M1" or "sohee"). */
   voiceProfileId: id.optional(),
   /** v2.1: script brief (topic-brief/v1) of an ENTERTAINMENT × WHAT_IF narrated explainer; required for, and only for, WHAT_IF. */
   topicBrief: topicBriefSchema.optional(),

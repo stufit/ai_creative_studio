@@ -11,6 +11,7 @@ import type { ApiIssue } from '../../lib/types';
 import { InferenceBadge } from '../ops/InferenceBadge';
 import { Alert, Button, Card, Chip, ErrorState, Loading, Modal, PageHeader } from '../ui';
 import { ConceptCard } from './ConceptCard';
+import { NarrationVoice } from './NarrationVoice';
 import { EMPTY_DRAFT, FormatStyleFields, PurposeChoice, RENDER_MODE_LABEL, type RequestDraft, RunFields, SubjectFields, isExplainer, subjectReady, toRequest } from './fields';
 import s from './create.module.css';
 
@@ -125,6 +126,9 @@ export function WizardView() {
             <Chip>{shown[0]?.request.durationSec}초</Chip>
             <Chip>예산 상한 {krw(shown[0]?.request.maxCostKrw)}</Chip>
           </div>
+          {shown[0]?.request.voiceProfileId && <NarrationVoice value={shown[0].request.voiceProfileId} excerpt={
+            matrix.adRecipes?.find((recipe) => recipe.id === shown[0]?.request.adRecipeId)?.sampleText ?? shown[0].script.hook
+          } />}
           <div className={s.conceptGrid}>
             {shown.map((c) => (
               <ConceptCard key={c.id} c={c} claimText={claimText} canSelect={canWrite && !shown.some((x) => x.state === 'SELECTED')}

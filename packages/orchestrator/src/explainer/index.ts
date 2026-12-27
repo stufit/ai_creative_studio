@@ -17,7 +17,7 @@
  *
  * See docs/SCENE_QUALITY.md ("설명형 쇼츠").
  */
-import { BRIEF_BEATS, type BriefBeat, type BriefSubject, FACT_CHECK_REQUIRED_CATEGORIES, type TopicBrief, hashJson } from '@acs/contracts';
+import { BRIEF_BEATS, DEFAULT_NARRATION_VOICE, EXPLAINER_VOICES, type BriefBeat, type BriefSubject, FACT_CHECK_REQUIRED_CATEGORIES, type TopicBrief, hashJson } from '@acs/contracts';
 import type { BeatEdit, BeatShot } from '@acs/render';
 import type { ProjectRecord } from '../domain';
 import { factGateRunnable, koreanGrammarIssues, sourceGateIssues, subjectPromptLine, visualNamesSubject } from './facts';
@@ -49,8 +49,7 @@ export const EXPLAINER = {
     /** Claim and line judges (same local text model as the script, enum answers) and the picture subject check (vision). */
     judge: 'qwen35.9b.mlx.judge', subjectCheck: 'qwen35.9b.mlx.quality',
   },
-  /** Supertonic 3 voice; the profile's speed (1.3) is the pacing chosen for the ad. */
-  voice: { voiceProfileId: 'F4', voices: ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'] },
+  voice: { voiceProfileId: DEFAULT_NARRATION_VOICE, voices: EXPLAINER_VOICES },
   keyframeSize: { width: 704, height: 1280 },
   durationSec: { min: 20, max: 30, default: 25 },
   /** Hook slot (0–2 s) and its bounds once the spoken take is known; CTA slot. */

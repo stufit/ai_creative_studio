@@ -1,6 +1,7 @@
 """Installed-profile inventory: profiles.d/*.json merged at worker start (PROTOCOL.md §5)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -41,6 +42,14 @@ class Profile:
 
     def to_model(self) -> dict[str, Any]:
         """The `Model` object of PROTOCOL.md §2. Host paths, options and sources are not exposed."""
+        voices = self.options.get("voices")
+        voice_inventory = {}
+        if isinstance(voices, (dict, list)):
+            settings = json.dumps(self.options, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            voice_inventory = {
+                "voiceProfileIds": list(voices),
+                "voiceSettingsDigest": hashlib.sha256(settings.encode("utf-8")).hexdigest(),
+            }
         return {
             "profileKey": self.key,
             "profileRevision": self.revision,
@@ -51,6 +60,7 @@ class Profile:
             "modelDigest": self.model_digest,
             "smokeStatus": self.smoke_status,
             "enabled": self.enabled,
+            **voice_inventory,
         }
 
 

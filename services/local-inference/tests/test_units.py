@@ -269,3 +269,25 @@ def test_mock_runner_exits_143_on_sigterm(tmp_path):
     assert process.wait(timeout=10) == 143
     result = json.loads((out_dir / "runner-result.json").read_text())
     assert result["artifacts"] == [] and result["error"]["code"] == "CANCELLED"
+
+
+def test_customvoice_uses_default_only_when_voice_is_omitted():
+    # The runner disables networking and redirects standard output at import time.
+    script = """
+from types import SimpleNamespace
+from mlx_audio_tts import resolve_voice
+from _light_common import RunnerError
+
+job = SimpleNamespace(options={"voices": {"sohee": "sohee"}, "defaultVoice": "ryan"}, parameters={})
+assert resolve_voice(job, ["sohee", "ryan"]) == ("ryan", False)
+job.parameters["voiceProfileId"] = "sohee"
+assert resolve_voice(job, ["sohee", "ryan"]) == ("sohee", True)
+job.parameters["voiceProfileId"] = "removed-voice"
+try:
+    resolve_voice(job, ["sohee", "ryan"])
+except RunnerError as error:
+    assert error.code == "VOICE_UNAVAILABLE"
+else:
+    raise AssertionError("a selected voice must never fall back to the default")
+"""
+    subprocess.run([sys.executable, "-c", script], cwd=SERVICE_DIR / "runners", check=True)

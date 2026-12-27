@@ -39,3 +39,16 @@
   .step { white-space: nowrap; }
   .footer { position: sticky; bottom: 64px; background: var(--color-bg); padding: var(--space-2) 0; }
 }
+
+.voicePicker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.voicePicker select { min-height: 44px; }
+.voicePicker p { margin: 0; overflow-wrap: anywhere; }
+.voicePicker audio { width: 100%; max-width: 360px; }
+.voicePicker audio[hidden] { display: none; }
+.voiceActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.voiceActions button { min-height: 44px; }

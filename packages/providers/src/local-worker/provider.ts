@@ -176,6 +176,11 @@ export class LocalWorkerProvider implements GenerationProvider {
     const profile = await this.profile(req.modelKey);
     if (!profile.capabilities.includes(capability)) throw reject('CAPABILITY_UNSUPPORTED', `Profile ${profile.profileKey} does not offer ${capability}`);
 
+    const voice = req.options.voiceProfileId;
+    if (req.options.requireDeclaredVoice === true && (typeof voice !== 'string' || !profile.voiceProfileIds?.includes(voice))) {
+      throw reject('VOICE_UNAVAILABLE', 'The selected voice is missing from this local profile revision');
+    }
+
     const requiredCapabilities: WireCapability[] = [capability];
     const extra = req.options.requiredCapabilities;
     if (extra !== undefined) {

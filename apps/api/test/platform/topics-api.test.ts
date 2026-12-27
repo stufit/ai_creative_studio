@@ -44,8 +44,10 @@ describe('topic inbox API', () => {
   it('approve: viewer 403, brief frozen with hash and READY_FOR_FORMAT hand-off (the explainer format is open), second approve 409', async () => {
     const c = await byLabel('카피바라');
     expect((await approve(viewer, c)).status).toBe(403);
-    const r = await approve(op, c);
+    expect((await approve(op, c, { voiceProfileId: 'missing-voice' })).status).toBe(422);
+    const r = await approve(op, c, { voiceProfileId: 'sohee' });
     expect(r.status).toBe(200);
+    expect(r.body.brief.brief.voiceProfileId).toBe('sohee');
     expect(r.body.brief).toMatchObject({ schema: 'topic-brief/v1', handoffState: 'READY_FOR_FORMAT', consumer: 'ENTERTAINMENT/WHAT_IF/NARRATED_EXPLAINER' });
     expect(r.body.brief.briefHash).toMatch(/^[0-9a-f]{64}$/);
     expect(r.body.brief.brief).toMatchObject({ category: 'NATURE_ANIMAL', path: 'DIRECT', durationSec: 25, beats: expect.any(Array) });

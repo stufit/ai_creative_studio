@@ -24,6 +24,8 @@ export const PLATFORM_PROVIDERS: Provider[] = [
       ctx.renderDir = r.renderDir;
       ctx.inference = r.inference;
       ctx.localWorker = r.localClient;
+      ctx.localProvider = r.localProvider;
+      ctx.localArtifactDir = r.localArtifactDir;
       for (const f of FEATURES) f.register(ctx);
       return ctx;
     },

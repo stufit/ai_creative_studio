@@ -23,6 +23,8 @@ export interface Runtime {
   inference?: InferenceInfo;
   /** Loopback client of the Local Inference Worker (GPU queue relay); present only when it answered at startup. */
   localClient?: LocalWorkerClient;
+  localProvider?: LocalWorkerProvider;
+  localArtifactDir?: string;
 }
 
 /**
@@ -242,7 +244,7 @@ export async function createStudioFromEnv(given: NodeJS.ProcessEnv = process.env
   const inference = inferenceInfo(env, mode, local);
   console.info(`[inference] mode=${mode} renderer=${inference.renderer} mockProviders=${inference.mockProviders}`);
   const renderDir = renderDirFromEnv(env);
-  if (env.ACS_STORE !== 'prisma') return { studio: createStudio(env, queue, undefined, local), renderDir, inference, localClient: local?.client, close: async () => {} };
+  if (env.ACS_STORE !== 'prisma') return { studio: createStudio(env, queue, undefined, local), renderDir, inference, localClient: local?.client, localProvider: local?.provider, localArtifactDir: localWorkerDirs(env).artifactDir, close: async () => {} };
   if (!queue && env.ACS_QUEUE === 'bullmq') {
     // API as a pure producer: jobs go to Redis and a separate worker process executes them.
     const { BullMqQueue, redisConnection } = await import('../../worker/src/bullmq-queue');
@@ -253,5 +255,5 @@ export async function createStudioFromEnv(given: NodeJS.ProcessEnv = process.env
   if (env.ACS_SEED_DEMO === 'true') { await seedDemoDatabase(db, blobs); await seedTestWorkspace(db, blobs); }
   const input = prismaInputResolver(db, blobs, localWorkerDirs(env).artifactDir);
   local?.setResolveInput(input);
-  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local, input), db, blobs, renderDir, inference, localClient: local?.client, close: () => db.$disconnect() };
+  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local, input), db, blobs, renderDir, inference, localClient: local?.client, localProvider: local?.provider, localArtifactDir: localWorkerDirs(env).artifactDir, close: () => db.$disconnect() };
 }

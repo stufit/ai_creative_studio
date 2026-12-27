@@ -210,7 +210,7 @@
     },
     {
       "profileKey": "qwen.tts.1.7b.customvoice",
-      "profileRevision": "2026-12-12.1",
+      "profileRevision": "2026-12-27.1",
       "executionBackend": "MLX_NATIVE",
       "capabilities": ["TTS"],
       "inputRoles": {"TTS": []},
@@ -226,8 +226,17 @@
         "model": {"repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16", "revision": "52f4770fd9726457eae3d3b6aa92047a25a10776"}
       },
       "options": {
-        "voices": {"ko-female-1": "sohee", "en-male-1": "ryan"},
+        "voices": {"ko-female-1": "sohee", "en-male-1": "ryan", "sohee": "sohee"},
         "defaultVoice": "sohee",
+        "voiceOptions": {
+          "sohee": {
+            "instruct": "서울 표준어로 친구에게 과학 이야기를 들려주듯 차분하게 말하세요. 문장을 끝까지 또렷하게 읽되 억양은 부드럽고 대화 속도는 자연스럽게 유지하세요.",
+            "temperature": 0.65,
+            "maxTokens": 160,
+            "sentenceEnd": true,
+            "trimSilence": true
+          }
+        },
         "defaultLanguage": "auto",
         "maxTokens": 1024,
         "defaultSeed": 0

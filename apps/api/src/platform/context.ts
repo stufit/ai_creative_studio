@@ -2,7 +2,7 @@ import { DomainError, type Role } from '@acs/contracts';
 import type { PrismaClient } from '@acs/db';
 import type { Actor, Studio } from '@acs/orchestrator';
 import type { AssetBlobStore } from '@acs/persistence';
-import type { LocalWorkerClient } from '@acs/providers';
+import type { LocalWorkerClient, LocalWorkerProvider } from '@acs/providers';
 import type { AuthService } from '../auth/auth.service';
 import type { InferenceInfo } from '../studio.factory';
 import { DEFAULT_FLAGS, type PlatformFlags, mergeFlags } from './flags';
@@ -25,8 +25,10 @@ export class PlatformContext {
   renderDir?: string;
   /** Execution backend of this process (mock / local worker); unset in tests that build a bare Studio. */
   inference?: InferenceInfo;
-  /** Loopback Local Inference Worker client, for read-only relays (GPU queue progress, resources). Never submits. */
+  /** Loopback worker for queue diagnostics and authorized, TTS-only previews. */
   localWorker?: LocalWorkerClient;
+  localProvider?: LocalWorkerProvider;
+  localArtifactDir?: string;
   constructor(
     readonly studio: Studio,
     readonly store: PlatformStore,

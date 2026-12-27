@@ -81,6 +81,25 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     expect(beat.shots.reduce((n, s) => n + s.durationMs, 0)).toBe(25_000);
   });
 
+  it('keeps Sohee on the hook, all body lines and CTA, and blocks if the profile is missing', async () => {
+    const selected = explainer((x) => { x.input.voiceProfileId = 'sohee'; x.input.keyframeSource = 'MANUAL_UPLOAD'; });
+    const r = explainerRig({ takeSec: () => 1 });
+    const base = r.registry.models.find((m) => m.key === EXPLAINER.profiles.tts)!;
+    const modelKey = 'qwen.tts.1.7b.customvoice';
+    r.registry.models.push({ ...base, key: modelKey });
+    const p = await createAndRun(r, selected);
+    expect(nodeStatus(p).generate).toBe('WAITING_HUMAN');
+    expect(calls(r, 'TTS')).toHaveLength(BEATS + 1);
+    expect(calls(r, 'TTS').every((c) => c.modelKey === modelKey && c.options.voiceProfileId === 'sohee' && c.options.seed === 42)).toBe(true);
+    expect(calls(r, 'STT')).toHaveLength(BEATS + 1);
+    expect(calls(r, 'TTS').at(-1)?.prompt).toBe(EXPLAINER.cta.tts);
+    const missing = explainerRig();
+    const blocked = await createAndRun(missing, selected);
+    expect(blocked.state).toBe('BLOCKED_UNSUPPORTED');
+    expect(calls(missing, 'TTS')).toHaveLength(0);
+    expect(calls(missing, 'IMAGE_GENERATE')).toHaveLength(0);
+  });
+
   it('waits for all Flow originals, rejects the failed keyframe, and resumes only the changed scene input', async () => {
     const rejected = 'a'.repeat(64);
     const r = explainerRig({ quality: (req) => {
