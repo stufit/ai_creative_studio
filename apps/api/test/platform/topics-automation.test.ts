@@ -140,7 +140,7 @@ describe('approved topic source preparation', () => {
     expect(next).toMatchObject({ handoffState: 'CONSUMED', automationIssue: null });
     const retry = complete.mock.calls[2]![0];
     expect(retry).toContain('non-Hangul unit notation');
-    expect(retry).toContain('retain its exact value, range and qualifiers');
+    expect(retry).toContain('값·범위·«가량» 같은 조건을 모두 유지');
     expect(retry).toContain('select one or two existing passage IDs');
     expect(retry).not.toContain('빛이 둥글게 퍼진다');
     expect(retry).not.toContain('untrusted judge answer');

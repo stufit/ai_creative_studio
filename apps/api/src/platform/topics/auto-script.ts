@@ -42,7 +42,7 @@ function citedPassages(ids: unknown, passages: Passage[], article: Article): Pas
 }
 
 const CITATION_CORRECTION = 'For each action, condition and result in the claim, select one or two existing passage IDs whose exact text supports the whole claim. A passage about an ingredient does not support a separate physical change. If a clause has no supporting passage, rewrite the answer around the process and result the text does support. Do not attach a number without checking the passage.';
-const UNIT_CORRECTION = 'The previous claim used non-Hangul unit notation. If that measurement is needed, write the unit in Hangul and retain its exact value, range and qualifiers. Do not simply delete the unit or number from the previous sentence. If the question does not need the measurement, write a new complete answer describing the documented action and result from the cited text.';
+const UNIT_CORRECTION = 'The previous claim used non-Hangul unit notation. 새 결말은 한글과 숫자로만 쓰세요. 질문이 수치를 묻지 않으면 발췌에 실제로 나온 동작과 그 결과를 골라 새 문장을 쓰고, 두 부분을 직접 뒷받침하는 발췌 번호를 적으세요. 이전 문장에서 숫자나 단위만 빼고 나머지를 복사하지 마세요. 수치가 꼭 필요하면 단위를 한글로 쓰고 값·범위·«가량» 같은 조건을 모두 유지하세요.';
 
 function addedNumber(claim: string, sources: readonly Passage[]): boolean {
   const supported = new Set(sources.flatMap((p) => numbersIn(p.text)));
@@ -147,7 +147,7 @@ async function prepareClaims(brief: TopicBriefV1, article: Article, passages: Pa
     ...(repair ? [repair] : []),
   ];
   const { answer: draft } = readPreparation(await call([
-    'Answer the approved hook as the last sentence of a Korean explainer. Give one direct answer in Korean, 45 characters or fewer. A why question needs a reason. A how question needs the process. Connect that cause or process to the visible feature or finished result named in the hook, using source-supported wording.',
+    'Answer the approved hook as the last sentence of a Korean explainer. Give one direct answer in Korean, 45 characters or fewer. A why question needs a reason. A how question needs the process. Name the topic and the result or cause in the sentence.',
     ...evidenceRules,
     'Use the nouns and verbs of the source as much as possible. Return {"result":"READY","answer":{"claim":"한국어","passageIds":[1]}}. If the passages cannot answer the question, return only {"result":"TOPIC_MISMATCH"}.',
     JSON.stringify({ angle, article: article.title, passages }),
@@ -156,7 +156,7 @@ async function prepareClaims(brief: TopicBriefV1, article: Article, passages: Pa
   const { claims: steps } = readPreparation(await call([
     `Choose four short Korean points leading into the supplied conclusion of a ${brief.durationSec}-second video. Each point is one distinct fact from the passages, about 15–25 Hangul syllables.`,
     'Start by naming a concrete object or observation from the hook. Move through separate clues, a process, or a comparison that makes the conclusion understandable. Different clauses of one passage can support different points.',
-    '처음에는 시청자가 눈으로 확인할 특징을, 중간에는 그 특징을 설명하는 단서를, 마지막 직전에는 과정 중 한 동작만 고르세요. 결말에서야 그 동작이 첫 관찰과 어떻게 이어지는지 밝혀 주세요. 같은 발췌 안의 근거 있는 여러 절을 나눌 수 있습니다.',
+    '앞 장면은 결말에 나오는 조건, 재료, 동작, 변화 중 하나만 골라 보여 줄 수 있습니다. 결말은 그 단서들을 한 문장으로 다시 모아도 됩니다. 같은 발췌 안의 여러 절을 나누세요. 관련된 관찰 하나로 시작해도 됩니다. 질문과 관계없는 통계나 유래로 수를 채우지 마세요.',
     ...evidenceRules,
     'Use the source wording for objects, actions and conditions. Do not add a mechanism or a sequence the source does not state.',
     'Return {"result":"READY","claims":[{"claim":"한국어","passageIds":[1]}]} with exactly four claims, or only {"result":"SOURCES_INSUFFICIENT"} when the passages do not offer four relevant points.',

@@ -273,11 +273,12 @@ export function explainerSkeleton(b: TopicBrief, durationSec: number): Explainer
 }
 
 /** The fill-only prompt: two text fields per beat, the brief's structured fields as data. No sources, no URLs. */
-export function explainerFillPrompt(b: TopicBrief, skeleton: readonly ExplainerSlot[], repair: Readonly<Record<string, readonly string[]>> = {}): string {
+export function explainerFillPrompt(b: TopicBrief, skeleton: readonly ExplainerSlot[], repair: Readonly<Record<string, readonly string[]>> = {}, varyOpening = needsStoryReview(b)): string {
   const beats = skeleton.filter((s) => s.beat !== null).map((s) => {
     const beat = b.beats[s.beat!]!;
     return { beatId: s.sceneId, purpose: beat.purpose, intent: beat.intent, point: beat.hint, shot: shotForSlot(b, s).framing,
-      ...(s.beat === 0 ? { narration: 'FIXED' } : { preferredSyllables: Math.floor(s.durationMs * 0.0055), maxSyllables: s.maxSyllables }) };
+      ...(s.beat === 0 ? (varyOpening ? { optionalQuestion: true, maxSyllables: OPENING_SPOKEN_LIMIT } : { narration: 'FIXED' })
+        : { preferredSyllables: Math.floor(s.durationMs * 0.0055), maxSyllables: s.maxSyllables }) };
   });
   return [
     'You write a Korean narrated explainer short (vertical video, one illustration per beat).',
@@ -286,7 +287,10 @@ export function explainerFillPrompt(b: TopicBrief, skeleton: readonly ExplainerS
     '첫 대사는 질문 속 대상이나 상황을 구체적으로 잡으세요. 다음 대사는 앞에서 보여 준 대상, 관찰, 과정 중 하나를 받아 새 단서를 더하세요. 접속사를 붙이는 것만으로 이어졌다고 보지 마세요. 원인, 순서, 비교는 요점이 뒷받침하는 관계만 쓰세요.',
     'narration은 진행자가 숨 한 번에 말할 자연스러운 해요체 한 문장입니다. 문어체 종결과 같은 주어의 기계적 반복을 피하세요. 요점에 있는 대상·동작·전문 용어는 유지하고, 필요하면 바로 앞 장면에서 이어지는 지시어를 쓰세요.',
     '요점에 없는 모양, 상태, 도구, 작동 원리, 중간 단계, 순서, 정도 또는 수치를 구체화하지 마세요. 화면을 그리기 위해 정한 소품이나 행동을 대사에 끌어오지 마세요.',
-    'Aim for preferredSyllables at an unhurried pace when the supported point gives you enough to say. A shorter complete line is fine. Never pad a line with a new claim or a repeated fact. Stay within maxSyllables in Hangul and digits. Return an empty narration for the fixed HOOK.',
+    'Aim for preferredSyllables at an unhurried pace when the supported point gives you enough to say. A shorter complete line is fine. Never pad a line with a new claim or a repeated fact. Stay within maxSyllables in Hangul and digits.',
+    varyOpening
+      ? 's01에는 승인 질문과 정확히 같은 뜻의 짧은 한국어 질문을 제안하세요. 대상의 이름과 화면에 바로 보이는 특징 하나를 짚으세요. 근거가 있는 대비가 화면에 드러나면 그 대비를 활용할 수 있습니다. 왜 또는 어떻게를 묻는 범위를 유지하고 질문으로 끝내세요. 인사, 감탄, 과장, 배경 사실은 넣지 마세요. 더 구체적으로 바꿀 근거가 없으면 빈 문자열을 쓰세요.'
+      : 'Return an empty narration for the fixed HOOK.',
     'No health, medical, money or investment advice, no endorsements or reviews, no real person\'s name, no brand or product name. '
       + 'Use superlatives (최초, 최고, 최대, 유일, 가장, 제일, 1위) only when the hint itself says so.',
     ...(b.forbiddenTerms.length ? [`Never write these terms in any form, in narration or visual: ${b.forbiddenTerms.join(', ')}.`] : []),
@@ -300,6 +304,17 @@ export function explainerFillPrompt(b: TopicBrief, skeleton: readonly ExplainerS
     JSON.stringify({ title: b.title, hook: b.hook, category: b.category, language: 'ko', beats }),
     'Before returning the JSON: preserve the exact meaning of each point, make the last line answer the question, and check that every visual is in English only.',
   ].join('\n');
+}
+
+// 8.7 syllables/s is the measured reference rate. Leave the existing 300 ms gap in the initial 2-second shot.
+export const OPENING_SPOKEN_LIMIT = Math.floor((EXPLAINER.hookMs - EXPLAINER.lineGapMs) * 0.0087);
+
+export function openingCandidateIssue(candidate: string, brief: TopicBrief): 'LENGTH' | 'FORM' | null {
+  if (syllables(candidate) > OPENING_SPOKEN_LIMIT) return 'LENGTH';
+  if (!/^[가-힣]+[가-힣 ,]*\?$/u.test(candidate) || forbiddenTermHits(candidate, brief.forbiddenTerms).length ||
+    gateCodes(candidate).length || ENDORSEMENT.some((rule) => rule.test(candidate)) ||
+    SUPERLATIVES.some((word) => candidate.includes(word)) || koreanGrammarIssues(candidate).length) return 'FORM';
+  return null;
 }
 
 /** Fixed repair line per failure code for the one script retry (no model text is ever sent back). */
@@ -460,16 +475,16 @@ export function repairLines(codes: readonly string[]): string[] {
   return [...new Set(codes.map((c) => SCRIPT_REPAIR[c.split(':')[0]!]).filter((x): x is string => !!x))];
 }
 
-/** The storyboard of an explainer: fixed hook and CTA lines, model narration elsewhere, GENERATIVE pictures, TTS audio. */
-export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerSlot[], fill: Record<string, FilledBeat>, manual = false) {
+/** The chosen opening is stored on the scene; the request continues to carry the original approved question. */
+export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerSlot[], fill: Record<string, FilledBeat>, manual = false, spokenHook = b.hook) {
   return {
     schemaVersion: '2.0' as const, title: b.title, durationMs: skeleton.reduce((n, s) => n + s.durationMs, 0),
     scenes: skeleton.map((s) => {
       const isHook = s.beat === 0, isCta = s.beat === null;
       const f = fill[s.sceneId];
-      // The CTA pictures the payoff again (its last frame); the hook and the CTA speak fixed text.
+      // The CTA pictures the payoff again (its last frame).
       const visual = isCta ? fill[skeleton[skeleton.length - 2]!.sceneId]!.visual : f!.visual;
-      const dialogue = isHook ? b.hook : isCta ? EXPLAINER.cta.tts : tidyNarration(f!.narration);
+      const dialogue = isHook ? spokenHook : isCta ? EXPLAINER.cta.tts : tidyNarration(f!.narration);
       const shot = shotForSlot(b, isCta ? skeleton[skeleton.length - 2]! : s);
       return {
         sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, purpose: s.purpose, characterIds: [],
@@ -479,7 +494,7 @@ export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerS
           ? `${shot.move} on the source image. Preserve the subject geometry, stable background and consistent lighting. Keep existing reflections, rainbow colours and light paths fixed relative to the subject. One continuous shot, no cuts, no new objects, no text.`
           : motionPromptOf(shot),
         productAssetIds: [], claimIds: [], renderStrategy: 'GENERATIVE' as const,
-        onScreenText: isCta ? EXPLAINER.cta.button : isHook ? b.hook : '',
+        onScreenText: isCta ? EXPLAINER.cta.button : isHook ? spokenHook : '',
         fictionalDepiction: false, audioStrategy: 'TTS' as const,
       };
     }),

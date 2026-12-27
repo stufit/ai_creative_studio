@@ -94,6 +94,8 @@ export interface ProjectRecord {
     factCheck?: { ran: boolean; modelKey?: string; claims: { sceneId: string; verdict: string | null }[] };
     /** Line judge per script answer: per line its fact and grammar verdicts. */
     lineChecks?: ExplainerLineCheck[];
+    /** The displayed and spoken opener is on the storyboard; this records only the selection outcome. */
+    opening?: 'APPROVED' | 'ACCEPTED' | 'LENGTH' | 'FORM' | 'REJECTED' | 'CHECK_UNAVAILABLE';
     /** Style codes (copied hint, repeated shot) still on lines after the one repair: used as they are, shown on review. */
     styleNotes?: string[];
   };

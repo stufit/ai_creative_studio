@@ -19,10 +19,10 @@ import type { ExplainerLineCheck, GenerationAttempt, GenerationJob, InMemoryStor
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
   beatIssues, isSoftCode, shotForSlot, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, FLOW_IMAGE_MODEL, flowKeyframeScenes,
-  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, groundedLinePrompt, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
+  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, groundedLinePrompt, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, openingCandidateIssue, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
   spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
-import { endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, readEndingJudge, readStoryJudge, storyJudgePrompt } from './explainer/story';
+import { endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, openingJudgePrompt, readEndingJudge, readOpeningJudge, readStoryJudge, storyJudgePrompt } from './explainer/story';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
 
@@ -1102,6 +1102,8 @@ export class Engine {
     const skeleton = explainerSkeleton(brief, p.request.durationSec);
     const beats = skeleton.filter((s) => s.beat !== null);
     const storyReview = needsStoryReview(brief);
+    const manualImages = p.request.input.keyframeSource === 'MANUAL_UPLOAD';
+    const varyOpening = storyReview && !manualImages;
     const attempts: { seed: number; codes: string[] }[] = [];
     let merged: Record<string, FilledBeat> | null = null;
     let failing: Record<string, string[]> = {};
@@ -1111,7 +1113,7 @@ export class Engine {
     }));
     for (const [n, seed] of EXPLAINER.scriptSeeds.entries()) {
       const repair = n === 0 ? {} : merged ? repairable() : Object.fromEntries(beats.map((s) => [s.sceneId, ['SCRIPT_OUTPUT_INVALID']]));
-      const localPrompt = explainerFillPrompt(brief, skeleton, repair);
+      const localPrompt = explainerFillPrompt(brief, skeleton, repair, varyOpening);
       const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt: localPrompt, localPrompt,
         options: { seed, ...(brief.subject && { explainerSubject: brief.subject.en }), explainerBeats: beats.map((s) => ({ beatId: s.sceneId, maxSyllables: s.maxSyllables, hint: brief.beats[s.beat!]!.hint, hook: s.beat === 0 })) },
         generationNo: n, modelKey: EXPLAINER.profiles.script });
@@ -1175,7 +1177,33 @@ export class Engine {
     if (hard.length) block('BLOCKED_POLICY', hard);
     // Style codes left after the one repair are kept as a record (review screen), not a block.
     p.explainer = { ...p.explainer, styleNotes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) };
-    p.draftScript = explainerStoryboard(brief, skeleton, merged, p.request.input.keyframeSource === 'MANUAL_UPLOAD');
+    const spokenHook = varyOpening ? await this.explainerOpening(p, brief, beats, merged) : brief.hook;
+    p.draftScript = explainerStoryboard(brief, skeleton, merged, manualImages, spokenHook);
+  }
+
+  private async explainerOpening(p: ProjectRecord, brief: TopicBrief, beats: readonly ExplainerSlot[], fill: Record<string, FilledBeat>): Promise<string> {
+    const id = beats[0]!.sceneId;
+    const first = fill[id]!;
+    const candidate = first.narration;
+    let opening: NonNullable<ProjectRecord['explainer']>['opening'] = 'APPROVED';
+    if (candidate && candidate !== brief.hook) {
+      const issue = openingCandidateIssue(candidate, brief);
+      if (issue) opening = issue;
+      else {
+        const prompt = openingJudgePrompt(brief, candidate, first, fill[beats[1]!.sceneId]!, fill[beats.at(-1)!.sceneId]!);
+        try {
+          const response = await this.call(p, { nodeKey: 'plan', sceneId: id, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+            options: { seed: 0, openingJudge: id }, generationNo: 0, modelKey: EXPLAINER.profiles.judge });
+          const result = readOpeningJudge(response.json);
+          opening = result === 'ACCEPT' ? 'ACCEPTED' : result === 'KEEP_APPROVED' ? 'REJECTED' : 'CHECK_UNAVAILABLE';
+        } catch (error) {
+          if (!(error instanceof Halt)) throw error;
+          opening = 'CHECK_UNAVAILABLE';
+        }
+      }
+    }
+    p.explainer = { ...p.explainer, opening };
+    return opening === 'ACCEPTED' ? candidate : brief.hook;
   }
 
   /**
