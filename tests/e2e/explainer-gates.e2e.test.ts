@@ -284,6 +284,18 @@ describe('automatic inbox explainer story review', () => {
     expect(r.providers['mock-local']!.submits.every((c) => c.capability === 'SCRIPT')).toBe(true);
   });
 
+  it('keeps a persistent semantic picture warning for review after the one repair', async () => {
+    const r = gateRig({ judge: (req) => req.options.storyJudge ? {
+      issues: [{ id: 's05', codes: ['STORY_VISUAL_MISMATCH'] }],
+    } : undefined });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
+    expect(fills(r)).toHaveLength(2);
+    expect(judges(r, 'lineJudge').at(-1)?.options.lineJudge).toEqual(['s05']);
+    expect(l.explainer.styleNotes).toContain('s05:STORY_VISUAL_MISMATCH');
+  });
+
   it('keeps adjacent views of one process in the same place and uses a subject-neutral camera plan', () => {
     const fill = {
       s01: { narration: '', visual: 'Clear rainbow above distant hills and a shower' },

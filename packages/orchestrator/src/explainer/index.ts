@@ -381,7 +381,7 @@ export function beatIssues(slot: ExplainerSlot, f: FilledBeat, b: TopicBrief): s
  * Style codes: they get the one repair like the others, but a line that still has only these after it is used as it is
  * (recorded, not blocked), and a repair that brings a hard failure falls back to the earlier line.
  */
-export const SOFT_SCRIPT_CODES: readonly string[] = ['NARRATION_COPIES_HINT', 'VISUAL_REPEATS_SHOT', 'VISUAL_SETTING_MISSING'];
+export const SOFT_SCRIPT_CODES: readonly string[] = ['NARRATION_COPIES_HINT', 'VISUAL_REPEATS_SHOT', 'VISUAL_SETTING_MISSING', 'STORY_VISUAL_MISMATCH'];
 export const isSoftCode = (c: string): boolean => SOFT_SCRIPT_CODES.includes(c.split(':')[0]!);
 
 const bigrams = (t: string): string[] => { const c = [...t.replace(/[^가-힣0-9]/g, '')]; return c.slice(1).map((x, i) => c[i]! + x); };
