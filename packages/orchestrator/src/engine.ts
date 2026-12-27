@@ -19,10 +19,10 @@ import type { ExplainerLineCheck, GenerationAttempt, GenerationJob, InMemoryStor
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
   beatIssues, isSoftCode, shotForSlot, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, FLOW_IMAGE_MODEL, flowKeyframeScenes,
-  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, groundedLinePrompt, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, openingCandidateIssue, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
+  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, groundedLinePrompt, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, OPENING_SPOKEN_LIMIT, openingCandidateIssue, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
   spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
-import { endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, openingJudgePrompt, readEndingJudge, readOpeningJudge, readStoryJudge, storyJudgePrompt } from './explainer/story';
+import { endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, openingDraftPrompt, openingJudgePrompt, readEndingJudge, readOpeningDraft, readOpeningJudge, readStoryJudge, repetitionJudgePrompt, storyJudgePrompt } from './explainer/story';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
 
@@ -1157,6 +1157,19 @@ export class Engine {
         if (endingRepeatsPrevious(merged[previous.sceneId]!.narration, merged[ending.sceneId]!.narration)) {
           add(ending.sceneId, ['STORY_REPEATED_POINT']);
         }
+        const flagged = beats.filter((slot) => story[slot.sceneId]?.includes('STORY_REPEATED_POINT') && !failing[slot.sceneId]?.some((code) => !isSoftCode(code)));
+        if (flagged.length) {
+          const prompt = repetitionJudgePrompt(brief, beats, merged, flagged);
+          const confirmation = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+            options: { seed: 0, repetitionJudge: flagged.map((slot) => slot.sceneId) }, generationNo: n, modelKey: EXPLAINER.profiles.judge });
+          const result = readStoryJudge(confirmation.json, flagged);
+          if (!result || Object.values(result).some((codes) => codes.some((code) => code !== 'STORY_REPEATED_POINT'))) {
+            throw new Halt('FAILED', ['STORY_CHECK_UNAVAILABLE', 'STORY_CHECK:repetition']);
+          }
+          for (const { sceneId } of flagged) {
+            if (!result[sceneId]) story[sceneId] = story[sceneId]!.filter((code) => code !== 'STORY_REPEATED_POINT');
+          }
+        }
         const answerIssue = (code: string) => code === 'STORY_ENDING_UNANSWERED' || code === 'STORY_OFF_TOPIC';
         if (story[ending.sceneId]?.some(answerIssue) && !(failing[ending.sceneId] ?? []).some((code) => !isSoftCode(code))) {
           const prompt = endingJudgePrompt(brief.hook, brief.beats[ending.beat!]!.hint, merged[ending.sceneId]!.narration);
@@ -1184,13 +1197,27 @@ export class Engine {
   private async explainerOpening(p: ProjectRecord, brief: TopicBrief, beats: readonly ExplainerSlot[], fill: Record<string, FilledBeat>): Promise<string> {
     const id = beats[0]!.sceneId;
     const first = fill[id]!;
-    const candidate = first.narration;
+    const next = fill[beats[1]!.sceneId]!, ending = fill[beats.at(-1)!.sceneId]!;
+    let candidate = first.narration;
     let opening: NonNullable<ProjectRecord['explainer']>['opening'] = 'APPROVED';
+    if (!candidate || candidate === brief.hook) {
+      const prompt = openingDraftPrompt(brief, first, next, ending, OPENING_SPOKEN_LIMIT);
+      try {
+        const draft = await this.call(p, { nodeKey: 'plan', sceneId: id, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+          options: { seed: 0, openingDraft: id }, generationNo: 0, modelKey: EXPLAINER.profiles.script });
+        const proposed = readOpeningDraft(draft.json);
+        if (proposed === null) opening = 'CHECK_UNAVAILABLE';
+        else candidate = proposed;
+      } catch (error) {
+        if (!(error instanceof Halt)) throw error;
+        opening = 'CHECK_UNAVAILABLE';
+      }
+    }
     if (candidate && candidate !== brief.hook) {
       const issue = openingCandidateIssue(candidate, brief);
       if (issue) opening = issue;
       else {
-        const prompt = openingJudgePrompt(brief, candidate, first, fill[beats[1]!.sceneId]!, fill[beats.at(-1)!.sceneId]!);
+        const prompt = openingJudgePrompt(brief, candidate, first, next, ending);
         try {
           const response = await this.call(p, { nodeKey: 'plan', sceneId: id, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
             options: { seed: 0, openingJudge: id }, generationNo: 0, modelKey: EXPLAINER.profiles.judge });

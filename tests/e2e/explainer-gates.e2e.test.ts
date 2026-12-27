@@ -270,6 +270,25 @@ describe('automatic inbox explainer story review', () => {
     }
   });
 
+  it('keeps a distinct clue after confirming a repetition verdict and proposes a new opening once', async () => {
+    const original = BRIEF.hook;
+    const candidate = '카피바라, 왜 다 친할까요?';
+    const r = gateRig({ judge: (req) => {
+      if (req.options.storyJudge) return { issues: [{ id: 's03', codes: ['STORY_REPEATED_POINT'] }] };
+      if (req.options.repetitionJudge) return { issues: [] };
+      if (req.options.openingDraft) return { question: candidate };
+      if (req.options.openingJudge) return { result: 'ACCEPT' };
+    } });
+    scriptLines(r, { s01: original });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
+    expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: candidate, onScreenText: candidate });
+    expect(l.request.input.topicBrief.hook).toBe(original);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.openingDraft)).toHaveLength(1);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.repetitionJudge)).toHaveLength(1);
+  });
+
   it.each([
     ['ACCEPTED', '카피바라, 왜 다 친할까요?', { result: 'ACCEPT' }, true],
     ['REJECTED', '카피바라, 왜 다 친할까요?', { result: 'KEEP_APPROVED' }, true],
