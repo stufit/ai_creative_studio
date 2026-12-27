@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { sha256Hex } from '@acs/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DEMO_DB as DEMO, DEMO_DB_IDS } from '@acs/persistence';
 import { AuthService, PrismaAuthStore } from '../../src/auth/auth.service';
@@ -73,8 +77,8 @@ describe.skipIf(!ADMIN_URL)('inbox claims across PostgreSQL API processes', () =
     vi.stubEnv('ACS_TOPIC_DAILY_GENERATIONS', '10');
     vi.stubEnv('ACS_FLOW_BROWSER_ENABLED', 'true');
     vi.stubEnv('ACS_FLOW_ORCA_PAGE', '52281d95-d000-44d6-9750-5126f26fac55');
-    vi.stubEnv('ACS_FLOW_PROJECT_URL', 'https://flow.google.com/project/01e20e47-1ddc-48fd-92d7-a053f53d6a01');
-    vi.stubEnv('ACS_FLOW_JOURNAL_DIR', '/unused-by-mocked-dispatch');
+    const url = 'https://flow.google.com/project/01e20e47-1ddc-48fd-92d7-a053f53d6a01';
+    vi.stubEnv('ACS_FLOW_PROJECT_URL', url);
     vi.stubEnv('ACS_FLOW_AUTO_RIGHTS_ID', DEMO_DB_IDS.rights_other);
     const approver = DEMO.outsider;
     const label = '무지개의 빛';
@@ -85,7 +89,10 @@ describe.skipIf(!ADMIN_URL)('inbox claims across PostgreSQL API processes', () =
       vi.spyOn(model, 'complete').mockImplementation(fakeComplete),
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(fakeArticle(label))),
       vi.spyOn(flowProduction(left), 'track').mockImplementation(() => {}),
+      vi.spyOn(flowProduction(right), 'start').mockResolvedValue({ accepted: true, duplicate: false }),
     ] as const;
+    const journal = await mkdtemp(join(tmpdir(), 'acs-flow-approval-test-'));
+    vi.stubEnv('ACS_FLOW_JOURNAL_DIR', journal);
     try {
       const controller = new TopicsController(left);
       const approval = await controller.approve(approver, candidate.id, {
@@ -99,8 +106,33 @@ describe.skipIf(!ADMIN_URL)('inbox claims across PostgreSQL API processes', () =
       expect(project.request).toMatchObject({
         autoPublish: false, executionMode: 'LOCAL_ONLY', durationSec: 30, input: { voiceProfileId: 'M1', keyframeSource: 'MANUAL_UPLOAD' },
       });
+      const lookup = vi.spyOn(right.studio, 'getProject').mockResolvedValue({
+        ...project, state: 'GENERATING',
+        storyboard: {
+          schemaVersion: '2.0', title: label, durationMs: 30000,
+          scenes: [{ sceneId: 's01', startMs: 0, durationMs: 2000, purpose: 'HOOK', visualDescription: '',
+            dialogue: '', imagePrompt: 'scene', videoPrompt: '', characterIds: [], productAssetIds: [], claimIds: [],
+            renderStrategy: 'GENERATIVE', onScreenText: '', fictionalDepiction: false, audioStrategy: 'TTS' }],
+        },
+        plan: { templateVersion: 'test', templateHash: 'test', nodes: [{ key: 'generate', dependsOn: [], when: 'ALWAYS', status: 'WAITING_HUMAN' }] },
+      });
+      try {
+        const binding = { workspaceId: approver.workspaceId, projectId: project.id };
+        const folder = join(journal, binding.workspaceId, binding.projectId);
+        await mkdir(folder, { recursive: true });
+        await writeFile(join(journal, `flow-${sha256Hex(url)}.json`), JSON.stringify(binding));
+        await writeFile(join(folder, 'status.json'), JSON.stringify({ state: 'HELD', sceneId: 's01', reason: 'FLOW_UI_CHANGED' }));
+        await writeFile(join(folder, 's01.submission.json'), JSON.stringify({ promptHash: sha256Hex('scene'), previous: [] }));
+        await flowProduction(right).recoverUiHold();
+        expect(mocks[4]).not.toHaveBeenCalled();
+        await writeFile(join(folder, 's01.result.json'), JSON.stringify({ url: `${url}/edit/01e20e47-1ddc-48fd-92d7-a053f53d6a02` }));
+        await flowProduction(right).recoverUiHold();
+        await flowProduction(right).recoverUiHold();
+        expect(mocks[4]).toHaveBeenCalledExactlyOnceWith(approver, project.id, { rightsId: DEMO_DB_IDS.rights_other, confirm: true });
+      } finally { lookup.mockRestore(); }
     } finally {
       for (const mock of mocks) mock.mockRestore();
+      await rm(journal, { recursive: true, force: true });
     }
   });
 });

@@ -96,11 +96,15 @@ export function FlowKeyframesView({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   usePolling(async (signal) => {
-    if (browser.data?.status?.state === 'RUNNING') browser.setData(await catalogApi.flowBrowser(id, signal));
     if (data && !/^(?:BLOCKED_|FAILED$|REVIEW_REQUIRED$|APPROVED$|PUBLISHED$|CANCELED$)/.test(data.state)) {
-      setData(await api.projects.get(id, signal));
+      const [project, status] = await Promise.all([
+        api.projects.get(id, signal),
+        data.flowKeyframes && browser.data?.enabled !== false ? catalogApi.flowBrowser(id, signal) : null,
+      ]);
+      setData(project);
+      if (status) browser.setData(status);
     }
-  }, 5000, [data?.state, browser.data?.status?.state, id]);
+  }, 5000, [data?.state, !!data?.flowKeyframes, browser.data?.enabled, id]);
 
   if (!data) return error ? <ErrorState message={error} onRetry={reload} /> : <Loading />;
   const flow = data.flowKeyframes;

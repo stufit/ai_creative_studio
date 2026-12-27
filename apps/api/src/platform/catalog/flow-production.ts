@@ -7,6 +7,7 @@ import { InMemoryQueue, flowKeyframeProgress, flowKeyframeScenes, type Actor } f
 import { OPERATORS, READERS, type PlatformContext } from '../context';
 import { blocklistOf } from '../topics/collect';
 import { gate2 } from '../topics/gates';
+import { briefView } from '../topics/topics.service';
 import { catalogRepo } from './catalog.repo';
 import { CatalogService, expiryOf } from './catalog.service';
 import { FlowBrowser, FlowHold, flowProjectUrl, orcaFlowCommands } from './flow-browser';
@@ -56,6 +57,37 @@ export class FlowProduction {
     return !!this.ctx.db && !!this.configuration() && uuid.test(this.env.ACS_FLOW_AUTO_RIGHTS_ID ?? '');
   }
 
+  /** One restart recovery for a recoverable UI hold, using its original inbox approval. */
+  async recoverUiHold(): Promise<void> {
+    const config = this.configuration();
+    const rightsId = this.env.ACS_FLOW_AUTO_RIGHTS_ID;
+    if (!this.automatic || !config || !rightsId || config.recordedOnly) return;
+    const bound = await read<{ workspaceId: string; projectId: string }>(this.bindingPath(config.root, config.url));
+    if (!bound) return;
+    const dir = this.directory(config.root, { workspaceId: bound.workspaceId, userId: '' }, bound.projectId);
+    const status = await read<Status>(resolve(dir, 'status.json'));
+    if (status?.state !== 'HELD' || status.reason !== 'FLOW_UI_CHANGED' || !status.sceneId || !/^s\d{2}$/.test(status.sceneId)) return;
+    const result = await read<{ url: string }>(resolve(dir, `${status.sceneId}.result.json`));
+    const submission = await read<Submission>(resolve(dir, `${status.sceneId}.submission.json`));
+    const browser = new FlowBrowser(orcaFlowCommands(config.executable, config.page), config.url);
+    if (result ? !submission || !browser.imageUrl(result.url) : submission !== undefined) return;
+    const [row] = await this.ctx.store.topicBriefs.find(bound.workspaceId, { projectId: bound.projectId, handoffState: 'CONSUMED' }, { limit: 1 });
+    if (!row || briefView(row).brief.keyframeSource !== 'FLOW_BROWSER') return;
+    const decision = await this.ctx.store.topicDecisions.get(bound.workspaceId, row.decisionId);
+    if (!decision || decision.action !== 'APPROVE' || decision.candidateId !== row.candidateId) return;
+    const actor = { workspaceId: bound.workspaceId, userId: decision.actorId };
+    if (!flowKeyframeProgress(await this.ctx.studio.getProject(actor, bound.projectId))?.waiting) return;
+    await this.ctx.requireRole(actor, OPERATORS);
+    await this.assertRights(actor, rightsId);
+    try {
+      await reserve(resolve(dir, `${status.sceneId}.ui-recovery.json`), { source: result?.url ?? null });
+    } catch (e) {
+      if (e instanceof FlowHold && e.message === 'FLOW_SUBMISSION_EXISTS') return;
+      throw e;
+    }
+    await this.start(actor, bound.projectId, { rightsId, confirm: true });
+  }
+
   /** After an explicit inbox opt-in, let the worker finish the existing plan and audio gates before touching Flow. */
   track(a: Actor, id: string): void {
     const config = this.configuration();
@@ -96,6 +128,10 @@ export class FlowProduction {
     return resolve(root, a.workspaceId, id);
   }
 
+  private bindingPath(root: string, url: string) {
+    return resolve(root, `flow-${sha256Hex(Buffer.from(url))}.json`);
+  }
+
   async status(a: Actor, id: string) {
     await this.ctx.requireRole(a, READERS);
     await this.ctx.studio.getProject(a, id);
@@ -134,7 +170,7 @@ export class FlowProduction {
       await this.assertRights(a, rightsId);
       await mkdir(dir, { mode: 0o700, recursive: true });
       // An ACS project is bound to one Flow project, and the Flow project cannot be used for another ACS project.
-      const binding = resolve(config.root, `flow-${sha256Hex(Buffer.from(config.url))}.json`);
+      const binding = this.bindingPath(config.root, config.url);
       const bound = await read<{ workspaceId: string; projectId: string }>(binding);
       if (!bound) await reserve(binding, { workspaceId: a.workspaceId, projectId: id });
       else if (bound.workspaceId !== a.workspaceId || bound.projectId !== id) throw new FlowHold('FLOW_PROJECT_ALREADY_USED');
@@ -275,7 +311,11 @@ export class FlowProduction {
       if (added.some((title) => current.filter((item) => item === title).length !== 1)) break;
       for (const title of added.filter((title) => !inspected.has(title))) {
         inspected.add(title);
-        try { matches.push(await browser.openImage(title, prompt)); }
+        try {
+          const match = await browser.openImage(title, prompt);
+          if (added.length === 1) return match;
+          matches.push(match);
+        }
         catch (e) {
           if (!(e instanceof FlowHold) || e.message !== 'FLOW_PROMPT_MISMATCH') throw e;
         }

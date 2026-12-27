@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -58,6 +59,7 @@ const promptBox = ['무엇을 만들고 싶으신가요?', 'What do you want to 
 const submit = ['생성 시작', 'Start generation'];
 const tile = 'flow-grid-tile-container[role="group"]';
 const original = ['1K 원본 크기(1K)', '1K Original size (1K)', '1K Original size'];
+const galleryReady = /- button "(?:설정 트리거|Settings trigger)"/;
 const settingsOpen = /- radio "(?:이미지|Image)"/;
 const holds: [RegExp, string][] = [
   [/본인 인증|verify (?:your identity|it.s you)|captcha/i, 'FLOW_AUTH_REQUIRED'],
@@ -76,10 +78,10 @@ export class FlowBrowser {
   }
 
   async ready(prompt: string): Promise<string> {
-    let config = await this.snapshot();
+    let config = await this.visibleWhen(this.url, (view) => galleryReady.test(view) || settingsOpen.test(view));
     if (!settingsOpen.test(config)) {
       await this.command(['click', '--element', control(config, 'button', settings)], this.url);
-      config = await this.snapshot();
+      config = await this.visibleWhen(this.url, (view) => settingsOpen.test(view));
     }
     const selected = /checked=true/;
     control(config, 'radio', ['이미지', 'Image'], selected);
@@ -90,14 +92,13 @@ export class FlowBrowser {
       throw new FlowHold('FLOW_FREE_SETTINGS_REQUIRED');
     }
     await this.command(['click', '--element', control(config, 'button', settings)], this.url);
-    const composer = await this.snapshot();
-    if (settingsOpen.test(composer)) throw new FlowHold('FLOW_UI_CHANGED');
+    const composer = await this.visibleWhen(this.url, (view) => galleryReady.test(view) && !settingsOpen.test(view));
     await this.command(['fill', '--element', control(composer, 'textbox', promptBox), '--value', prompt], this.url);
     const expected = JSON.stringify(prompt);
     const verified = await this.command(['eval', '--expression', `JSON.stringify(Array.from(document.querySelectorAll('[contenteditable][role="textbox"]')).filter(el => el.getClientRects().length && el.innerText.trim() === ${expected}).length)`], this.url);
     if (verified.result !== '1' && verified.result !== 1) throw new FlowHold('FLOW_PROMPT_MISMATCH');
-    const filled = await this.snapshot();
-    if (settingsOpen.test(filled)) throw new FlowHold('FLOW_UI_CHANGED');
+    const filled = await this.visibleWhen(this.url, (view) =>
+      !settingsOpen.test(view) && /- button "(?:생성 시작|Start generation)"(?![^\n]*\bdisabled\b)/.test(view));
     return control(filled, 'button', submit, /^(?!.*\bdisabled\b)/);
   }
 
@@ -118,7 +119,7 @@ export class FlowBrowser {
 
   /** Only completed, visible image tiles. The visible history panel supplies the full prompt after opening a tile. */
   async gallery(): Promise<string[]> {
-    await this.snapshot();
+    await this.visibleWhen(this.url, (view) => galleryReady.test(view));
     const result = await this.command(['eval', '--expression', `JSON.stringify(Array.from(document.querySelectorAll(${JSON.stringify(tile)})).filter(el => {
       const img = el.querySelector('img');
       return el.getClientRects().length && img?.complete && img.naturalWidth > 0;
@@ -144,7 +145,7 @@ export class FlowBrowser {
   }
 
   private async checkHistory(url: string, prompt: string) {
-    const detail = await this.snapshot(url);
+    const detail = await this.visibleWhen(url, (view) => /- region "(?:기록|History)"/.test(view));
     const lines = detail.split('\n');
     const history = lines.findIndex((line) => /^\s*- region "(?:기록|History)"/.test(line));
     const indent = lines[history]?.search(/\S/) ?? 0;
@@ -154,15 +155,26 @@ export class FlowBrowser {
     }
   }
 
+
+  /** Navigation and popovers hydrate asynchronously. Wait for visible controls without repeating a click. */
+  private async visibleWhen(url: string, visible: (view: string) => boolean): Promise<string> {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const detail = await this.snapshot(url);
+      if (visible(detail)) return detail;
+      await delay(400);
+    }
+    throw new FlowHold('FLOW_UI_CHANGED');
+  }
+
   async download(source: string, path: string) {
     if (!this.imageUrl(source)) throw new FlowHold('FLOW_RESULT_UNKNOWN');
     const { url } = await this.command(['location'], this.url);
     if (url === this.url) await this.command(['goto', '--url', source], this.url);
-    let detail = await this.snapshot(source);
+    let detail = await this.visibleWhen(source, (view) => /- button "(?:미디어 다운로드|Download media)"/.test(view));
     if (!/- menuitem "(?:1K 원본 크기|1K Original size)/.test(detail)) {
       const button = control(detail, 'button', ['미디어 다운로드', 'Download media']);
       await this.command(['click', '--element', button], source);
-      detail = await this.snapshot(source);
+      detail = await this.visibleWhen(source, (view) => /- menuitem "(?:1K 원본 크기|1K Original size)/.test(view));
     }
     const item = control(detail, 'menuitem', original, /^(?!.*\bdisabled\b)/);
     await this.command(['download', '--selector', item, '--path', path], source);
