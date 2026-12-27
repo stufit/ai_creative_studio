@@ -12,7 +12,7 @@ export interface RightsRecord {
   generativeProcessingAllowed: boolean;
   /** Owner allowed sending the subject to external AI APIs. */
   externalTransferAllowed: boolean;
-  allowedPlatforms: Platform[]; expiresAt: string | null;
+  allowedPlatforms: Platform[]; expiresAt: string | null; reviewedAt?: string;
 }
 export function rightsIssues(r: RightsRecord | undefined, need: { commercial: boolean; externalTransfer: boolean; now: Date }): string[] {
   if (!r) return ['RIGHTS_MISSING'];

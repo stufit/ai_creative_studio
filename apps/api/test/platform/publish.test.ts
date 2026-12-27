@@ -1,3 +1,4 @@
+import { completeReview } from '../../../../tests/e2e/helpers';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DEMO } from '@acs/orchestrator';
@@ -29,7 +30,7 @@ describe('platform publish: library, download, posts, manual links, external vid
     await t.studio.drain();
     const cur = await t.studio.getProject(DEMO.operator, p.id);
     expect(cur.state).toBe('REVIEW_REQUIRED');
-    const a = await t.studio.approveRender(DEMO.owner, p.id, { renderId: cur.renderId!, channelIds });
+    const a = await t.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(t.studio, DEMO.owner, p.id)).id, renderId: cur.renderId!, channelIds });
     const posts = await createPostsForApproval(t.ctx, DEMO.owner, { projectId: p.id, renderId: cur.renderId!, approvalId: a.id, channelIds });
     return { projectId: p.id, renderId: cur.renderId!, approvalId: a.id, posts };
   }
@@ -43,7 +44,7 @@ describe('platform publish: library, download, posts, manual links, external vid
     const notApproved = await t.http().get(url(tiktok)).set('Cookie', op);
     expect(notApproved.status).toBe(403);
     expect(notApproved.body.reason).toBe('RENDER_NOT_APPROVED');
-    await t.studio.approveRender(DEMO.owner, p.id, { renderId, channelIds: [tiktok] });
+    await t.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(t.studio, DEMO.owner, p.id)).id, renderId, channelIds: [tiktok] });
     const unbound = await t.http().get(url('ch_youtube')).set('Cookie', op);
     expect(unbound.status).toBe(403);
     expect(unbound.body.reason).toBe('CHANNEL_NOT_BOUND');

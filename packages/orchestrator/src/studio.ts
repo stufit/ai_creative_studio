@@ -9,16 +9,25 @@ import { type FxSnapshot, type ModelRegistry, localArtifactPath, route, usdMicro
 import { MockRenderer, type Renderer } from '@acs/render';
 import { type WorkflowTemplate, compilePlan } from '@acs/workflows';
 import { Semaphore } from './budget';
-import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, type FlowKeyframe, InMemoryStore, type MediaRef, type ProjectRecord, type PublishJob, type RenderCause, type RenderRecord } from './domain';
+import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, type CompletedReview, type FlowKeyframe, InMemoryStore, type MediaRef, type ProjectRecord, type PublishJob, type RenderCause, type RenderRecord } from './domain';
 import { Engine } from './engine';
-import { EXPLAINER, flowKeyframeProgress, flowKeyframeScenes } from './explainer';
+import { EXPLAINER, factCheckRequired, flowKeyframeProgress, flowKeyframeScenes } from './explainer';
 import { type ExtraWrite, InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
 import { type PollPolicyResolver, abandonsUnit } from './polling';
+import { reviewHardFails } from './review';
 import { InMemoryQueue, type JobQueue, type QueueJob } from './queue';
 
 /** SNS publishing port. Phase 1 ships no real implementation; without one, publish requests are refused. */
 export interface Publisher {
   publish(input: { channelId: string; platform: Platform; renderUri: string; renderSha256: string; caption: string; idempotencyKey: string }): Promise<{ externalPostId: string }>;
+}
+
+interface PublishOptions {
+  publisher?: Publisher;
+  approvalId?: string;
+  channelId?: string;
+  /** Recheck platform rows after acquiring the project lease, before the publisher is called. */
+  checkPost?: () => Promise<string[]>;
 }
 
 export interface StudioOptions {
@@ -337,22 +346,34 @@ export class Studio {
   }
 
   // ---------------------------------------------------------------- admin authorization (ADR-0006)
-  grantAuthorization(actor: Actor, input: { projectId: string; kind: AuthorizationKind; maxAmountKrw?: number; expiresAt?: string; channelIds?: string[] }): Promise<AdminAuthorization> {
+  grantAuthorization(actor: Actor, input: { projectId: string; kind: AuthorizationKind; maxAmountKrw?: number; expiresAt?: string; channelIds?: string[]; approvalId?: string }): Promise<AdminAuthorization> {
     return this.work({ workspaceId: actor.workspaceId, projectId: input.projectId }, (c) => this.doGrant(c, actor, input));
   }
-  private doGrant(c: Ctx, actor: Actor, input: { projectId: string; kind: AuthorizationKind; maxAmountKrw?: number; expiresAt?: string }): AdminAuthorization {
+  private doGrant(c: Ctx, actor: Actor, input: { projectId: string; kind: AuthorizationKind; maxAmountKrw?: number; expiresAt?: string; approvalId?: string }): AdminAuthorization {
     this.requireRole(c, actor, ['OWNER']);
     const p = this.project(c, actor, input.projectId);
     if (input.kind === 'PAID_API_CALL' && !(input.maxAmountKrw && input.maxAmountKrw > 0)) throw new DomainError('VALIDATION', 'PAID_API_CALL authorization needs maxAmountKrw > 0');
-    let bindingHash: string | undefined;
+    let approval: Approval | undefined;
     if (input.kind === 'PUBLIC_PUBLISH') {
-      const approval = this.liveApproval(c, p);
-      if (!approval) throw new DomainError('CONFLICT', 'PUBLIC_PUBLISH can only be authorized for an approved render');
-      bindingHash = approval.bindingHash;
+      approval = this.liveApproval(c, p);
+      if (!approval || p.archivedAt || !['APPROVED', 'SCHEDULED', 'PARTIALLY_PUBLISHED'].includes(p.state)) {
+        throw new DomainError('CONFLICT', 'PUBLIC_PUBLISH can only be authorized for an approved render');
+      }
+      if ((input.approvalId !== undefined && approval.id !== input.approvalId) || this.binding(c, p, approval.channelIds) !== approval.bindingHash ||
+          (p.completedReview && !this.currentReview(p, this.reviewBinding(c, p)))) {
+        throw new DomainError('CONFLICT', '게시 승인 버전이 변경되었습니다.', [], 'BOUND_DATA_CHANGED');
+      }
+      const existing = this.publishAuthorization(c, p, approval);
+      if (existing && !input.expiresAt) return existing;
+      // This write races with caption changes and new approvals through the same project version.
+      p.version += 1;
+      p.updatedAt = this.now().toISOString();
     }
-    const a: AdminAuthorization = { id: randomUUID(), workspaceId: p.workspaceId, projectId: p.id, kind: input.kind, maxAmountKrw: input.maxAmountKrw, bindingHash, approvedBy: actor.userId, approvedAt: this.now().toISOString(), expiresAt: input.expiresAt };
+    const a: AdminAuthorization = { id: randomUUID(), workspaceId: p.workspaceId, projectId: p.id, kind: input.kind,
+      maxAmountKrw: input.maxAmountKrw, bindingHash: approval?.bindingHash, approvalId: approval?.id,
+      approvedBy: actor.userId, approvedAt: this.now().toISOString(), expiresAt: input.expiresAt };
     c.store.authorizations.push(a);
-    this.audit(c, actor, `authorization.grant.${input.kind}`, p.id, { authorizationId: a.id, maxAmountKrw: a.maxAmountKrw });
+    this.audit(c, actor, `authorization.grant.${input.kind}`, p.id, { authorizationId: a.id, approvalId: a.approvalId, maxAmountKrw: a.maxAmountKrw });
     return a;
   }
 
@@ -367,41 +388,106 @@ export class Studio {
     });
   }
   private liveApproval(c: Ctx, p: ProjectRecord): Approval | undefined {
-    return c.store.approvals.find((a) => a.projectId === p.id && a.renderId === p.approvedRenderId && a.kind === 'ADMIN' && !a.revokedAt);
+    return c.store.approvals.find((a) => a.projectId === p.id && a.renderId === p.renderId && a.renderId === p.approvedRenderId && a.kind === 'ADMIN' && !a.revokedAt);
   }
+  private publishAuthorization(c: Ctx, p: ProjectRecord, approval: Approval): AdminAuthorization | undefined {
+    const matches = c.store.authorizations.filter((a) => a.workspaceId === p.workspaceId && a.bindingHash === approval.bindingHash &&
+      (a.approvalId === approval.id || (!a.approvalId && !p.completedReview)));
+    return activeAuthorization(matches, 'PUBLIC_PUBLISH', p.id, this.now());
+  }
+
   private revokeApprovals(c: Ctx, p: ProjectRecord, reason: string): void {
     const at = this.now().toISOString();
     for (const a of c.store.approvals) if (a.projectId === p.id && !a.revokedAt) { a.revokedAt = at; a.revokeReason = reason; }
     for (const a of c.store.authorizations) if (a.projectId === p.id && a.kind === 'PUBLIC_PUBLISH' && !a.revokedAt) a.revokedAt = at;
     p.approvedRenderId = undefined;
+    p.completedReview = undefined;
   }
 
-  /** POST /v1/renders/:id/approve — a human decision bound to the exact render, caption, CTA, channels and data versions. */
-  approveRender(actor: Actor, projectId: string, input: { renderId: string; channelIds: string[] }): Promise<Approval> {
+  /** Review covers the exact content and rights. Channel selection only affects the subsequent publish binding. */
+  private reviewBinding(c: Ctx, p: ProjectRecord): string {
+    const rights = c.engine.rightsRecordsOf(p).sort((a, b) => a.id.localeCompare(b.id));
+    return hashJson({
+      content: this.binding(c, p, []),
+      rights: rights.map((record) => ({ ...record, expired: !!record.expiresAt && new Date(record.expiresAt) <= this.now() })),
+    });
+  }
+
+  private reviewVersion(p: ProjectRecord, bindingHash: string): string {
+    return hashJson({ projectId: p.id, version: p.version, renderId: p.renderId, bindingHash });
+  }
+
+  private currentReview(p: ProjectRecord, bindingHash: string): CompletedReview | undefined {
+    const review = p.completedReview;
+    return review?.renderId === p.renderId && review?.bindingHash === bindingHash ? review : undefined;
+  }
+
+  private assertReviewable(c: Ctx, p: ProjectRecord, renderId: string): void {
+    if (p.state !== 'REVIEW_REQUIRED' || p.archivedAt || p.origin === 'EXTERNAL') {
+      throw new DomainError('CONFLICT', `Project in state ${p.state} is not awaiting review`, [], 'NOT_IN_REVIEW');
+    }
+    if (!renderId || renderId !== p.renderId || !c.store.renders.has(renderId)) {
+      throw new DomainError('CONFLICT', 'Only the current render can be reviewed', [], 'STALE_RENDER');
+    }
+    const fails = reviewHardFails(p);
+    if (fails.length) throw new DomainError('CONFLICT', `하드 실패가 있어 검수를 완료할 수 없습니다: ${fails.map((f) => f.code).join(', ')}`, [], 'HARD_FAIL');
+  }
+
+  completeReview(actor: Actor, projectId: string, input: { renderId: string; reviewVersion: string; watchedToEnd: boolean; factChecked?: boolean }): Promise<CompletedReview> {
+    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      this.assertReviewable(c, p, input.renderId);
+      if (input.watchedToEnd !== true) {
+        throw new DomainError('VALIDATION', '영상을 끝까지 재생한 뒤 검수를 완료하세요', [{ path: 'checklist.watchedToEnd', message: 'required' }]);
+      }
+      if (p.request.input.topicBrief && factCheckRequired(p.request.input.topicBrief) && input.factChecked !== true) {
+        throw new DomainError('CONFLICT', '이 주제는 출처와 대사를 대조한 뒤 사실 확인을 체크해야 합니다', [{ path: 'checklist.factChecked', message: 'required' }], 'FACT_CHECK_REQUIRED');
+      }
+      const bindingHash = this.reviewBinding(c, p);
+      const current = this.currentReview(p, bindingHash);
+      const version = this.reviewVersion(p, bindingHash);
+      if (input.reviewVersion !== version && input.reviewVersion !== current?.reviewVersion) {
+        throw new DomainError('CONFLICT', '검수 내용이 변경되었습니다. 새로고침 후 다시 검수하세요.', [], 'STALE_REVIEW');
+      }
+      if (current) return current;
+      const pre = c.engine.preflight(p);
+      if (pre) throw new DomainError('CONFLICT', `검수 요건을 확인하세요: ${pre[1].join(', ')}`, [], pre[0]);
+      const review: CompletedReview = { id: randomUUID(), renderId: input.renderId, reviewVersion: version, bindingHash, reviewerId: actor.userId, completedAt: this.now().toISOString() };
+      p.completedReview = review;
+      p.version += 1;
+      p.updatedAt = review.completedAt;
+      this.audit(c, actor, 'render.review.complete', p.id, { ...review, watchedToEnd: true, factChecked: input.factChecked === true });
+      return review;
+    });
+  }
+
+  /** A separate human decision binds the reviewed render to explicitly selected publishing channels. */
+  approveRender(actor: Actor, projectId: string, input: { renderId: string; reviewId: string; channelIds: string[] }): Promise<Approval> {
     return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => this.doApprove(c, actor, projectId, input));
   }
-  private doApprove(c: Ctx, actor: Actor, projectId: string, input: { renderId: string; channelIds: string[] }): Approval {
+  private doApprove(c: Ctx, actor: Actor, projectId: string, input: { renderId: string; reviewId: string; channelIds: string[] }): Approval {
     this.requireRole(c, actor, OPERATORS);
     const p = this.project(c, actor, projectId);
-    if (p.state !== 'REVIEW_REQUIRED') throw new DomainError('CONFLICT', `Project in state ${p.state} is not awaiting review`);
-    if (input.renderId !== p.renderId) throw new DomainError('CONFLICT', 'Only the current render can be approved');
-    for (const ch of input.channelIds) if (!c.store.scoped(c.store.channels, p.workspaceId, ch)) throw new DomainError('NOT_FOUND', 'Channel not found');
-    if (p.request.input.keyframeSource === 'MANUAL_UPLOAD') {
-      const preflight = c.engine.preflight(p);
-      if (preflight) throw new DomainError('CONFLICT', 'Flow 원본의 권리 승인을 확인하세요.', preflight[1].map((message) => ({ path: 'rightsId', message })));
-    }
+    this.assertReviewable(c, p, input.renderId);
+    const review = this.currentReview(p, this.reviewBinding(c, p));
+    if (!review || review.id !== input.reviewId) throw new DomainError('APPROVAL_REQUIRED', '이 버전의 검수를 먼저 완료하세요.', [], 'REVIEW_COMPLETION_REQUIRED');
+    if (!input.channelIds.length) throw new DomainError('VALIDATION', '게시 채널을 하나 이상 선택하세요', [{ path: 'channelIds', message: 'required' }]);
+    for (const ch of input.channelIds) if (!c.store.scoped(c.store.channels, p.workspaceId, ch)?.enabled) throw new DomainError('NOT_FOUND', 'Channel not found');
     // Hard block (user decision 2026-12-13): every rights record the project relies on must allow every chosen platform.
     const notAllowed = c.engine.platformGate(p, input.channelIds);
     if (notAllowed.length) {
       this.audit(c, actor, 'render.approve.refused.platform', p.id, { renderId: input.renderId, issues: notAllowed });
       throw platformRefusal(notAllowed);
     }
+    const pre = c.engine.preflight(p);
+    if (pre) throw new DomainError('CONFLICT', `게시 요건을 확인하세요: ${pre[1].join(', ')}`, [], pre[0]);
     const a: Approval = { id: randomUUID(), projectId: p.id, renderId: input.renderId, kind: 'ADMIN', reviewerId: actor.userId, bindingHash: this.binding(c, p, input.channelIds), channelIds: [...input.channelIds], approvedAt: this.now().toISOString() };
     c.store.approvals.push(a);
     p.approvedRenderId = input.renderId;
     c.engine.setState(p, 'APPROVED');
     p.plan!.nodes.find((n) => n.key === 'approval')!.status = 'DONE';
-    this.audit(c, actor, 'render.approve', p.id, { renderId: input.renderId, bindingHash: a.bindingHash });
+    this.audit(c, actor, 'render.approve', p.id, { renderId: input.renderId, bindingHash: a.bindingHash, reviewId: review.id, channelIds: a.channelIds });
     return a;
   }
 
@@ -428,12 +514,17 @@ export class Studio {
 
   /** Any edit to a bound field voids the approval (A09/T10). */
   updateCaption(actor: Actor, projectId: string, caption: string): Promise<void> {
-    return this.work({ workspaceId: actor.workspaceId, projectId }, (c) => this.doCaption(c, actor, projectId, caption));
+    return this.work({ workspaceId: actor.workspaceId, projectId, exclusive: true }, (c) => this.doCaption(c, actor, projectId, caption));
   }
   private doCaption(c: Ctx, actor: Actor, projectId: string, caption: string): void {
     this.requireRole(c, actor, OPERATORS);
     const p = this.project(c, actor, projectId);
+    if (p.state === 'PUBLISHING') throw new DomainError('CONFLICT', '게시 실행 중에는 캡션을 수정할 수 없습니다.', [], 'PROJECT_BUSY');
+    if (p.caption === caption) return;
     p.caption = caption;
+    if (p.state === 'REVIEW_REQUIRED') p.completedReview = undefined;
+    p.version += 1;
+    p.updatedAt = this.now().toISOString();
     if (p.state === 'APPROVED' || p.state === 'SCHEDULED') { this.revokeApprovals(c, p, 'CAPTION_CHANGED'); c.engine.setState(p, 'REVIEW_REQUIRED', ['CAPTION_CHANGED']); }
     this.audit(c, actor, 'project.caption.update', p.id);
   }
@@ -445,7 +536,7 @@ export class Studio {
    * (HF-06: a stale preview is refused with 409 STALE_PREVIEW, nothing changes).
    */
   async regenerateScene(actor: Actor, projectId: string, sceneId: string, opts: RegenerateOptions = {}): Promise<RegenerateResult> {
-    const out = await this.work({ workspaceId: actor.workspaceId, projectId }, (c) => this.doRegenerate(c, actor, projectId, sceneId, opts));
+    const out = await this.work({ workspaceId: actor.workspaceId, projectId, exclusive: true }, (c) => this.doRegenerate(c, actor, projectId, sceneId, opts));
     await this.relayOutbox();
     return out;
   }
@@ -673,8 +764,13 @@ export class Studio {
       ...Object.values(p.scenes).map((sc) => sc.composite?.productAssetId).filter((x): x is string => !!x),
       ...[i.characterAssetId, i.motionAssetId, i.audioAssetId, i.compositeBackgroundAssetId, i.compositeOcclusionAssetId].filter((x): x is string => !!x),
     ]);
+    const bindingHash = p.renderId && s.renders.has(p.renderId) ? this.reviewBinding(c, p) : undefined;
+    const approval = this.liveApproval(c, p);
     return {
       role, project: p,
+      publishAuthorized: !!approval && !!this.publishAuthorization(c, p, approval),
+      reviewVersion: bindingHash ? this.reviewVersion(p, bindingHash) : undefined,
+      completedReview: bindingHash ? this.currentReview(p, bindingHash) : undefined,
       render: p.renderId ? s.renders.get(p.renderId) : undefined,
       approvals: s.approvals.filter((a) => a.projectId === p.id),
       clientReviews: s.clientReviews.filter((r) => r.projectId === p.id && r.workspaceId === w),
@@ -932,44 +1028,57 @@ export class Studio {
    * POST /v1/publish-jobs. Requires: APPROVED state, an unrevoked approval whose binding still matches live data,
    * an OWNER PUBLIC_PUBLISH authorization for that binding, and a clean preflight. Never triggered by a generation run.
    */
-  requestPublish(actor: Actor, projectId: string): Promise<{ state: string; jobs: PublishJob[] }> {
-    return this.work({ workspaceId: actor.workspaceId, projectId, exclusive: true }, (c) => this.doPublish(c, actor, projectId));
+  requestPublish(actor: Actor, projectId: string, options: PublishOptions = {}): Promise<{ state: string; jobs: PublishJob[] }> {
+    return this.work({ workspaceId: actor.workspaceId, projectId, exclusive: true }, (c) => this.doPublish(c, actor, projectId, options));
   }
-  private async doPublish(c: Ctx, actor: Actor, projectId: string): Promise<{ state: string; jobs: PublishJob[] }> {
+  private async doPublish(c: Ctx, actor: Actor, projectId: string, options: PublishOptions): Promise<{ state: string; jobs: PublishJob[] }> {
     this.requireRole(c, actor, OPERATORS);
     const p = this.project(c, actor, projectId);
-    if (!this.publisher) throw new DomainError('EXTERNAL_CALL_BLOCKED', 'Publishing is disabled: no publisher is configured in this phase', [], 'PUBLISH_DISABLED');
+    const publisher = options.publisher ?? this.publisher;
+    if (!publisher) throw new DomainError('EXTERNAL_CALL_BLOCKED', 'Publishing is disabled: no publisher is configured in this phase', [], 'PUBLISH_DISABLED');
     const retry = p.state === 'PARTIALLY_PUBLISHED';
-    if (p.state !== 'APPROVED' && p.state !== 'SCHEDULED' && !retry) throw new DomainError('CONFLICT', `Project in state ${p.state} cannot be published`);
+    if (p.archivedAt || (p.state !== 'APPROVED' && p.state !== 'SCHEDULED' && !retry)) throw new DomainError('CONFLICT', `Project in state ${p.state} cannot be published`);
     const approval = this.liveApproval(c, p);
-    if (!approval) throw new DomainError('APPROVAL_REQUIRED', 'No valid approval for the current render', [], 'RENDER_APPROVAL');
-    if (!retry && this.binding(c, p, approval.channelIds) !== approval.bindingHash) {
+    if (!approval || (options.approvalId && options.approvalId !== approval.id)) throw new DomainError('APPROVAL_REQUIRED', 'No valid approval for the current render', [], 'RENDER_APPROVAL');
+    if (this.binding(c, p, approval.channelIds) !== approval.bindingHash) {
       this.revokeApprovals(c, p, 'BOUND_DATA_CHANGED');
-      c.engine.setState(p, 'REVIEW_REQUIRED', ['BOUND_DATA_CHANGED']);
+      if (!retry) c.engine.setState(p, 'REVIEW_REQUIRED', ['BOUND_DATA_CHANGED']);
       this.audit(c, actor, 'publish.refused.binding', p.id);
       throw new DomainError('CONFLICT', 'Approved content or its bound data changed; a new approval is required', [], 'BOUND_DATA_CHANGED');
     }
-    const auth = activeAuthorization(c.store.authorizations.filter((a) => a.workspaceId === p.workspaceId), 'PUBLIC_PUBLISH', p.id, this.now());
-    if (!auth || auth.bindingHash !== approval.bindingHash) throw new DomainError('APPROVAL_REQUIRED', 'Public publishing requires an admin PUBLIC_PUBLISH authorization for this approval', [], 'PUBLIC_PUBLISH');
+    const auth = this.publishAuthorization(c, p, approval);
+    if (!auth) throw new DomainError('APPROVAL_REQUIRED', 'Public publishing requires an admin PUBLIC_PUBLISH authorization for this approval', [], 'PUBLIC_PUBLISH');
     // Manual platforms (TikTok, other) are bound by the approval but published by a person (posts, platform web §2.3).
     const apiChannelIds = approval.channelIds.filter((id) => (c.store.channels.get(id)?.publishMode ?? 'API') === 'API');
-    if (!apiChannelIds.length) throw new DomainError('CONFLICT', 'The approval has no API channel to publish to', [], 'NO_API_CHANNEL');
-    if (!retry) {
-      // Re-check the platform scope of the rights right before posting: a record may have been narrowed since approval.
-      const notAllowed = c.engine.platformGate(p, approval.channelIds);
-      if (notAllowed.length) {
-        this.revokeApprovals(c, p, 'RIGHTS_PLATFORM_NOT_ALLOWED');
-        c.engine.setState(p, 'BLOCKED_RIGHTS', notAllowed);
-        this.audit(c, actor, 'publish.refused.platform', p.id, { issues: notAllowed });
-        throw platformRefusal(notAllowed);
-      }
-      const pre = c.engine.preflight(p);
-      if (pre) { this.revokeApprovals(c, p, 'PREFLIGHT_FAILED'); c.engine.setState(p, pre[0], pre[1]); throw new DomainError('CONFLICT', `Preflight failed: ${pre[1].join(', ')}`, [], pre[0]); }
-      if (p.state !== 'SCHEDULED') c.engine.setState(p, 'SCHEDULED');
+    const targets = options.channelId ? apiChannelIds.filter((id) => id === options.channelId) : apiChannelIds;
+    if (targets.some((id) => !c.store.scoped(c.store.channels, p.workspaceId, id)?.enabled)) {
+      throw new DomainError('CONFLICT', '게시 채널이 비활성화되었습니다.', [], 'CHANNEL_DISABLED');
     }
+    if (!targets.length) throw new DomainError('CONFLICT', 'The approval has no API channel to publish to', [], 'NO_API_CHANNEL');
+    const pendingChannels = await options.checkPost?.();
+    if (this.liveApproval(c, p)?.id !== approval.id || (p.state !== 'APPROVED' && p.state !== 'SCHEDULED' && p.state !== 'PARTIALLY_PUBLISHED')) {
+      throw new DomainError('CONFLICT', '게시 승인이나 상태가 변경되었습니다.', [], 'RENDER_APPROVAL');
+    }
+    // Re-check the platform scope of the rights right before posting: a record may have been narrowed since approval.
+    const notAllowed = c.engine.platformGate(p, approval.channelIds);
+    if (notAllowed.length) {
+      this.revokeApprovals(c, p, 'RIGHTS_PLATFORM_NOT_ALLOWED');
+      if (!retry) c.engine.setState(p, 'BLOCKED_RIGHTS', notAllowed);
+      this.audit(c, actor, 'publish.refused.platform', p.id, { issues: notAllowed });
+      throw platformRefusal(notAllowed);
+    }
+    const pre = c.engine.preflight(p);
+    if (pre) { this.revokeApprovals(c, p, 'PREFLIGHT_FAILED'); if (!retry) c.engine.setState(p, pre[0], pre[1]); throw new DomainError('CONFLICT', `Preflight failed: ${pre[1].join(', ')}`, [], pre[0]); }
+    if (p.completedReview && !this.currentReview(p, this.reviewBinding(c, p))) {
+      this.revokeApprovals(c, p, 'BOUND_DATA_CHANGED');
+      if (!retry) c.engine.setState(p, 'REVIEW_REQUIRED', ['BOUND_DATA_CHANGED']);
+      this.audit(c, actor, 'publish.refused.binding', p.id);
+      throw new DomainError('CONFLICT', '검수한 영상의 권리 정보가 변경되었습니다.', [], 'BOUND_DATA_CHANGED');
+    }
+    if (!retry && p.state !== 'SCHEDULED') c.engine.setState(p, 'SCHEDULED');
     c.engine.setState(p, 'PUBLISHING');
     const render = c.store.renders.get(approval.renderId)!;
-    for (const channelId of apiChannelIds) {
+    for (const channelId of targets) {
       // The render id is part of the key: two projects (or renders) can produce byte-identical files (mock renders
       // share one file per edit spec), and each is still its own post. A retry of the same render keeps its key.
       const idempotencyKey = hashJson({ renderId: render.id, render: render.output.sha256, channelId });
@@ -982,15 +1091,16 @@ export class Studio {
       if (job.state === 'PUBLISHED') continue; // A27: never re-post to a platform that already succeeded
       try {
         const ch = c.store.channels.get(channelId)!;
-        const r = await this.publisher.publish({ channelId, platform: ch.platform as Platform, renderUri: render.output.uri, renderSha256: render.output.sha256, caption: p.caption, idempotencyKey });
+        const r = await publisher.publish({ channelId, platform: ch.platform as Platform, renderUri: render.output.uri, renderSha256: render.output.sha256, caption: p.caption, idempotencyKey });
         job.state = 'PUBLISHED'; job.externalPostId = r.externalPostId; job.publishedAt = this.now().toISOString(); job.error = undefined;
       } catch (e) { job.state = 'FAILED'; job.error = e instanceof Error ? e.message : String(e); }
     }
-    const jobs = c.store.publishJobs.filter((j) => j.projectId === p.id && j.renderId === render.id);
+    const jobs = c.store.publishJobs.filter((j) => j.projectId === p.id && j.renderId === render.id && apiChannelIds.includes(j.channelId));
+    const pending = pendingChannels?.some((id) => apiChannelIds.includes(id) && !jobs.some((job) => job.channelId === id));
     const ok = jobs.filter((j) => j.state === 'PUBLISHED').length;
-    c.engine.setState(p, ok === jobs.length ? 'PUBLISHED' : ok > 0 ? 'PARTIALLY_PUBLISHED' : 'FAILED', jobs.filter((j) => j.error).map((j) => `${j.channelId}:${j.error}`));
+    c.engine.setState(p, pending ? 'SCHEDULED' : ok === jobs.length ? 'PUBLISHED' : ok > 0 ? 'PARTIALLY_PUBLISHED' : 'FAILED', jobs.filter((j) => j.error).map((j) => `${j.channelId}:${j.error}`));
     this.audit(c, actor, 'publish.result', p.id, { state: p.state, authorizationId: auth.id });
-    return { state: p.state, jobs };
+    return { state: p.state, jobs: jobs.filter((job) => targets.includes(job.channelId)) };
   }
 }
 
@@ -1042,6 +1152,9 @@ export function projectClientId(s: InMemoryStore, p: ProjectRecord): string | nu
 export interface ProjectInspection {
   role: string;
   project: ProjectRecord;
+  reviewVersion?: string;
+  completedReview?: CompletedReview;
+  publishAuthorized: boolean;
   render?: import('./domain').RenderRecord;
   approvals: Approval[];
   clientReviews: ClientReviewDecision[];

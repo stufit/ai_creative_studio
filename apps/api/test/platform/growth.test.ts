@@ -1,3 +1,4 @@
+import { completeReview } from '../../../../tests/e2e/helpers';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,7 +20,7 @@ async function approvedVideo(t: T) {
   await t.studio.drain();
   const cur = await t.studio.getProject(DEMO.operator, p.id);
   expect(cur.state).toBe('REVIEW_REQUIRED');
-  const approval = await t.studio.approveRender(DEMO.owner, p.id, { renderId: cur.renderId!, channelIds: ['ch_youtube', 'ch_instagram'] });
+  const approval = await t.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(t.studio, DEMO.owner, p.id)).id, renderId: cur.renderId!, channelIds: ['ch_youtube', 'ch_instagram'] });
   const event = { actor: DEMO.owner, projectId: p.id, renderId: cur.renderId!, approvalId: approval.id, channelIds: ['ch_youtube', 'ch_instagram'] };
   return { projectId: p.id, approval, event };
 }

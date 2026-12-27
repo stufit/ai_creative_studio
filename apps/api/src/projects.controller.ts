@@ -65,8 +65,8 @@ export class ProjectsController {
   }
 
   @Post('projects/:id/renders/:renderId/approve')
-  async approve(@CurrentActor() a: Actor, @Param('id') id: string, @Param('renderId') renderId: string, @Body() body: { channelIds?: string[] }) {
-    const r = await this.studio.approveRender(a, id, { renderId, channelIds: Array.isArray(body?.channelIds) ? body.channelIds.map(String) : [] });
+  async approve(@CurrentActor() a: Actor, @Param('id') id: string, @Param('renderId') renderId: string, @Body() body: { channelIds?: string[]; reviewId?: string }) {
+    const r = await this.studio.approveRender(a, id, { renderId, reviewId: body?.reviewId ?? '', channelIds: Array.isArray(body?.channelIds) ? body.channelIds.map(String) : [] });
     return { approvalId: r.id, bindingHash: r.bindingHash };
   }
 
@@ -84,8 +84,10 @@ export class ProjectsController {
   }
 
   @Post('projects/:id/authorizations')
-  async authorize(@CurrentActor() a: Actor, @Param('id') id: string, @Body() body: { kind: 'PAID_API_CALL' | 'EXTERNAL_FALLBACK' | 'PUBLIC_PUBLISH'; maxAmountKrw?: number; expiresAt?: string }) {
-    const r = await this.studio.grantAuthorization(a, { projectId: id, ...body });
+  async authorize(@CurrentActor() a: Actor, @Param('id') id: string, @Body() body: { kind: 'PAID_API_CALL' | 'EXTERNAL_FALLBACK' | 'PUBLIC_PUBLISH'; maxAmountKrw?: number; expiresAt?: string; approvalId?: string }) {
+    const r = await this.studio.grantAuthorization(a, { ...body, projectId: id,
+      ...(body?.kind === 'PUBLIC_PUBLISH' && { approvalId: typeof body.approvalId === 'string' ? body.approvalId : '' }),
+    });
     return { authorizationId: r.id, kind: r.kind };
   }
 

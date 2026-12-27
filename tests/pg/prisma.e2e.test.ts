@@ -9,7 +9,7 @@ import { FakeWorker, MODELS } from '../../packages/providers/test/local-worker.f
 import { prismaInputResolver } from '../../apps/api/src/studio.factory';
 import { InMemoryQueue } from '@acs/orchestrator';
 import { DEMO_DB as DEMO, DEMO_DB_IDS as ID, toDemoDbRequest } from '@acs/persistence';
-import { example, nodeStatus, ROOT } from '../e2e/helpers';
+import { completeReview, example, nodeStatus, ROOT } from '../e2e/helpers';
 import { ADMIN_URL, type PgRig, type TestDb, createTestDb, pgRig } from './helpers';
 
 const req = (name: string, patch: (x: any) => void = () => {}) => toDemoDbRequest(example(name, patch));
@@ -51,6 +51,29 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
         WHERE n.nspname = 'public' AND obj_description(t.oid, 'pg_type') IS NULL`;
     // A new column added without a description fails here: update prisma/schema-comments.txt and generate a comment migration.
     expect(missing.map((x) => x.what)).toEqual([]);
+  });
+
+  it('persists one review under concurrent writes without creating approval or publish rows', async () => {
+    const a = pgRig(t), b = pgRig(t);
+    const p = await createAndRun(a, req('entertainment_dance'));
+    const { reviewVersion } = await a.studio.inspect(DEMO.operator, p.id);
+    const before = { renderId: p.renderId!, reviewVersion: reviewVersion!, watchedToEnd: true };
+    const results = await Promise.allSettled([a.studio.completeReview(DEMO.operator, p.id, before), b.studio.completeReview(DEMO.operator, p.id, before)]);
+    expect(results.some((r) => r.status === 'fulfilled')).toBe(true);
+    for (const r of results) if (r.status === 'rejected') expect(r.reason).toMatchObject({ reason: 'VERSION_CONFLICT' });
+    const { completedReview } = await b.studio.inspect(DEMO.owner, p.id);
+    expect(completedReview).toMatchObject({ renderId: p.renderId, reviewerId: DEMO.operator.userId });
+    expect(await t.db.auditEvent.count({ where: { entityId: p.id, action: 'render.review.complete' } })).toBe(1);
+    expect(await t.db.approval.count({ where: { renderId: p.renderId } })).toBe(0);
+    expect(await t.db.adminAuthorization.count({ where: { projectId: p.id, kind: 'PUBLIC_PUBLISH' } })).toBe(0);
+    expect(await t.db.post.count({ where: { projectId: p.id } })).toBe(0);
+    expect(await t.db.publishJob.count({ where: { renderId: p.renderId } })).toBe(0);
+
+    const input = { renderId: p.renderId!, reviewId: completedReview!.id, channelIds: [ID.ch_youtube] };
+    const approvals = await Promise.allSettled([a.studio.approveRender(DEMO.owner, p.id, input), b.studio.approveRender(DEMO.owner, p.id, input)]);
+    expect(approvals.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await t.db.approval.count({ where: { renderId: p.renderId } })).toBe(1);
+    expect((await b.studio.inspect(DEMO.operator, p.id)).completedReview?.id).toBe(completedReview!.id);
   });
 
   it('product ad: every DAG node runs and the whole aggregate is stored in PostgreSQL', async () => {
@@ -137,7 +160,7 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
 
     const b = pgRig(t, { withPublisher: true }); // different client, providers and queue: nothing shared but PostgreSQL
     expect((await b.studio.getProject(DEMO.operator, p.id)).state).toBe('REVIEW_REQUIRED');
-    const approval = await b.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: [ID.ch_youtube, ID.ch_instagram] });
+    const approval = await b.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(b.studio, DEMO.owner, p.id)).id, renderId: p.renderId!, channelIds: [ID.ch_youtube, ID.ch_instagram] });
     // Approval alone never publishes: the OWNER's PUBLIC_PUBLISH authorization is still required.
     expect(await fail(() => b.studio.requestPublish(DEMO.operator, p.id))).toBe('APPROVAL_REQUIRED:PUBLIC_PUBLISH');
     expect(await fail(() => b.studio.grantAuthorization(DEMO.operator, { projectId: p.id, kind: 'PUBLIC_PUBLISH' }))).toBe('FORBIDDEN:');
@@ -167,7 +190,7 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
     const shas = await t.db.render.findMany({ where: { id: { in: ps.map((p) => p.renderId!) } }, select: { outputSha256: true } });
     expect(new Set(shas.map((x) => x.outputSha256)).size).toBe(1);
     for (const p of ps) {
-      await a.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: [ID.ch_youtube] });
+      await a.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(a.studio, DEMO.owner, p.id)).id, renderId: p.renderId!, channelIds: [ID.ch_youtube] });
       await a.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' });
       expect((await a.studio.requestPublish(DEMO.operator, p.id)).state).toBe('PUBLISHED');
     }
@@ -283,14 +306,14 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
   it('A09/T08: caption edit and scene regeneration revoke the stored approval', async () => {
     const a = pgRig(t);
     const p = await createAndRun(a, req('own_product'));
-    const ap1 = await a.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: [ID.ch_youtube] });
+    const ap1 = await a.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(a.studio, DEMO.owner, p.id)).id, renderId: p.renderId!, channelIds: [ID.ch_youtube] });
     const b = pgRig(t);
     await b.studio.updateCaption(DEMO.operator, p.id, 'changed after approval');
     const row1 = await t.db.approval.findUniqueOrThrow({ where: { id: ap1.id } });
     expect([row1.revokeReason, row1.revokedAt !== null]).toEqual(['CAPTION_CHANGED', true]);
     expect((await b.studio.getProject(DEMO.operator, p.id)).state).toBe('REVIEW_REQUIRED');
 
-    const ap2 = await b.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: [ID.ch_youtube] });
+    const ap2 = await b.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(b.studio, DEMO.owner, p.id)).id, renderId: p.renderId!, channelIds: [ID.ch_youtube] });
     await b.studio.regenerateScene(DEMO.operator, p.id, 's1');
     await b.studio.drain();
     const after = await b.studio.getProject(DEMO.operator, p.id);

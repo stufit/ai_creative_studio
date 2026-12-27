@@ -24,6 +24,10 @@ export class ReviewController {
   @Get(':projectId')
   detail(@CurrentActor() a: Actor, @Param('projectId') id: string) { return this.svc.detail(a, id); }
 
+  @Post(':projectId/complete')
+  @HttpCode(200)
+  complete(@CurrentActor() a: Actor, @Param('projectId') id: string, @Body() body: unknown) { return this.svc.complete(a, id, obj(body)); }
+
   @Post(':projectId/approve')
   @HttpCode(200)
   approve(@CurrentActor() a: Actor, @Param('projectId') id: string, @Body() body: unknown) { return this.svc.approve(a, id, obj(body)); }

@@ -14,6 +14,8 @@ export interface AdminAuthorization {
   maxAmountKrw?: number;
   /** For PUBLIC_PUBLISH: the approval binding hash this authorization is tied to. */
   bindingHash?: string;
+  /** Identifies the exact decision even if a later approval produces the same binding hash. */
+  approvalId?: string;
   approvedBy: string;
   approvedAt: string;
   expiresAt?: string;

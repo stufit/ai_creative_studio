@@ -290,8 +290,11 @@ async function main() {
     const d = await get(`/v1/review/${enc(S.projectId)}`);
     const renderId = d.render.id;
     const at = new Date(Date.now() + 86_400_000).toISOString();
+    const review = await post(`/v1/review/${enc(S.projectId)}/complete`, { renderId, reviewVersion: d.reviewVersion, checklist: { watchedToEnd: true } });
+    const only = await get(`/v1/review/${enc(S.projectId)}`);
+    assert(only.completedReview?.id === review.id && !only.approval && !only.publishAuthorized && only.posts.length === 0, 'unexpected publication activity after review');
     const r = await post(`/v1/review/${enc(S.projectId)}/approve`, {
-      renderId, channelIds: [S.youtubeId, S.tiktokId], scheduleAt: { [S.youtubeId]: at }, checklist: { watchedToEnd: true }, grantPublish: true,
+      renderId, channelIds: [S.youtubeId, S.tiktokId], scheduleAt: { [S.youtubeId]: at }, reviewId: review.id, grantPublish: true,
     });
     S.approvedRender = renderId;
     S.ytPost = r.posts.find((p) => p.channelId === S.youtubeId)?.id;
@@ -544,7 +547,8 @@ async function main() {
   });
   await step('9.13b approve (YouTube scheduled) + reschedule', ['p2', 'youtubeId'], async () => {
     const d = await get(`/v1/review/${enc(S.p2)}`);
-    const r = await post(`/v1/review/${enc(S.p2)}/approve`, { renderId: d.render.id, channelIds: [S.youtubeId], scheduleAt: { [S.youtubeId]: new Date(Date.now() + 2 * 86_400_000).toISOString() }, checklist: { watchedToEnd: true } });
+    const review = await post(`/v1/review/${enc(S.p2)}/complete`, { renderId: d.render.id, reviewVersion: d.reviewVersion, checklist: { watchedToEnd: true } });
+    const r = await post(`/v1/review/${enc(S.p2)}/approve`, { renderId: d.render.id, channelIds: [S.youtubeId], scheduleAt: { [S.youtubeId]: new Date(Date.now() + 2 * 86_400_000).toISOString() }, reviewId: review.id });
     S.p2Post = r.posts[0].id;
     const at = new Date(Date.now() + 3 * 86_400_000).toISOString();
     const p = await req('PATCH', `/v1/posts/${enc(S.p2Post)}/schedule`, { body: { scheduledAt: at } }).then((x) => x.data);
@@ -569,7 +573,8 @@ async function main() {
     const d = await get(`/v1/review/${enc(S.p2)}`);
     const c = d.channels.find((x) => x.id === ch.id);
     assert(c && c.rightsAllowed === false && c.blockedBy.some((b) => b.rightsId === S.rightsId), `channel ${JSON.stringify(c)}`);
-    const r = await req('POST', `/v1/review/${enc(S.p2)}/approve`, { expect: 409, body: { renderId: d.render.id, channelIds: [ch.id], checklist: { watchedToEnd: true } } });
+    const review = await post(`/v1/review/${enc(S.p2)}/complete`, { renderId: d.render.id, reviewVersion: d.reviewVersion, checklist: { watchedToEnd: true } });
+    const r = await req('POST', `/v1/review/${enc(S.p2)}/approve`, { expect: 409, body: { renderId: d.render.id, channelIds: [ch.id], reviewId: review.id } });
     assert(r.data.reason === 'RIGHTS_PLATFORM_NOT_ALLOWED', `reason ${r.data.reason}`);
     await req('PATCH', `/v1/channels/${enc(ch.id)}`, { body: { enabled: false } }).catch(() => undefined);
     return `blockedBy=${c.blockedBy.length}`;

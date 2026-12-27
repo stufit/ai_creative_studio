@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { EXPLAINER } from '@acs/orchestrator';
+import { completeReview } from '../../../../tests/e2e/helpers';
+import { DEMO, EXPLAINER } from '@acs/orchestrator';
 import { platformApp } from './helpers';
 
 const examples = JSON.parse(readFileSync(resolve(__dirname, '../../../../project.examples.json'), 'utf8'));
@@ -58,24 +59,75 @@ describe('platform review (W08): approve + schedule, caption, scene feedback HF-
     expect((await t.http().get(`/v1/review/${id}/assets/not-there/content`).set('Cookie', viewer)).status).toBe(404);
   });
 
-  it('approve: viewer 403, watched-to-end required, OWNER approve records PUBLIC_PUBLISH, creates posts, schedules, emits approval.granted', async () => {
-    const { id, renderId } = await reviewable(examples.own_product);
-    const body = { renderId, channelIds: ['ch_youtube', 'ch_instagram'], checklist: { watchedToEnd: true } };
-    expect((await t.http().post(`/v1/review/${id}/approve`).set('Cookie', viewer).send(body)).status).toBe(403);
-    const unwatched = await t.http().post(`/v1/review/${id}/approve`).set('Cookie', owner).send({ ...body, checklist: {} });
-    expect(unwatched.status).toBe(422);
-    const at = new Date(Date.now() + 86_400_000).toISOString();
+  it('keeps review completion separate from approval, public permission and all post activity', async () => {
+    const { id, renderId, detail } = await reviewable(examples.own_product);
+    const complete = (cookie: string, watchedToEnd: boolean) => t.http().post(`/v1/review/${id}/complete`).set('Cookie', cookie)
+      .send({ renderId, reviewVersion: detail.reviewVersion, checklist: { watchedToEnd } });
+    const approve = (cookie: string, body: Record<string, unknown>) => t.http().post(`/v1/review/${id}/approve`).set('Cookie', cookie)
+      .send({ renderId, channelIds: ['ch_youtube', 'ch_instagram'], ...body });
+    const legacy = () => t.http().post(`/v1/projects/${id}/renders/${renderId}/approve`).set('Cookie', owner).send({ channelIds: ['ch_youtube'] });
+
+    expect((await approve(viewer, {})).status).toBe(403);
+    expect((await approve(owner, { checklist: { watchedToEnd: true } })).body.reason).toBe('REVIEW_COMPLETION_REQUIRED');
+    expect((await legacy()).body.reason).toBe('REVIEW_COMPLETION_REQUIRED');
+    expect((await complete(viewer, true)).status).toBe(403);
+    expect((await complete(await t.login('other@demo.local'), true)).status).toBe(404);
+    expect((await complete(op, false)).status).toBe(422);
+
     events.length = 0;
-    const r = await t.http().post(`/v1/review/${id}/approve`).set('Cookie', owner).send({ ...body, scheduleAt: { ch_youtube: at } });
-    expect(r.status).toBe(200);
-    expect(r.body.authorizationId).toBeTruthy();
-    expect(r.body.state).toBe('SCHEDULED');
+    const done = await complete(op, true);
+    expect(done.status).toBe(200);
+    expect((await complete(op, true)).body).toEqual(done.body);
+    const reopened = await t.http().get(`/v1/review/${id}`).set('Cookie', viewer);
+    expect(reopened.body).toMatchObject({ project: { state: 'REVIEW_REQUIRED', approvedRenderId: null }, completedReview: done.body, approval: null, publishAuthorized: false, posts: [] });
+    const list = await t.http().get('/v1/review').set('Cookie', viewer);
+    expect(list.body.items.find((x: { id: string }) => x.id === id)).toMatchObject({ reviewStatus: 'COMPLETED' });
+    expect((await legacy()).body.reason).toBe('REVIEW_COMPLETION_REQUIRED');
+    expect((await t.http().post(`/v1/projects/${id}/authorizations`).set('Cookie', owner).send({ kind: 'PUBLIC_PUBLISH' })).status).toBe(409);
+    expect((await t.http().get(`/v1/library/${id}/renders/${renderId}/download?channelId=ch_youtube`).set('Cookie', owner)).status).toBe(403);
+    expect(t.studio.store.approvals.filter((x) => x.projectId === id)).toEqual([]);
+    expect(t.studio.store.authorizations.filter((x) => x.projectId === id)).toEqual([]);
+    expect(t.studio.store.publishJobs.filter((x) => x.projectId === id)).toEqual([]);
+    expect(await t.ctx.store.posts.count('ws_demo', { projectId: id })).toBe(0);
+    expect(events).toEqual([]);
+
+    const reviewId = done.body.id;
+    expect((await approve(op, { reviewId, grantPublish: true })).status).toBe(403);
+    const at = new Date(Date.now() + 86_400_000).toISOString();
+    const approval = { reviewId, scheduleAt: { ch_youtube: at } };
+    const [first, second] = await Promise.all([approve(owner, approval), approve(owner, approval)]);
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const r = first.status === 200 ? first : second;
+    expect(r.body).toMatchObject({ authorizationId: null, state: 'SCHEDULED' });
     expect(r.body.posts).toHaveLength(2);
-    const yt = r.body.posts.find((p: any) => p.channelId === 'ch_youtube');
-    expect(yt).toMatchObject({ state: 'SCHEDULED', scheduledAtUtc: at });
-    const posts = await t.ctx.store.posts.find('ws_demo', { projectId: id });
-    expect(posts).toHaveLength(2);
-    expect(events.find((e) => e.name === 'approval.granted')?.payload).toMatchObject({ projectId: id, renderId, approvalId: r.body.approvalId, channelIds: ['ch_youtube', 'ch_instagram'] });
+    expect(r.body.posts.find((p: { channelId: string }) => p.channelId === 'ch_youtube')).toMatchObject({ state: 'SCHEDULED', scheduledAtUtc: at });
+    expect(await t.ctx.store.posts.count('ws_demo', { projectId: id })).toBe(2);
+    expect(events.filter((e) => e.name === 'approval.granted')).toHaveLength(1);
+    const auth = await t.http().post(`/v1/projects/${id}/authorizations`).set('Cookie', owner)
+      .send({ kind: 'PUBLIC_PUBLISH', approvalId: r.body.approvalId });
+    expect(auth.status).toBe(201);
+  });
+
+  it('caption edits and live rights changes invalidate the completed review for the same render', async () => {
+    const { id, renderId, detail } = await reviewable(examples.entertainment_dance);
+    const review = await completeReview(t.studio, DEMO.operator, id);
+    const approve = (reviewId: string) => t.http().post(`/v1/review/${id}/approve`).set('Cookie', owner)
+      .send({ renderId, reviewId, channelIds: ['ch_youtube'], grantPublish: true });
+    const rights = t.studio.store.rights.get('rights_demo')!;
+    const before = rights.allowedPlatforms;
+    rights.allowedPlatforms = ['YOUTUBE_SHORTS'];
+    try {
+      expect((await approve(review.id)).body.reason).toBe('REVIEW_COMPLETION_REQUIRED');
+      expect((await t.http().get(`/v1/review/${id}`).set('Cookie', viewer)).body.completedReview).toBeNull();
+      const fresh = await completeReview(t.studio, DEMO.operator, id);
+      expect(fresh.id).not.toBe(review.id);
+      await t.http().put(`/v1/review/${id}/caption`).set('Cookie', op).send({ caption: '새 설명' }).expect(200);
+      expect((await approve(fresh.id)).body.reason).toBe('REVIEW_COMPLETION_REQUIRED');
+      const stale = await t.http().post(`/v1/review/${id}/complete`).set('Cookie', op)
+        .send({ renderId, reviewVersion: detail.reviewVersion, checklist: { watchedToEnd: true } });
+      expect(stale.body.reason).toBe('STALE_REVIEW');
+      expect((await approve((await completeReview(t.studio, DEMO.operator, id)).id)).status).toBe(200);
+    } finally { rights.allowedPlatforms = before; }
   });
 
   it('explainer: lines carry their beat sources; HISTORY / MYTH topics and briefs without excerpts need the fact-check box (409 FACT_CHECK_REQUIRED)', async () => {
@@ -109,17 +161,17 @@ describe('platform review (W08): approve + schedule, caption, scene feedback HF-
     const h = await reviewable(history);
     expect(h.detail.explainer.factCheckRequired).toBe(true);
     expect(h.detail.checklist.find((c: any) => c.key === 'factCheck')).toMatchObject({ status: 'warn' });
-    const body = { renderId: h.renderId, channelIds: ['ch_youtube'], checklist: { watchedToEnd: true } };
-    const refused = await t.http().post(`/v1/review/${h.id}/approve`).set('Cookie', op).send(body);
+    const body = { renderId: h.renderId, reviewVersion: h.detail.reviewVersion, checklist: { watchedToEnd: true } };
+    const refused = await t.http().post(`/v1/review/${h.id}/complete`).set('Cookie', op).send(body);
     expect(refused.status).toBe(409);
     expect(refused.body.reason).toBe('FACT_CHECK_REQUIRED');
-    const ok = await t.http().post(`/v1/review/${h.id}/approve`).set('Cookie', op).send({ ...body, checklist: { watchedToEnd: true, factChecked: true } });
+    const ok = await t.http().post(`/v1/review/${h.id}/complete`).set('Cookie', op).send({ ...body, checklist: { watchedToEnd: true, factChecked: true } });
     expect(ok.status).toBe(200);
   });
 
   it('caption change voids the approval, cancels scheduled posts and emits approval.revoked (A09)', async () => {
     const { id, renderId } = await reviewable(examples.own_product);
-    const r = await t.http().post(`/v1/review/${id}/approve`).set('Cookie', op).send({ renderId, channelIds: ['ch_youtube'], checklist: { watchedToEnd: true }, scheduleAt: new Date(Date.now() + 3_600_000).toISOString() });
+    const r = await t.http().post(`/v1/review/${id}/approve`).set('Cookie', op).send({ renderId, reviewId: (await completeReview(t.studio, DEMO.operator, id)).id, channelIds: ['ch_youtube'], scheduleAt: new Date(Date.now() + 3_600_000).toISOString() });
     expect(r.status).toBe(200);
     expect(r.body.authorizationId).toBeNull(); // OPERATOR approves; PUBLIC_PUBLISH is the OWNER's
     expect((await t.http().put(`/v1/review/${id}/caption`).set('Cookie', viewer).send({ caption: 'x' })).status).toBe(403);
@@ -167,7 +219,7 @@ describe('platform review (W08): approve + schedule, caption, scene feedback HF-
   it('feedback: token tamper / mismatch / expiry are refused; commit regenerates with cause HUMAN_FEEDBACK, voids approval, cancels posts', async () => {
     const { id, renderId, detail } = await reviewable(examples.own_product);
     const sid = freeScene(detail);
-    const ok = await t.http().post(`/v1/review/${id}/approve`).set('Cookie', owner).send({ renderId, channelIds: ['ch_youtube'], checklist: { watchedToEnd: true }, scheduleAt: new Date(Date.now() + 7_200_000).toISOString() });
+    const ok = await t.http().post(`/v1/review/${id}/approve`).set('Cookie', owner).send({ renderId, reviewId: (await completeReview(t.studio, DEMO.operator, id)).id, channelIds: ['ch_youtube'], scheduleAt: new Date(Date.now() + 7_200_000).toISOString() });
     expect(ok.status).toBe(200);
     const text = '책상 위 조명이 중간에 바뀌지 않게, 카메라는 고정해 주세요';
     const p = await preview(id, sid, text);
@@ -262,13 +314,17 @@ describe('platform review (W08): approve + schedule, caption, scene feedback HF-
     await expect(t.ctx.store.sceneFeedback.update('ws_demo', row!.id, { actualCostKrw: 0 })).resolves.toMatchObject({ actualCostKrw: 0 });
   });
 
-  it('hard compliance fail: approve refused with HARD_FAIL', async () => {
+  it('hard compliance failure prevents review completion and publication approval', async () => {
     const { id, renderId } = await reviewable(examples.own_product);
+    const review = await completeReview(t.studio, DEMO.operator, id);
     const p = t.studio.store.projects.get(id)!;
     p.compliance = { ...p.compliance!, passed: false, hardFailCodes: ['FAKE_ENDORSEMENT:s1'] };
     const d = await t.http().get(`/v1/review/${id}`).set('Cookie', op);
     expect(d.body.approvable).toMatchObject({ ok: false, blockers: ['HARD_FAIL'] });
-    const r = await t.http().post(`/v1/review/${id}/approve`).set('Cookie', op).send({ renderId, channelIds: ['ch_youtube'], checklist: { watchedToEnd: true } });
+    const complete = await t.http().post(`/v1/review/${id}/complete`).set('Cookie', op)
+      .send({ renderId, reviewVersion: d.body.reviewVersion, checklist: { watchedToEnd: true } });
+    expect([complete.status, complete.body.reason]).toEqual([409, 'HARD_FAIL']);
+    const r = await t.http().post(`/v1/review/${id}/approve`).set('Cookie', op).send({ renderId, reviewId: review.id, channelIds: ['ch_youtube'] });
     expect([r.status, r.body.reason]).toEqual([409, 'HARD_FAIL']);
   });
 });

@@ -9,15 +9,14 @@ import s from './review.module.css';
  * end without skipping ahead (P1-WEB-07: approve only after a full watch). Phase-1 renders are mock placeholders (no
  * media file), so the player simulates playback over the probe's duration and shows the probe instead of a picture.
  */
-export function ReviewPlayer({ render, durationSec, src, onWatched, fullscreen }: {
-  render: ReviewRender; durationSec: number; src?: string; onWatched: () => void; fullscreen?: boolean;
+export function ReviewPlayer({ render, durationSec, src, onWatched, fullscreen, reviewComplete }: {
+  render: ReviewRender; durationSec: number; src?: string; onWatched: () => void; fullscreen?: boolean; reviewComplete?: boolean;
 }) {
   const totalMs = Math.max(1000, Number(render.probe?.durationMs) || durationSec * 1000);
   const [pos, setPos] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [done, setDone] = useState(false);
   const watched = useRef(0); // furthest point reached by continuous playback
-  const video = useRef<HTMLVideoElement | null>(null);
 
   // reset when the render changes (a new version needs a new full watch)
   useEffect(() => { setPos(0); setPlaying(false); setDone(false); watched.current = 0; }, [render.id]);
@@ -43,14 +42,14 @@ export function ReviewPlayer({ render, durationSec, src, onWatched, fullscreen }
   return (
     <div className={fullscreen ? `${s.player} ${s.playerFull}` : s.player}>
       {src ? (
-        <video ref={video} src={src} controls playsInline className={s.video}
-          onTimeUpdate={(e) => {
-            const v = e.currentTarget, ms = v.currentTime * 1000;
-            // count only continuous progress (seeking forward does not count as watched)
-            if (ms - watched.current < 1500) watched.current = Math.max(watched.current, ms);
-            setPos(ms);
-          }}
-          onEnded={finish} />
+        <video src={src} controls playsInline className={s.video}
+          onEnded={(e) => {
+            const video = e.currentTarget;
+            const ranges = video.played;
+            if (ranges.length !== 1 || ranges.start(0) > 0.05 || ranges.end(0) < video.duration - 0.05) return;
+            setDone(true);
+            onWatched();
+          }} />
       ) : (
         <div className={s.mockFrame} aria-label="결과 영상 (모의 렌더)">
           <span className={s.mockBadge}>모의 렌더 · 실제 영상 아님</span>
@@ -71,7 +70,7 @@ export function ReviewPlayer({ render, durationSec, src, onWatched, fullscreen }
           </div>
         </div>
       )}
-      <div className={s.watchState} role="status">{done ? '✓ 끝까지 재생함' : '끝까지 재생해야 승인할 수 있습니다'}</div>
+      <div className={s.watchState} role="status">{reviewComplete ? '검수를 마친 영상입니다' : done ? '✓ 끝까지 재생함' : '끝까지 재생해야 검수를 완료할 수 있습니다'}</div>
     </div>
   );
 }

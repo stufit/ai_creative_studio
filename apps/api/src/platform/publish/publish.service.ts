@@ -37,7 +37,7 @@ export function stateGroup(state: string): string {
 }
 
 const liveApproval = (i: ProjectInspection): Approval | undefined =>
-  i.approvals.find((a) => a.kind === 'ADMIN' && !a.revokedAt && !!i.project.approvedRenderId && a.renderId === i.project.approvedRenderId);
+  i.approvals.find((a) => a.kind === 'ADMIN' && !a.revokedAt && a.renderId === i.project.renderId && a.renderId === i.project.approvedRenderId);
 
 interface Index { projects: Map<string, ProjectRecord>; renders: Map<string, RenderRecord>; channels: Map<string, ChannelRow> }
 async function index(ctx: PlatformContext, actor: Actor): Promise<Index> {
@@ -245,14 +245,15 @@ const PLATFORM_NAME: Record<string, string> = { YOUTUBE_SHORTS: 'YouTube', INSTA
 /** PUT|PATCH /v1/posts/:id/schedule — API posts in SCHEDULED only. The time is not part of the binding: no re-approval. */
 export async function reschedule(ctx: PlatformContext, actor: Actor, id: string, body: Record<string, unknown>) {
   await ctx.requireRole(actor, OPERATORS);
-  const post = await loadPost(ctx, actor, id);
-  if (post.kind !== 'API') throw new DomainError('CONFLICT', 'Only API posts have a schedule', [], 'NOT_API_POST');
-  if (post.state !== 'SCHEDULED') throw new DomainError('CONFLICT', `Post in state ${post.state} cannot be rescheduled`, [], 'NOT_SCHEDULED');
+  const { projectId } = await loadPost(ctx, actor, id);
   const at = optDate(body.scheduledAt, 'scheduledAt') ?? fail('scheduledAt', 'required');
   if (at.getTime() <= ctx.now().getTime()) fail('scheduledAt', 'must be in the future');
   // Project SCHEDULED and the post's time commit together.
   let next!: Post;
-  await ctx.transaction({ workspaceId: actor.workspaceId, projectId: post.projectId }, async (stage) => {
+  await ctx.transaction({ workspaceId: actor.workspaceId, projectId, exclusive: true }, async (stage) => {
+    const post = await loadPost(ctx, actor, id);
+    if (post.kind !== 'API') throw new DomainError('CONFLICT', 'Only API posts have a schedule', [], 'NOT_API_POST');
+    if (post.state !== 'SCHEDULED') throw new DomainError('CONFLICT', `Post in state ${post.state} cannot be rescheduled`, [], 'NOT_SCHEDULED');
     await requireBinding(ctx, actor, post.projectId, post.renderId, post.channelId, post.approvalId);
     const project = await ctx.studio.getProject(actor, post.projectId);
     if (project.state === 'APPROVED') await ctx.studio.setScheduled(actor, post.projectId, true);
@@ -265,11 +266,12 @@ export async function reschedule(ctx: PlatformContext, actor: Actor, id: string,
 /** POST /v1/posts/:id/cancel — not yet published posts only. The project goes back to APPROVED when nothing is scheduled. */
 export async function cancelPost(ctx: PlatformContext, actor: Actor, id: string) {
   await ctx.requireRole(actor, OPERATORS);
-  const post = await loadPost(ctx, actor, id);
-  if (!ACTIVE_POST_STATES.includes(post.state)) throw new DomainError('CONFLICT', `Post in state ${post.state} cannot be canceled`, [], 'NOT_CANCELABLE');
+  const { projectId } = await loadPost(ctx, actor, id);
   // The post cancel and the project's return to APPROVED commit together.
   let next!: Post;
-  await ctx.transaction({ workspaceId: actor.workspaceId, projectId: post.projectId }, async (stage) => {
+  await ctx.transaction({ workspaceId: actor.workspaceId, projectId, exclusive: true }, async (stage) => {
+    const post = await loadPost(ctx, actor, id);
+    if (!ACTIVE_POST_STATES.includes(post.state)) throw new DomainError('CONFLICT', `Post in state ${post.state} cannot be canceled`, [], 'NOT_CANCELABLE');
     const others = await ctx.store.posts.count(actor.workspaceId, { projectId: post.projectId, kind: 'API', state: 'SCHEDULED' });
     const stillScheduled = others - (post.kind === 'API' && post.state === 'SCHEDULED' ? 1 : 0);
     if (!stillScheduled) {
@@ -363,7 +365,7 @@ export async function reconcilePost(ctx: PlatformContext, actor: Actor, id: stri
  * implemented. 'mock': the Studio publishes with the mock publisher (approval, binding, PUBLIC_PUBLISH and preflight all
  * re-checked there) and every API post of that approval is updated from the publish jobs.
  */
-export async function publishNow(ctx: PlatformContext, actor: Actor, id: string) {
+export async function publishNow(ctx: PlatformContext, actor: Actor, id: string, dueOnly = false) {
   await ctx.requireRole(actor, OPERATORS);
   const post = await loadPost(ctx, actor, id);
   if (post.kind !== 'API') throw new DomainError('CONFLICT', 'Only API posts are published by the system', [], 'NOT_API_POST');
@@ -371,16 +373,31 @@ export async function publishNow(ctx: PlatformContext, actor: Actor, id: string)
   const adapter = (await ctx.flags(actor.workspaceId)).publishing.adapter;
   if (adapter === 'disabled') throw new DomainError('EXTERNAL_CALL_BLOCKED', 'API publishing is disabled for this workspace; the post stays scheduled', [], 'PUBLISH_DISABLED');
   if (adapter === 'live') throw new DomainError('EXTERNAL_CALL_BLOCKED', 'The live publishing adapter is not implemented', [], 'PUBLISH_LIVE_NOT_IMPLEMENTED');
+  if (!post.approvalId || !post.channelId || !post.renderId) {
+    throw new DomainError('APPROVAL_REQUIRED', 'The post requires its original publication approval', [], 'RENDER_APPROVAL');
+  }
   await requireBinding(ctx, actor, post.projectId, post.renderId, post.channelId, post.approvalId);
   let result: { state: string; jobs: PublishJob[] };
-  const previous = ctx.studio.setPublisher(new MockPublisher());
   try {
-    result = await ctx.studio.requestPublish(actor, post.projectId);
+    result = await ctx.studio.requestPublish(actor, post.projectId, {
+      publisher: new MockPublisher(), approvalId: post.approvalId,
+      channelId: dueOnly ? post.channelId : undefined,
+      checkPost: async () => {
+        const current = await loadPost(ctx, actor, id);
+        if (current.state !== 'SCHEDULED' || current.approvalId !== post.approvalId) {
+          throw new DomainError('CONFLICT', 'The post schedule or approval has changed', [], 'NOT_SCHEDULED');
+        }
+        if (!dueOnly) return [];
+        if (!current.scheduledAtUtc || current.scheduledAtUtc > ctx.now()) {
+          throw new DomainError('CONFLICT', 'The post is not due', [], 'NOT_DUE');
+        }
+        const pending = await ctx.store.posts.find(actor.workspaceId, { approvalId: current.approvalId, kind: 'API', state: 'SCHEDULED' });
+        return pending.flatMap((p) => p.channelId ? [p.channelId] : []);
+      },
+    });
   } catch (e) {
     if (isDomainError(e) && e.reason) await onRefused(ctx, actor, post, e.reason, e.message);
     throw e;
-  } finally {
-    ctx.studio.setPublisher(previous);
   }
   const ix = await index(ctx, actor);
   const out: Post[] = [];
@@ -391,8 +408,7 @@ export async function publishNow(ctx: PlatformContext, actor: Actor, id: string)
 /**
  * Scheduler (due-posts): API posts whose scheduled time has passed are published through publishNow, acting as the
  * person who approved them (role re-checked). Only with the workspace's mock adapter: `disabled` leaves them SCHEDULED
- * and `live` does not exist in this build. One call per project (publishNow covers every API channel of the approval);
- * a refusal is recorded on the posts by publishNow itself (BLOCKED / CANCELED).
+ * and `live` does not exist in this build. Only the due channel is processed. A refusal is recorded on the posts by publishNow itself (BLOCKED / CANCELED).
  */
 export async function runDuePosts(ctx: PlatformContext, workspaceId: string): Promise<{ projectId: string; ok: boolean; error?: string }[]> {
   if ((await ctx.flags(workspaceId)).publishing.adapter !== 'mock') return [];
@@ -400,9 +416,9 @@ export async function runDuePosts(ctx: PlatformContext, workspaceId: string): Pr
   const due = (await ctx.store.posts.find(workspaceId, { kind: 'API', state: 'SCHEDULED' }))
     .filter((p) => p.scheduledAtUtc && p.scheduledAtUtc.getTime() <= now && p.registeredBy);
   const out: { projectId: string; ok: boolean; error?: string }[] = [];
-  for (const post of [...new Map(due.map((p) => [p.projectId, p])).values()]) {
+  for (const post of due) {
     try {
-      await publishNow(ctx, { userId: post.registeredBy!, workspaceId }, post.id);
+      await publishNow(ctx, { userId: post.registeredBy!, workspaceId }, post.id, true);
       out.push({ projectId: post.projectId, ok: true });
     } catch (e) { out.push({ projectId: post.projectId, ok: false, error: e instanceof Error ? e.message : String(e) }); }
   }

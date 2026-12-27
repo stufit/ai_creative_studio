@@ -45,7 +45,7 @@ export class PlatformContext {
    * together (PostgreSQL: one transaction; a failure anywhere leaves neither). A staged write gets a context whose
    * `store` writes through the transaction; events it emits are delivered after the commit.
    */
-  async transaction<T>(scope: { workspaceId: string; projectId: string }, fn: (stage: (write: (tx: PlatformContext) => Promise<void>) => void) => Promise<T>): Promise<T> {
+  async transaction<T>(scope: { workspaceId: string; projectId: string; exclusive?: boolean }, fn: (stage: (write: (tx: PlatformContext) => Promise<void>) => void) => Promise<T>): Promise<T> {
     const queued: [PlatformEvent, unknown][] = [];
     const events = new BufferedEvents(queued);
     const out = await this.studio.transaction(scope, (stage) => fn((write) => stage(async (tx) => {

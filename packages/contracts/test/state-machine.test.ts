@@ -10,7 +10,7 @@ describe('project state machine', () => {
   it('never skips review or approval on the way to publishing', () => {
     for (const s of PROJECT_STATES) {
       if (s !== 'SCHEDULED' && s !== 'PARTIALLY_PUBLISHED') expect(canTransition(s, 'PUBLISHING'), s).toBe(false);
-      if (s !== 'APPROVED') expect(canTransition(s, 'SCHEDULED'), s).toBe(false);
+      if (s !== 'APPROVED' && s !== 'PUBLISHING') expect(canTransition(s, 'SCHEDULED'), s).toBe(false);
       if (s !== 'REVIEW_REQUIRED') expect(canTransition(s, 'APPROVED') && s !== 'SCHEDULED', s).toBe(false);
     }
     expect(() => assertTransition('RENDERING', 'PUBLISHED')).toThrow(/Illegal/);

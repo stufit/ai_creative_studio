@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { completeReview } from '../../../../tests/e2e/helpers';
 import { DEMO } from '@acs/orchestrator';
 import type { PlatformContext } from '../../src/platform/context';
 import { localQueue } from '../../src/platform/ops/ops.core';
@@ -77,9 +78,9 @@ describe('platform scheduler', () => {
     const p = await t.studio.createProject(DEMO.operator, examples.entertainment_dance);
     await t.studio.runProject(DEMO.operator, p.id, `run-${p.id}`);
     await t.studio.drain();
-    const d = await t.http().get(`/v1/review/${p.id}`).set('Cookie', op);
+    const review = await completeReview(t.studio, DEMO.operator, p.id);
     const at = new Date(Date.now() + 3_600_000).toISOString();
-    const ok = await t.http().post(`/v1/review/${p.id}/approve`).set('Cookie', owner).send({ renderId: d.body.render.id, channelIds: ['ch_youtube'], scheduleAt: at, checklist: { watchedToEnd: true } });
+    const ok = await t.http().post(`/v1/review/${p.id}/approve`).set('Cookie', owner).send({ renderId: review.renderId, reviewId: review.id, channelIds: ['ch_youtube', 'ch_instagram'], scheduleAt: { ch_youtube: at }, grantPublish: true });
     expect(ok.status).toBe(200);
     const post = ok.body.posts[0];
     await t.ctx.store.posts.update('ws_demo', post.id, { scheduledAtUtc: new Date(clock - 1000) });
@@ -91,7 +92,9 @@ describe('platform scheduler', () => {
       clock += 61_000;
       await s.tick();
       expect((await t.ctx.store.posts.get('ws_demo', post.id))!.state).toBe('PUBLISHED');
-      expect((await t.studio.getProject(DEMO.operator, p.id)).state).toBe('PUBLISHED');
+      const otherPost = ok.body.posts.find((row: { channelId: string }) => row.channelId === 'ch_instagram');
+      expect(await t.ctx.store.posts.get('ws_demo', otherPost.id)).toMatchObject({ state: 'SCHEDULED', publishJobId: null });
+      expect((await t.studio.getProject(DEMO.operator, p.id)).state).toBe('SCHEDULED');
     } finally { await t.http().put('/v1/platform/settings').set('Cookie', owner).send({ publishing: { adapter: 'disabled' } }); }
   });
 

@@ -479,7 +479,7 @@ async function watchToEnd() {
 }
 await step('5.1 검수: 끝까지 재생', ['title'], async () => {
   await go(`/review/${encodeURIComponent(S.projectId)}`);
-  await waitText('끝까지 재생해야 승인할 수 있습니다');
+  await waitText('끝까지 재생해야 검수를 완료할 수 있습니다');
   const d = (await apiGet(`/v1/review/${encodeURIComponent(S.projectId)}`)).data;
   S.render1 = d.render.id; S.render1v = d.render.version;
   await watchToEnd();
@@ -509,9 +509,20 @@ await step('5.3 재생성 → 검수 대기 복귀', ['render1'], async () => {
 
 await step('5.4 재생 후 승인 + 예약 (YouTube + 수동 채널)', ['render2v', 'manualId'], async () => {
   await watchToEnd();
+  await fill('끝까지 재생함', true);
+  await click('검수 완료', { selector: 'button' });
+  await waitText('이 버전의 검수를 완료했습니다');
+  await go('/review');
+  await waitText('검수 완료');
+  await shot('review-completed-list');
+  await go(`/review/${encodeURIComponent(S.projectId)}`);
+  await waitText('게시 채널');
+  const only = (await apiGet(`/v1/review/${encodeURIComponent(S.projectId)}`)).data;
+  assert(only.completedReview && !only.approval && !only.publishAuthorized && only.posts.length === 0, 'review triggered publication activity');
+  await shot('review-completed');
   // keep exactly one API YouTube channel + the manual channel created above
   const kept = await inPage((ui, manual) => {
-    const panel = [...document.querySelectorAll('section, .card')].find((c) => ui.norm(c.innerText).startsWith('승인') && c.querySelector('input[type=checkbox]'));
+    const panel = [...document.querySelectorAll('section, .card')].find((c) => ui.norm(c.innerText).includes('2. 게시 승인') && c.querySelector('input[type=checkbox]'));
     let yt = false; const keep = [];
     for (const l of panel.querySelectorAll('label.check')) {
       const txt = ui.norm(l.innerText); const box = l.querySelector('input');
@@ -526,12 +537,10 @@ await step('5.4 재생 후 승인 + 예약 (YouTube + 수동 채널)', ['render2
   assert(kept.length === 2, `channels kept: ${JSON.stringify(kept)}`);
   const at = new Date(Date.now() + 86_400_000); at.setUTCMinutes(0, 0, 0);
   await fill('예약 시각 (KST, API 채널)', kstInput(at));
-  await fill('끝까지 재생함', true);
-  await fill('공개 발행 허가 포함 (소유자)', true).catch(() => {});
+  await fill('선택한 채널의 공개 게시를 허가합니다', true);
   await shot('review-approve-form');
-  await click('승인하고 예약');
-  await waitText('승인했습니다');
-  await waitText('승인됨');
+  await click('게시 승인 및 예약');
+  await waitText('게시 승인 완료');
   const d = (await apiGet(`/v1/review/${encodeURIComponent(S.projectId)}`)).data;
   const posts = d.posts.filter((p) => p.state !== 'CANCELED');
   S.ytPost = posts.find((p) => p.platform === 'YOUTUBE')?.id; S.manualPost = posts.find((p) => p.channelId === S.manualId)?.id;

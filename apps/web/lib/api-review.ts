@@ -5,6 +5,7 @@ import { API_BASE, apiFetch } from './api';
 
 export interface ReviewListItem {
   id: string; title: string; purpose: string; format: string; executionMode: string; state: string; stateReasons: string[];
+  reviewStatus: 'PENDING' | 'COMPLETED';
   renderId: string | null; sceneCount: number; qaAverage: number | null; hardFailCount: number; updatedAt: string; createdAt: string;
 }
 export interface ReviewScene {
@@ -39,6 +40,7 @@ export interface ExplainerReview {
     clipCheck: { passed: boolean; codes: string[] } | null; generationNo: number;
   }[];
 }
+export interface CompletedReview { id: string; renderId: string; completedAt: string }
 export interface ReviewDetail {
   role: string;
   permissions: { approve: boolean; feedback: boolean; editCaption: boolean; grantPublish: boolean };
@@ -65,6 +67,9 @@ export interface ReviewDetail {
     /** false = some rights record of the project does not allow this platform (approval is refused). */
     rightsAllowed: boolean; blockedBy: { rightsId: string; label: string | null }[];
   }[];
+  publishAuthorized: boolean;
+  reviewVersion: string | null;
+  completedReview: CompletedReview | null;
   approval: { id: string; renderId: string; bindingHash: string; channelIds: string[]; approvedAt: string } | null;
   approvals: { id: string; renderId: string; kind: string; approvedAt: string; revokedAt: string | null; revokeReason: string | null }[];
   posts: ReviewPost[];
@@ -87,8 +92,12 @@ const enc = encodeURIComponent;
 export const reviewApi = {
   list: () => apiFetch<{ items: ReviewListItem[] }>('/v1/review'),
   get: (id: string) => apiFetch<ReviewDetail>(`/v1/review/${enc(id)}`),
-  approve: (id: string, body: { renderId: string; channelIds: string[]; scheduleAt?: Record<string, string | null>; checklist: { watchedToEnd: boolean; [k: string]: boolean }; grantPublish?: boolean }) =>
+  complete: (id: string, body: { renderId: string; reviewVersion: string; checklist: { watchedToEnd: boolean; factChecked: boolean } }) =>
+    apiFetch<CompletedReview>(`/v1/review/${enc(id)}/complete`, { method: 'POST', body }),
+  approve: (id: string, body: { renderId: string; reviewId: string; channelIds: string[]; scheduleAt?: Record<string, string | null>; grantPublish: boolean }) =>
     apiFetch<ApproveResult>(`/v1/review/${enc(id)}/approve`, { method: 'POST', body }),
+  grantPublish: (id: string, approvalId: string) =>
+    apiFetch<{ authorizationId: string }>(`/v1/projects/${enc(id)}/authorizations`, { method: 'POST', body: { kind: 'PUBLIC_PUBLISH', approvalId } }),
   caption: (id: string, caption: string) =>
     apiFetch<{ caption: string; state: string; approvalRevoked: boolean; canceledPosts: number }>(`/v1/review/${enc(id)}/caption`, { method: 'PATCH', body: { caption } }),
   previewFeedback: (id: string, sceneId: string, text: string, adjacentSceneIds: string[] = []) =>

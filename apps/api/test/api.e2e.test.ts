@@ -55,7 +55,11 @@ describe('REST API (NestJS) over the mock studio', () => {
     expect(p.state).toBe('REVIEW_REQUIRED');
     expect(p.compliance.passed).toBe(true);
     expect((await http().get(`/v1/projects/${p.id}/costs`).set(op)).body).toMatchObject({ maxCostKrw: 15000, settledKrw: 0 });
-    const approve = await http().post(`/v1/projects/${p.id}/renders/${p.renderId}/approve`).set(owner).send({ channelIds: ['ch_youtube'] });
+    const detail = (await http().get(`/v1/review/${p.id}`).set(op)).body;
+    const complete = await http().post(`/v1/review/${p.id}/complete`).set(op)
+      .send({ renderId: p.renderId, reviewVersion: detail.reviewVersion, checklist: { watchedToEnd: true } });
+    expect(complete.status).toBe(200);
+    const approve = await http().post(`/v1/projects/${p.id}/renders/${p.renderId}/approve`).set(owner).send({ channelIds: ['ch_youtube'], reviewId: complete.body.id });
     expect(approve.status).toBe(201);
     const pub = await http().post(`/v1/projects/${p.id}/publish`).set(owner);
     expect([pub.status, pub.body.reason]).toEqual([409, 'PUBLISH_DISABLED']);

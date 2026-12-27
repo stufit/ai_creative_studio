@@ -1,7 +1,7 @@
 import { sha256Hex } from '@acs/contracts';
 import { MockProvider, LOCAL_WORKER_PROVIDER_KEY } from '@acs/providers';
 import { describe, expect, it } from 'vitest';
-import { DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
+import { completeReview, DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
 import { AD_MOOD_SHOTS } from '@acs/orchestrator';
 
 /** Contract v2.1: licensed soundtrack, STATIC_MOTION product ads, 5–60 second pieces. */
@@ -19,7 +19,7 @@ describe('v2.1 dance with a licensed soundtrack', () => {
     // Swapping the audio file after approval voids the approval at publish time.
     const r2 = rig({ withPublisher: true });
     const q = await createAndRun(r2, example('entertainment_dance_audio'));
-    await r2.studio.approveRender(DEMO.owner, q.id, { renderId: q.renderId!, channelIds: ['ch_youtube'] });
+    await r2.studio.approveRender(DEMO.owner, q.id, { reviewId: (await completeReview(r2.studio, DEMO.owner, q.id)).id, renderId: q.renderId!, channelIds: ['ch_youtube'] });
     await r2.studio.grantAuthorization(DEMO.owner, { projectId: q.id, kind: 'PUBLIC_PUBLISH' });
     r2.store.assets.get('audio_demo')!.sha256 = 'different-file';
     await expect(r2.studio.requestPublish(DEMO.owner, q.id)).rejects.toMatchObject({ reason: 'BOUND_DATA_CHANGED' });

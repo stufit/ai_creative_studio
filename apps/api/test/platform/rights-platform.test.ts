@@ -38,8 +38,13 @@ describe('rights platform scope (approve / publish / manual link), review reject
     expect(d.body.project.state).toBe('REVIEW_REQUIRED');
     return { id: p.id, renderId: d.body.render.id as string, detail: d.body };
   }
-  const approve = (id: string, renderId: string, channelIds: string[], cookie = owner) =>
-    t.http().post(`/v1/review/${id}/approve`).set('Cookie', cookie).send({ renderId, channelIds, checklist: { watchedToEnd: true } });
+  const approve = async (id: string, renderId: string, channelIds: string[], cookie = owner) => {
+    const { body: detail } = await t.http().get(`/v1/review/${id}`).set('Cookie', cookie);
+    const review = await t.http().post(`/v1/review/${id}/complete`).set('Cookie', cookie)
+      .send({ renderId, reviewVersion: detail.reviewVersion, checklist: { watchedToEnd: true } });
+    if (review.status !== 200) return review;
+    return t.http().post(`/v1/review/${id}/approve`).set('Cookie', cookie).send({ renderId, channelIds, reviewId: review.body.id, grantPublish: true });
+  };
 
   it('approval is refused (409 RIGHTS_PLATFORM_NOT_ALLOWED) when any rights record does not allow a chosen platform', async () => {
     setPlatforms('rights_demo', ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS']);
