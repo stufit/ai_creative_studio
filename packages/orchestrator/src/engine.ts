@@ -1151,13 +1151,14 @@ export class Engine {
         const story = readStoryJudge(art.json, beats);
         if (!story) throw new Halt('FAILED', ['STORY_CHECK_UNAVAILABLE']);
         const ending = beats[beats.length - 1]!;
-        if (story[ending.sceneId]?.includes('STORY_ENDING_UNANSWERED') && !(failing[ending.sceneId] ?? []).some((code) => !isSoftCode(code))) {
+        const answerIssue = (code: string) => code === 'STORY_ENDING_UNANSWERED' || code === 'STORY_OFF_TOPIC';
+        if (story[ending.sceneId]?.some(answerIssue) && !(failing[ending.sceneId] ?? []).some((code) => !isSoftCode(code))) {
           const prompt = endingJudgePrompt(brief.hook, brief.beats[ending.beat!]!.hint, merged[ending.sceneId]!.narration);
           const confirmation = await this.call(p, { nodeKey: 'plan', sceneId: ending.sceneId, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
             options: { seed: 0, endingJudge: ending.sceneId }, generationNo: n, modelKey: EXPLAINER.profiles.judge });
           const result = readEndingJudge(confirmation.json);
           if (!result) throw new Halt('FAILED', ['STORY_CHECK_UNAVAILABLE', 'STORY_CHECK:ending']);
-          if (result === 'ANSWERS') story[ending.sceneId] = story[ending.sceneId]!.filter((code) => code !== 'STORY_ENDING_UNANSWERED');
+          if (result === 'ANSWERS') story[ending.sceneId] = story[ending.sceneId]!.filter((code) => !answerIssue(code));
         }
         for (const [id, codes] of Object.entries(story)) add(id, codes);
       }

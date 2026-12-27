@@ -296,10 +296,10 @@ describe('automatic inbox explainer story review', () => {
     expect(l.explainer.styleNotes).toContain('s05:STORY_VISUAL_MISMATCH');
   });
 
-  it('asks a focused judge to confirm a negative ending verdict using just the approved answer and actual line', async () => {
+  it.each(['STORY_ENDING_UNANSWERED', 'STORY_OFF_TOPIC'])('confirms a negative ending verdict (%s) using just the approved answer and actual line', async (code) => {
     const valid = '곁에 다른 동물이 있어도 대개 무심하거든요.';
     const r = gateRig({ judge: (req) => {
-      if (req.options.storyJudge) return { issues: [{ id: 's07', codes: ['STORY_ENDING_UNANSWERED'] }] };
+      if (req.options.storyJudge) return { issues: [{ id: 's07', codes: [code] }] };
       if (req.options.endingJudge) {
         expect(req.localPrompt ?? req.prompt).toContain(valid);
         expect(req.localPrompt ?? req.prompt).not.toContain('visual');
