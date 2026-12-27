@@ -123,11 +123,11 @@ describe.skipIf(!ADMIN_URL)('inbox claims across PostgreSQL API processes', () =
         await writeFile(join(journal, `flow-${sha256Hex(url)}.json`), JSON.stringify(binding));
         await writeFile(join(folder, 'status.json'), JSON.stringify({ state: 'HELD', sceneId: 's01', reason: 'FLOW_UI_CHANGED' }));
         await writeFile(join(folder, 's01.submission.json'), JSON.stringify({ promptHash: sha256Hex('scene'), previous: [] }));
-        await flowProduction(right).recoverUiHold();
+        await flowProduction(right).recoverHeldProduction();
         expect(mocks[4]).not.toHaveBeenCalled();
         await writeFile(join(folder, 's01.result.json'), JSON.stringify({ url: `${url}/edit/01e20e47-1ddc-48fd-92d7-a053f53d6a02` }));
-        await flowProduction(right).recoverUiHold();
-        await flowProduction(right).recoverUiHold();
+        await flowProduction(right).recoverHeldProduction();
+        await flowProduction(right).recoverHeldProduction();
         expect(mocks[4]).toHaveBeenCalledExactlyOnceWith(approver, project.id, { rightsId: DEMO_DB_IDS.rights_other, confirm: true });
       } finally { lookup.mockRestore(); }
     } finally {

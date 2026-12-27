@@ -17,7 +17,7 @@ export interface ProjectSummary {
 }
 
 export interface FlowKeyframeRegistration {
-  assetId: string; sha256: string; mime: string; rightsId: string; sourceRef: string; filename: string | null;
+  assetId: string; sha256: string; mime: string; rightsId: string; sourceRef: string; filename: string | null; reusedFromProjectId?: string;
 }
 export interface FlowKeyframeProgress { waiting: boolean; registered: number; total: number }
 export interface FlowKeyframeScene {

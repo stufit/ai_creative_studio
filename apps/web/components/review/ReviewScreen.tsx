@@ -59,6 +59,7 @@ function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explaine
             {l.flowKeyframe && (
               <div className="muted">
                 <a href={catalogApi.assetUrl(l.flowKeyframe.assetId)} target="_blank" rel="noreferrer">{l.keyframeModel ?? 'Flow 원본'}</a>
+                {l.flowKeyframe.reusedFromProjectId && ' · 기존 Flow 원본 재사용'}
                 {' · '}{l.flowKeyframe.sourceRef} · <code title={l.flowKeyframe.sha256}>{l.flowKeyframe.sha256.slice(0, 12)}…</code>
                 {!l.fallback && l.clipModel && <> · {l.clipModel}</>}
               </div>

@@ -136,6 +136,25 @@ describe('Orca Flow browser UI', () => {
       for (const scene of scenes) {
         expect(completed.scenes[scene.sceneId]?.flowKeyframe?.sourceRef).toBe(promptIds.get(scene.imagePrompt));
       }
+
+      vi.stubEnv('ACS_FLOW_PROJECT_URL', 'https://flow.google.com/project/01120377-54b1-4878-9d74-0a757b833690');
+      vi.stubEnv('ACS_FLOW_REUSE_PROJECT_ID', completed.id);
+      const second = await t.studio.createProject(DEMO.operator, completed.request);
+      await t.studio.runProject(DEMO.operator, second.id, 'reuse-flow');
+      await t.studio.drain();
+      const reusePath = `/v1/projects/${second.id}/flow-browser`;
+      expect((await t.http().post(reusePath).set('Cookie', op).send({ rightsId: 'rights_demo', confirm: true })).status).toBe(202);
+      await vi.waitFor(async () => {
+        expect((await t.http().get(reusePath).set('Cookie', op)).body.status?.state).toBe('COMPLETE');
+      });
+      const reused = await t.studio.getProject(DEMO.operator, second.id);
+      expect(reused.state).toBe('REVIEW_REQUIRED');
+      expect(submitClick).toHaveBeenCalledTimes(6);
+      for (const scene of scenes) {
+        expect(reused.scenes[scene.sceneId]?.flowKeyframe).toEqual({
+          ...completed.scenes[scene.sceneId]?.flowKeyframe, reusedFromProjectId: completed.id,
+        });
+      }
     } finally {
       vi.restoreAllMocks();
       vi.unstubAllEnvs();

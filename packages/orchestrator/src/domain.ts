@@ -34,7 +34,7 @@ export interface ProjectMeta {
 
 export interface MediaRef { uri: string; sha256: string; modelKey?: string; jobId?: string }
 export interface FlowKeyframe {
-  assetId: string; sha256: string; mime: string; rightsId: string; sourceRef: string; filename: string | null;
+  assetId: string; sha256: string; mime: string; rightsId: string; sourceRef: string; filename: string | null; reusedFromProjectId?: string;
 }
 export interface SceneState {
   flowKeyframe?: FlowKeyframe;

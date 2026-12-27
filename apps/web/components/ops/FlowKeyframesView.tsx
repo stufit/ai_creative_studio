@@ -56,6 +56,7 @@ function SceneImage({ id, scene, dialogue, durationMs, rights, write, reload }: 
       }}>프롬프트 복사</Button>
       {original && <p className="muted">
         <a href={catalogApi.assetUrl(original.assetId)} target="_blank" rel="noreferrer">{original.filename ?? '등록 원본'}</a>
+        {original.reusedFromProjectId && ' · 기존 Flow 원본 재사용'}
         {' · '}{original.sourceRef} · SHA-256 <code style={{ overflowWrap: 'anywhere' }}>{original.sha256}</code>
       </p>}
       {scene.check && <Alert tone={scene.check.passed ? 'success' : 'danger'}>{scene.check.passed ? '이미지 검수 통과' : scene.check.codes.join(' · ')}</Alert>}

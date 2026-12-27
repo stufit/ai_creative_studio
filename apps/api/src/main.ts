@@ -17,7 +17,7 @@ async function bootstrap(): Promise<void> {
   // Time-driven platform work (automation rules, rights expiry, due posts, local worker heartbeat). ACS_SCHEDULER=false: off.
   const ctx = app.get<PlatformContext>(PLATFORM_CONTEXT);
   const scheduler = await schedulerFromEnv(ctx);
-  void flowProduction(ctx).recoverUiHold().catch(() => console.warn('[flow] Automatic UI recovery held'));
+  void flowProduction(ctx).recoverHeldProduction().catch(() => console.warn('[flow] Automatic production recovery held'));
   scheduler?.start(Number(process.env.ACS_SCHEDULER_INTERVAL_MS ?? 15_000));
   if (scheduler) console.info('[scheduler] started');
   const stop = async () => { await scheduler?.stop(); await app.close(); process.exit(0); };

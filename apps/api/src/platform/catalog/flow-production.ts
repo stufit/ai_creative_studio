@@ -49,7 +49,9 @@ export class FlowProduction {
   private configuration() {
     const { ACS_FLOW_ORCA_PAGE: page, ACS_FLOW_PROJECT_URL: url, ACS_FLOW_JOURNAL_DIR: root } = this.env;
     if (this.env.ACS_FLOW_BROWSER_ENABLED !== 'true' || !page || !uuid.test(page) || !flowProjectUrl(url) || !root) return undefined;
-    return { page, url, root: resolve(root), executable: this.env.ACS_FLOW_ORCA_EXECUTABLE || 'orca',
+    const reuseProjectId = this.env.ACS_FLOW_REUSE_PROJECT_ID || undefined;
+    if (reuseProjectId && !uuid.test(reuseProjectId)) return undefined;
+    return { page, url, root: resolve(root), executable: this.env.ACS_FLOW_ORCA_EXECUTABLE || 'orca', reuseProjectId,
       recordedOnly: this.env.ACS_FLOW_RECONCILE_ONLY === 'true' };
   }
 
@@ -57,30 +59,37 @@ export class FlowProduction {
     return !!this.ctx.db && !!this.configuration() && uuid.test(this.env.ACS_FLOW_AUTO_RIGHTS_ID ?? '');
   }
 
-  /** One restart recovery for a recoverable UI hold, using its original inbox approval. */
-  async recoverUiHold(): Promise<void> {
+  /** Recover once under the original inbox decision, with no replay of a submitted scene. */
+  async recoverHeldProduction(): Promise<void> {
     const config = this.configuration();
     const rightsId = this.env.ACS_FLOW_AUTO_RIGHTS_ID;
     if (!this.automatic || !config || !rightsId || config.recordedOnly) return;
     const bound = await read<{ workspaceId: string; projectId: string }>(this.bindingPath(config.root, config.url));
     if (!bound) return;
-    const dir = this.directory(config.root, { workspaceId: bound.workspaceId, userId: '' }, bound.projectId);
+    const dir = this.directory(config.root, bound.workspaceId, bound.projectId);
     const status = await read<Status>(resolve(dir, 'status.json'));
-    if (status?.state !== 'HELD' || status.reason !== 'FLOW_UI_CHANGED' || !status.sceneId || !/^s\d{2}$/.test(status.sceneId)) return;
+    if (status?.state !== 'HELD' || !status.sceneId || !/^s\d{2}$/.test(status.sceneId)) return;
+    const reuse = status.reason === 'FLOW_RESULT_UNKNOWN' && config.reuseProjectId;
+    if (status.reason !== 'FLOW_UI_CHANGED' && !reuse) return;
     const result = await read<{ url: string }>(resolve(dir, `${status.sceneId}.result.json`));
     const submission = await read<Submission>(resolve(dir, `${status.sceneId}.submission.json`));
     const browser = new FlowBrowser(orcaFlowCommands(config.executable, config.page), config.url);
-    if (result ? !submission || !browser.imageUrl(result.url) : submission !== undefined) return;
+    if (result ? !submission || !browser.imageUrl(result.url) : submission !== undefined && !reuse) return;
     const [row] = await this.ctx.store.topicBriefs.find(bound.workspaceId, { projectId: bound.projectId, handoffState: 'CONSUMED' }, { limit: 1 });
     if (!row || briefView(row).brief.keyframeSource !== 'FLOW_BROWSER') return;
     const decision = await this.ctx.store.topicDecisions.get(bound.workspaceId, row.decisionId);
     if (!decision || decision.action !== 'APPROVE' || decision.candidateId !== row.candidateId) return;
     const actor = { workspaceId: bound.workspaceId, userId: decision.actorId };
-    if (!flowKeyframeProgress(await this.ctx.studio.getProject(actor, bound.projectId))?.waiting) return;
+    const project = await this.ctx.studio.getProject(actor, bound.projectId);
+    if (!flowKeyframeProgress(project)?.waiting) return;
     await this.ctx.requireRole(actor, OPERATORS);
     await this.assertRights(actor, rightsId);
+    if (reuse) {
+      const scene = flowKeyframeScenes(project).find((s) => s.sceneId === status.sceneId);
+      if (!scene || !submission || !await this.reusableOriginal(actor, bound.projectId, reuse, rightsId, scene.sceneId, scene.imagePrompt)) return;
+    }
     try {
-      await reserve(resolve(dir, `${status.sceneId}.ui-recovery.json`), { source: result?.url ?? null });
+      await reserve(resolve(dir, `${status.sceneId}.recovery.json`), { source: result?.url ?? null, reuseProjectId: reuse || null });
     } catch (e) {
       if (e instanceof FlowHold && e.message === 'FLOW_SUBMISSION_EXISTS') return;
       throw e;
@@ -93,7 +102,7 @@ export class FlowProduction {
     const config = this.configuration();
     const rightsId = this.env.ACS_FLOW_AUTO_RIGHTS_ID;
     if (!this.automatic || !config || !rightsId || this.pending.has(id)) return;
-    const dir = this.directory(config.root, a, id);
+    const dir = this.directory(config.root, a.workspaceId, id);
     this.pending.add(id);
     void this.waitUntilReady(a, id, rightsId, dir).catch(() => {
       console.warn('[flow] Failed to persist automatic start status');
@@ -106,7 +115,7 @@ export class FlowProduction {
       while (Date.now() < until) {
         const p = await this.ctx.studio.getProject(a, id);
         if (flowKeyframeProgress(p)?.waiting) {
-          // An existing browser run is recovered only by the operator on the project screen.
+          // Do not start a new browser run over an existing journal.
           if (!await read<Status>(resolve(dir, 'status.json'))) await this.start(a, id, { rightsId, confirm: true });
           return;
         }
@@ -123,9 +132,9 @@ export class FlowProduction {
     }
   }
 
-  private directory(root: string, a: Actor, id: string) {
-    if (!uuid.test(id) || !/^[a-zA-Z0-9_-]+$/.test(a.workspaceId)) throw new DomainError('NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
-    return resolve(root, a.workspaceId, id);
+  private directory(root: string, workspaceId: string, id: string) {
+    if (!uuid.test(id) || !/^[a-zA-Z0-9_-]+$/.test(workspaceId)) throw new DomainError('NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
+    return resolve(root, workspaceId, id);
   }
 
   private bindingPath(root: string, url: string) {
@@ -137,7 +146,7 @@ export class FlowProduction {
     await this.ctx.studio.getProject(a, id);
     const config = this.configuration();
     if (!config) return { enabled: false, status: null };
-    const dir = this.directory(config.root, a, id);
+    const dir = this.directory(config.root, a.workspaceId, id);
     let status = await read<Status>(resolve(dir, 'status.json'));
     if (status?.state === 'RUNNING' && this.active !== dir) status = { ...status, state: 'HELD', reason: 'FLOW_INTERRUPTED' };
     return { enabled: true, status: status ?? null };
@@ -162,7 +171,7 @@ export class FlowProduction {
     if (typeof rightsId !== 'string' || rightsId.length > 128 || body.confirm !== true) {
       throw new DomainError('VALIDATION', '생성 처리 권리와 무료 Flow 전용 프로젝트 확인이 필요합니다.');
     }
-    const dir = this.directory(config.root, a, id);
+    const dir = this.directory(config.root, a.workspaceId, id);
     if (this.active === dir) return { accepted: true, duplicate: true };
     if (this.active) throw new DomainError('CONFLICT', '전용 Flow 탭이 다른 작업을 처리하고 있습니다.');
     this.active = dir;
@@ -185,13 +194,32 @@ export class FlowProduction {
       throw e;
     }
     const browser = new FlowBrowser(orcaFlowCommands(config.executable, config.page), config.url);
-    void this.produce(a, id, rightsId, dir, browser, config.recordedOnly).catch(() => {
+    void this.produce(a, id, rightsId, dir, browser, config.recordedOnly, config.reuseProjectId).catch(() => {
       console.warn('[flow] Failed to persist production status');
     }).finally(() => { this.active = undefined; });
     return { accepted: true, duplicate: false };
   }
 
-  private async produce(a: Actor, id: string, rightsId: string, dir: string, browser: FlowBrowser, recordedOnly: boolean) {
+  private async reusableOriginal(a: Actor, id: string, priorId: string, rightsId: string, sceneId: string, prompt: string) {
+    if (priorId === id) return undefined;
+    const prior = await this.ctx.studio.getProject(a, priorId).catch((e) => {
+      if (e instanceof DomainError && e.code === 'NOT_FOUND') return undefined;
+      throw e;
+    });
+    if (!prior || !flowKeyframeScenes(prior).some((s) => s.sceneId === sceneId && s.imagePrompt === prompt)) return undefined;
+    const scene = prior.scenes[sceneId];
+    const key = scene?.flowKeyframe;
+    if (!key || key.rightsId !== rightsId || !scene.keyframeCheck?.passed) return undefined;
+    const repo = catalogRepo(this.ctx);
+    const asset = await repo.getAsset(a.workspaceId, key.assetId);
+    if (!asset || asset.kind !== 'FLOW_KEYFRAME' || asset.rightsId !== rightsId || asset.sha256 !== key.sha256 ||
+      asset.provenance.acquisition !== 'ORCA_WEB' || asset.provenance.sourceRef !== key.sourceRef) return undefined;
+    const file = await repo.assetBytes(a.workspaceId, key.assetId);
+    if (!file || file.bytes.length > MAX_UPLOAD_BYTES || sha256Hex(file.bytes) !== key.sha256) return undefined;
+    return { ...key, reusedFromProjectId: priorId };
+  }
+
+  private async produce(a: Actor, id: string, rightsId: string, dir: string, browser: FlowBrowser, recordedOnly: boolean, reuseProjectId?: string) {
     const statusPath = resolve(dir, 'status.json');
     let sceneId: string | undefined;
     try {
@@ -221,6 +249,17 @@ export class FlowProduction {
         const path = resolve(dir, `${sceneId}.submission.json`);
         const promptHash = sha256Hex(Buffer.from(scene.imagePrompt));
         let submission = await read<Submission>(path);
+        if (submission && submission.promptHash !== promptHash) throw new FlowHold('FLOW_SCENE_MISMATCH');
+        const resultPath = resolve(dir, `${sceneId}.result.json`);
+        const recorded = await read<{ url: string; sha256?: string }>(resultPath);
+        if (recorded && !submission) throw new FlowHold('FLOW_SCENE_MISMATCH');
+        // A workstation may explicitly nominate an earlier project as a source. Preserve the original asset and journal.
+        const reuse = reuseProjectId && !recordedOnly && !recorded
+          ? await this.reusableOriginal(a, id, reuseProjectId, rightsId, sceneId, scene.imagePrompt) : undefined;
+        if (reuse) {
+          await this.ctx.studio.registerFlowKeyframe(a, id, sceneId, reuse, null, async () => {});
+          continue;
+        }
         if (!submission) {
           if (recordedOnly || held) {
             held ??= { state: 'HELD', sceneId, reason: 'FLOW_RECORDED_ONLY' };
@@ -238,9 +277,6 @@ export class FlowProduction {
           try { await browser.submit(ref); }
           catch { throw new FlowHold('FLOW_RESULT_UNKNOWN'); }
         }
-        if (submission.promptHash !== promptHash) throw new FlowHold('FLOW_SCENE_MISMATCH');
-        const resultPath = resolve(dir, `${sceneId}.result.json`);
-        const recorded = await read<{ url: string; sha256?: string }>(resultPath);
         let source: string;
         try {
           source = recorded?.url ?? await this.findImage(browser, scene.imagePrompt, submission.previous, recordedOnly);
@@ -286,8 +322,8 @@ export class FlowProduction {
       const progress = flowKeyframeProgress(pAfter);
       if (progress?.waiting && progress.registered === progress.total) {
         await this.ctx.studio.completeFlowKeyframes(a, id, pAfter.version);
-        if (this.ctx.studio.queue instanceof InMemoryQueue) await this.ctx.studio.drain();
       }
+      if (this.ctx.studio.queue instanceof InMemoryQueue) await this.ctx.studio.drain();
       await replace(statusPath, { state: 'COMPLETE' });
     } catch (e) {
       const reason = e instanceof FlowHold ? e.message : e instanceof DomainError && e.code === 'VALIDATION' ? 'FLOW_IMAGE_INVALID' : 'FLOW_REGISTRATION_HELD';
