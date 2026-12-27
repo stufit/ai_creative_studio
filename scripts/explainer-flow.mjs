@@ -13,9 +13,12 @@
  *   node scripts/explainer-flow.mjs --base http://127.0.0.1:3210 --inbox 호랑이 --angle "호랑이 눈, 무엇이 달라?"
  *     --claim .data/inbox-run/claim-tiger.json [--unbacked .data/inbox-run/claim-tiger-unbacked.json]
  * Use --auto to test automatic preparation from approval and exit before media. Use --hold CODE to expect a hold.
+ * Use --flow-prepare --duration 30 to stop at the Flow image registration screen. Resume the same project through
+ * the upload form with --flow-project ID --flow-files manifest.json (global rightsId, scenes by id with file/sourceRef).
+ * This harness automates only the local studio UI. Flow images are prepared separately in the standard Flow UI.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -35,8 +38,14 @@ const angleTitle = opt('angle', null);
 const claimFile = opt('claim', null);
 const unbackedFile = opt('unbacked', null);
 const automatic = flag('auto');
+const flowPrepare = flag('flow-prepare');
+const flowFiles = opt('flow-files', null);
+const flowProject = opt('flow-project', null);
+const retryFlow = flag('flow-retry');
+const duration = opt('duration', null);
+const flowMode = flowPrepare || flowFiles;
 const expectedHold = opt('hold', null);
-const until = automatic ? '2 ' : null;
+const until = automatic ? '2 ' : flowPrepare ? '3a ' : null;
 const headful = flag('headful');
 mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,13 +53,16 @@ const brief = inboxLabel ? null : (() => { const j = JSON.parse(readFileSync(res
 const t0all = Date.now();
 
 // ------------------------------------------------------------------ chrome + CDP
-const proc = spawn(chrome, [...(headful ? [] : ['--headless=new']), `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'acs-uiflow-profile-'))}`,
+const profileDir = mkdtempSync(join(tmpdir(), 'acs-explainer-flow-profile-'));
+const proc = spawn(chrome, [...(headful ? [] : ['--headless=new']), `--remote-debugging-port=${port}`, `--user-data-dir=${profileDir}`,
   '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--lang=ko-KR', '--autoplay-policy=no-user-gesture-required', 'about:blank'], { stdio: 'ignore' });
+proc.once('exit', () => rmSync(profileDir, { recursive: true, force: true, maxRetries: 2 }));
 async function target() {
   for (let i = 0; i < 50; i++) {
     try { const l = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); const p = l.find((t) => t.type === 'page'); if (p) return p; } catch {}
     await sleep(200);
   }
+  proc.kill();
   throw new Error('chrome did not start');
 }
 const t = await target();
@@ -322,7 +334,7 @@ if (inboxLabel) {
   });
 }
 
-if (!inboxLabel) await step('2 새 영상: 엔터 × 만약에 + 브리프', ['me'], async () => {
+if (!inboxLabel && !flowProject) await step('2 새 영상: 엔터 × 만약에 + 브리프', ['me'], async () => {
   await go('/new');
   // Right after a dev-server start the first click can land before hydration: click until the radio is checked.
   await waitFor('purpose selected', async () => {
@@ -343,6 +355,8 @@ if (!inboxLabel) await step('2 새 영상: 엔터 × 만약에 + 브리프', ['m
   await click('다음');
   await fill('실행 위치', 'LOCAL_ONLY');
   await fill('예산 상한 (원)', '0');
+  if (flowMode) await fill('키프레임 출처', 'MANUAL_UPLOAD');
+  if (duration) await fill('길이 (초)', duration);
   await shot('wizard-run');
   await click('시안 3종 만들기');
   await waitUrl(/^\/new\?group=/);
@@ -351,7 +365,7 @@ if (!inboxLabel) await step('2 새 영상: 엔터 × 만약에 + 브리프', ['m
   S.concepts = true;
 });
 
-if (!inboxLabel) await step('3 시안 선택 → 제작 시작', ['concepts'], async () => {
+if (!inboxLabel && !flowProject) await step('3 시안 선택 → 제작 시작', ['concepts'], async () => {
   await click('이 시안으로 영상 만들기', { near: '시안 A' });
   await waitText('예산 예약하고 생성 시작');
   await click('예산 예약하고 생성 시작');
@@ -362,7 +376,58 @@ if (!inboxLabel) await step('3 시안 선택 → 제작 시작', ['concepts'], a
   return S.projectId;
 });
 
-await step('4 REVIEW_REQUIRED 대기', ['projectId'], async () => {
+if (flowProject) { S.projectId = flowProject; S.startedAt = Date.now(); }
+if (retryFlow) await step('3r Flow 제작 다시 시도', ['projectId'], async () => {
+  await go(`/library/${encodeURIComponent(S.projectId)}/keyframes`);
+  await waitText('제작 다시 시도');
+  await shot('flow-retry');
+  await click('제작 다시 시도');
+});
+if (flowMode) await step('3a Flow 이미지 등록 대기', ['projectId'], async () => {
+  const path = `/v1/projects/${encodeURIComponent(S.projectId)}`;
+  const pending = await waitFor('Flow keyframe wait', async () => {
+    const r = (await apiGet(path)).data;
+    if (/FAILED|BLOCKED|CANCELED/.test(r?.state)) return r;
+    return r?.flowKeyframes?.progress?.waiting ? r : null;
+  }, { timeout: waitMin * 60_000, interval: 3000 });
+  writeFileSync(join(out, 'flow-project.json'), JSON.stringify(pending, null, 2));
+  assert(pending.flowKeyframes?.progress?.waiting, JSON.stringify(pending.stateReasons));
+  await go(`/board?highlight=${encodeURIComponent(S.projectId)}`);
+  await click('Flow 키프레임 등록', { near: pending.summary.title });
+  await waitUrl(/\/keyframes$/);
+  await waitText('프롬프트 복사');
+  await shot('flow-waiting');
+  S.flowWaiting = true;
+  return `${pending.flowKeyframes.scenes.length} scenes`;
+});
+
+if (flowFiles) await step('3b Flow 이미지 등록 및 생성 재개', ['flowWaiting'], async () => {
+  const filePath = resolve(flowFiles);
+  const config = JSON.parse(readFileSync(filePath, 'utf8'));
+  const path = `/v1/projects/${encodeURIComponent(S.projectId)}`;
+  const original = (await apiGet(path)).data;
+  for (const shot of original.flowKeyframes.scenes) {
+    const asset = config.scenes[shot.sceneId];
+    assert(asset, `missing ${shot.sceneId}`);
+    const near = `${shot.sceneId} ·`;
+    await fill('Flow 생성 URL 또는 원본 이미지 ID', asset.sourceRef, { near });
+    await fill('승인된 이미지 권리', asset.rightsId ?? config.rightsId, { near });
+    await upload('Flow 원본 파일', resolve(filePath, '..', asset.file), { near });
+    await click(shot.registration ? '이미지 교체' : '이미지 등록', { near });
+    await waitFor(`registration ${shot.sceneId}`, async () => {
+      const r = (await apiGet(path)).data?.flowKeyframes?.scenes.find((s) => s.sceneId === shot.sceneId)?.registration;
+      return r?.sourceRef === asset.sourceRef ? r : null;
+    });
+  }
+  const after = (await apiGet(path)).data;
+  writeFileSync(join(out, 'flow-registered.json'), JSON.stringify(after.flowKeyframes, null, 2));
+  await shot('flow-registered');
+  await click('등록 완료 및 영상 생성');
+  await waitFor('Flow registration completion', async () => !(await apiGet(path)).data?.flowKeyframes?.progress?.waiting);
+  S.flowSubmitted = true;
+});
+
+await step('4 REVIEW_REQUIRED 대기', flowFiles ? ['projectId', 'flowSubmitted'] : ['projectId'], async () => {
   await shot('board');
   let lastState = '';
   const st = await waitFor('REVIEW_REQUIRED', async () => {

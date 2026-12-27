@@ -1,5 +1,5 @@
 import { API_BASE, ApiError, apiFetch } from './api';
-import type { ApiIssue } from './types';
+import type { ApiIssue, FlowKeyframeRegistration } from './types';
 
 /** Catalog API client (products, assets, rights, brands, claims, candidates, commerce). Server: apps/api/src/platform/catalog. */
 export type AssetOrigin = 'OWN_PHOTO' | 'LICENSED' | 'PROVIDER_REFERENCE';
@@ -82,6 +82,11 @@ export const catalogApi = {
   uploadAsset: (file: Blob, q: { kind: 'PRODUCT_IMAGE' | 'EVIDENCE'; origin?: AssetOrigin; rightsId?: string; filename?: string; angle?: string }) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]);
     return upload<Asset>(`/v1/assets?${p}`, file);
+  },
+  uploadFlowKeyframe: (id: string, sceneId: string, file: File, sourceRef: string, rightsId: string, previousAssetId?: string) => {
+    const q = new URLSearchParams({ sourceRef, rightsId, filename: file.name });
+    if (previousAssetId) q.set('previousAssetId', previousAssetId);
+    return upload<FlowKeyframeRegistration>(`/v1/projects/${enc(id)}/scenes/${enc(sceneId)}/flow-keyframe?${q}`, file);
   },
   assetUrl: (id: string) => `${API_BASE}/v1/assets/${enc(id)}/content`,
 

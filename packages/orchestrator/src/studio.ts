@@ -4,13 +4,14 @@ import {
   type AdminAuthorization, type AuthorizationKind, type Capability, DomainError, type GenerationProvider, PLATFORMS, type Platform, type ProjectRequest,
   activeAuthorization, canTransition, hashJson, isBlocked, parseProjectRequest,
 } from '@acs/contracts';
-import { POLICY_VERSION, approvalBindingHash, platformIssues } from '@acs/compliance';
-import { type FxSnapshot, type ModelRegistry, route, usdMicrosToKrw } from '@acs/providers';
+import { POLICY_VERSION, approvalBindingHash, platformIssues, rightsIssues } from '@acs/compliance';
+import { type FxSnapshot, type ModelRegistry, localArtifactPath, route, usdMicrosToKrw } from '@acs/providers';
 import { MockRenderer, type Renderer } from '@acs/render';
 import { type WorkflowTemplate, compilePlan } from '@acs/workflows';
 import { Semaphore } from './budget';
-import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, InMemoryStore, type ProjectRecord, type PublishJob, type RenderCause, type RenderRecord } from './domain';
+import { type Actor, type Approval, type ClientReviewDecision, type ClientReviewLink, type FlowKeyframe, InMemoryStore, type MediaRef, type ProjectRecord, type PublishJob, type RenderCause, type RenderRecord } from './domain';
 import { Engine } from './engine';
+import { EXPLAINER, flowKeyframeProgress, flowKeyframeScenes } from './explainer';
 import { type ExtraWrite, InMemoryPersistence, type Persistence, type UnitOfWork, type UnitScope } from './persistence';
 import { type PollPolicyResolver, abandonsUnit } from './polling';
 import { InMemoryQueue, type JobQueue, type QueueJob } from './queue';
@@ -54,6 +55,8 @@ export class Studio {
   /** Process-wide: local GPU work is serialized no matter which unit of work asks for it. */
   readonly localGpu = new Semaphore(1);
   private readonly persistence: Persistence;
+  /** The in-memory store has no database lease to serialize upload and completion. */
+  private readonly flowWrites = new Semaphore(1);
   private readonly memory?: { store: InMemoryStore; engine: Engine };
   private readonly now: () => Date;
   private publisher?: Publisher;
@@ -249,6 +252,66 @@ export class Studio {
     return { projectId: p.id, accepted: true, duplicate: false };
   }
 
+  /** The caller persists the asset row inside the same transaction as this scene binding. */
+  async registerFlowKeyframe(actor: Actor, projectId: string, sceneId: string,
+    keyframe: FlowKeyframe, previousAssetId: string | null, persist: ExtraWrite): Promise<FlowKeyframe> {
+    const register = () => this.transaction({ workspaceId: actor.workspaceId, projectId, exclusive: true }, (stage) => {
+      return this.work({ workspaceId: actor.workspaceId, projectId, exclusive: true }, async (c) => {
+        this.requireRole(c, actor, OPERATORS);
+        const p = this.project(c, actor, projectId);
+        if (!flowKeyframeScenes(p).some((s) => s.sceneId === sceneId)) throw new DomainError('NOT_FOUND', 'Flow 장면을 찾을 수 없습니다.');
+        const st = p.scenes[sceneId]!;
+        const old = st.flowKeyframe;
+        if (old?.sha256 === keyframe.sha256 && old.rightsId === keyframe.rightsId && old.sourceRef === keyframe.sourceRef) return old;
+        if (!flowKeyframeProgress(p)?.waiting || (old?.assetId ?? null) !== previousAssetId) {
+          throw new DomainError('CONFLICT', '장면이 변경되었습니다. 새로 고친 뒤 다시 등록하세요.');
+        }
+        const rights = c.store.scoped(c.store.rights, p.workspaceId, keyframe.rightsId);
+        if (!rights) throw new DomainError('NOT_FOUND', '권리 기록을 찾을 수 없습니다.');
+        const codes = rightsIssues(rights, { commercial: false, externalTransfer: false, now: this.now() });
+        if (codes.length) throw new DomainError('CONFLICT', '생성 처리가 허용된 승인 권리가 필요합니다.', codes.map((message) => ({ path: 'rightsId', message })));
+        // In memory there is no rollback; register before applying the new binding.
+        if (this.memory) {
+          await persist(undefined);
+          if (!flowKeyframeProgress(p)?.waiting || (st.flowKeyframe?.assetId ?? null) !== previousAssetId) {
+            throw new DomainError('CONFLICT', '장면이 변경되었습니다. 새로 고친 뒤 다시 등록하세요.');
+          }
+        } else stage(persist);
+        if (old) c.engine.resetScene(p, sceneId);
+        st.flowKeyframe = keyframe;
+        p.version += 1;
+        p.updatedAt = this.now().toISOString();
+        this.audit(c, actor, 'scene.flow_keyframe.registered', p.id, { sceneId, ...keyframe, previousAssetId });
+        return keyframe;
+      });
+    });
+    return this.memory ? this.flowWrites.run(register) : register();
+  }
+
+  async completeFlowKeyframes(actor: Actor, projectId: string, version: number): Promise<{ duplicate: boolean }> {
+    const complete = () => this.work({ workspaceId: actor.workspaceId, projectId, exclusive: true }, (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      const progress = flowKeyframeProgress(p);
+      const node = p.plan?.nodes.find((n) => n.key === 'generate');
+      if (p.explainer?.flowCompletedVersions?.includes(version)) return { duplicate: true };
+      if (!progress?.waiting || progress.registered !== progress.total || p.version !== version) {
+        throw new DomainError('CONFLICT', '현재 장면 목록을 확인하고 누락되거나 반려된 이미지를 다시 등록하세요.');
+      }
+      p.explainer = { ...p.explainer, flowCompletedVersions: [...(p.explainer?.flowCompletedVersions ?? []), version] };
+      node!.status = 'PENDING';
+      node!.detail = undefined;
+      p.version += 1;
+      p.updatedAt = this.now().toISOString();
+      this.audit(c, actor, 'project.flow_keyframes.completed', p.id, { version });
+      this.emitAdvance(c, p);
+      return { duplicate: false };
+    });
+    const out = await (this.memory ? this.flowWrites.run(complete) : complete());
+    await this.relayOutbox();
+    return out;
+  }
+
   // ---------------------------------------------------------------- outbox → queue → engine
   private emitAdvance(c: Ctx, p: { id: string; workspaceId: string }): void {
     c.store.outbox.push({ id: randomUUID(), type: 'project.advance', workspaceId: p.workspaceId, projectId: p.id });
@@ -323,6 +386,10 @@ export class Studio {
     if (p.state !== 'REVIEW_REQUIRED') throw new DomainError('CONFLICT', `Project in state ${p.state} is not awaiting review`);
     if (input.renderId !== p.renderId) throw new DomainError('CONFLICT', 'Only the current render can be approved');
     for (const ch of input.channelIds) if (!c.store.scoped(c.store.channels, p.workspaceId, ch)) throw new DomainError('NOT_FOUND', 'Channel not found');
+    if (p.request.input.keyframeSource === 'MANUAL_UPLOAD') {
+      const preflight = c.engine.preflight(p);
+      if (preflight) throw new DomainError('CONFLICT', 'Flow 원본의 권리 승인을 확인하세요.', preflight[1].map((message) => ({ path: 'rightsId', message })));
+    }
     // Hard block (user decision 2026-12-13): every rights record the project relies on must allow every chosen platform.
     const notAllowed = c.engine.platformGate(p, input.channelIds);
     if (notAllowed.length) {
@@ -408,6 +475,85 @@ export class Studio {
     this.audit(c, actor, feedback ? 'scene.feedback.regenerate' : 'scene.regenerate', p.id, { sceneIds, cause: opts.cause ?? null, revokedApprovalIds });
     this.emitAdvance(c, p);
     return { sceneIds, revokedApprovalIds, version: p.version };
+  }
+
+  /** Trusted local maintenance entry point for a verified replacement clip and narration set. */
+  async reviseLocalExplainer(actor: Actor, projectId: string, input: {
+    expect: { version: number; renderId: string };
+    clip: { sceneId: string; media: MediaRef; flowSha256: string; check: string };
+    takes: Record<string, { media: MediaRef; durationMs: number; lineCheck: NonNullable<ProjectRecord['scenes'][string]['lineCheck']> }>;
+  }): Promise<RenderRecord> {
+    if (!this.durable) throw new Error('Local explainer revisions require transactional persistence');
+    const scope = { workspaceId: actor.workspaceId, projectId, exclusive: true };
+    return this.transaction(scope, () => this.work(scope, async (c) => {
+      this.requireRole(c, actor, OPERATORS);
+      const p = this.project(c, actor, projectId);
+      if (p.version !== input.expect.version || p.renderId !== input.expect.renderId) {
+        throw new DomainError('CONFLICT', 'The project changed since the previous render was inspected', [], 'STALE_PREVIEW');
+      }
+      const previous = c.store.renders.get(input.expect.renderId);
+      if (p.request.executionMode !== 'LOCAL_ONLY' || p.request.input.keyframeSource !== 'MANUAL_UPLOAD'
+        || p.request.format !== 'WHAT_IF' || !p.request.input.topicBrief || !p.plan || !p.storyboard
+        || !previous?.editSpec.beat || previous.output.mock
+        || !['REVIEW_REQUIRED', 'APPROVED', 'SCHEDULED'].includes(p.state)) {
+        throw new DomainError('CONFLICT', 'Expected a completed local Flow explainer');
+      }
+      const preflight = c.engine.preflight(p);
+      if (preflight) throw new DomainError('CONFLICT', preflight[1].join(', '), [], preflight[0]);
+      const clip = p.scenes[input.clip.sceneId];
+      const shot = previous.editSpec.beat.shots.find((s) => s.sceneId === input.clip.sceneId);
+      if (!clip || clip.composite || shot?.kind !== 'clip' || clip.flowKeyframe?.sha256 !== input.clip.flowSha256 || !input.clip.check.trim()
+        || !Object.values(p.scenes).every((scene) => scene.qa?.passed)) {
+        throw new DomainError('CONFLICT', 'Expected checked scenes and the matching original Flow keyframe');
+      }
+      const verifyRef = (media: MediaRef, ext: 'mp4' | 'wav') => {
+        localArtifactPath('.', media.uri);
+        if (!media.uri.endsWith('.' + ext) || !/^[a-f0-9]{64}$/.test(media.sha256) || !media.modelKey) {
+          throw new DomainError('VALIDATION', 'Expected a local artifact with a SHA-256 and provenance');
+        }
+      };
+      verifyRef(input.clip.media, 'mp4');
+      const lines = previous.editSpec.beat.lines;
+      if (Object.keys(input.takes).length !== lines.length) throw new DomainError('VALIDATION', 'Expected one take per line');
+      for (const [index, line] of lines.entries()) {
+        const take = input.takes[line.sceneId];
+        const endMs = lines[index + 1]?.atMs ?? p.storyboard.durationMs;
+        if (!take?.lineCheck.passed || !(take.lineCheck.cer >= 0 && take.lineCheck.cer <= EXPLAINER.ttsMaxCer)
+          || !Number.isSafeInteger(take.durationMs) || take.durationMs < 1 || line.atMs + take.durationMs > endMs) {
+          throw new DomainError('VALIDATION', `Narration must pass transcription and fit its slot: ${line.sceneId}`);
+        }
+        verifyRef(take.media, 'wav');
+      }
+
+      const oldClipSha256 = clip.media?.sha256;
+      clip.media = input.clip.media;
+      clip.humanDirection = undefined;
+      clip.qaRetryIssues = undefined;
+      clip.qa = { passed: true, score: null, hardFails: [] };
+      clip.checkModelKey = input.clip.check;
+      clip.subjectModelKey = undefined;
+      for (const line of lines) {
+        const scene = p.scenes[line.sceneId]!;
+        const take = input.takes[line.sceneId]!;
+        scene.audio = take.media;
+        scene.takeMs = take.durationMs;
+        scene.lineCheck = take.lineCheck;
+      }
+      this.revokeApprovals(c, p, 'LOCAL_MEDIA_REVISED');
+      if (p.state === 'SCHEDULED') c.engine.setState(p, 'REVIEW_REQUIRED', ['LOCAL_MEDIA_REVISED']);
+      p.nextRenderCause = 'HUMAN_FEEDBACK';
+      c.engine.setState(p, 'GENERATING', ['LOCAL_MEDIA_REVISED']);
+      c.engine.reopen(p, ['render', 'final_qa', 'approval']);
+      this.audit(c, actor, 'explainer.media.revised', p.id, {
+        sceneId: clip.sceneId, oldClipSha256, clip: input.clip, takes: input.takes, parentRenderId: previous.id,
+      });
+      while (await c.engine.advance(p.id)) { /* Run only the reopened render and review nodes. */ }
+      const revised = c.store.renders.get(p.renderId!);
+      if (!revised || revised.output.mock || revised.parentRenderId !== previous.id || !p.finalQa?.passed || p.state !== 'REVIEW_REQUIRED') {
+        throw new Error(`Explainer revision failed: ${p.stateReasons.join(', ')}`);
+      }
+      return revised;
+    }));
   }
 
   /**

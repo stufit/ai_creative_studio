@@ -74,6 +74,8 @@ export function explainerView(i: ProjectInspection) {
         sources: (beat?.sourceRefs ?? []).map((r) => sources[r - 1]).filter(Boolean),
         media: st?.fallback ? 'KEN_BURNS' : st?.media ? (st.media.sha256 === st.keyframe?.sha256 ? 'STILL' : 'CLIP') : null,
         fallback: st?.fallback ? { codes: st.fallback.codes, generationNo: st.fallback.generationNo } : null,
+        keyframeModel: st?.keyframe?.modelKey ?? null, clipModel: st?.media?.modelKey ?? null,
+        flowKeyframe: st?.flowKeyframe ?? null,
         keyframeCheck: st?.keyframeCheck ? { passed: st.keyframeCheck.passed, codes: st.keyframeCheck.codes, seed: st.keyframeCheck.seed, subjectChecked: !!st.keyframeCheck.subjectModelKey } : null,
         clipCheck: st?.qa ? { passed: st.qa.passed, codes: st.qa.hardFails } : null,
         generationNo: st?.generationNo ?? 0,

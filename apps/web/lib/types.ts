@@ -16,7 +16,16 @@ export interface ProjectSummary {
   renderId: string | null; approvedRenderId: string | null; createdAt: string; updatedAt: string;
 }
 
+export interface FlowKeyframeRegistration {
+  assetId: string; sha256: string; mime: string; rightsId: string; sourceRef: string; filename: string | null;
+}
+export interface FlowKeyframeProgress { waiting: boolean; registered: number; total: number }
+export interface FlowKeyframeScene {
+  sceneId: string; imagePrompt: string; registration: FlowKeyframeRegistration | null;
+  check: { passed: boolean; codes: string[] } | null;
+}
 export interface ProjectDetail {
+  flowKeyframes?: { model: string; progress: FlowKeyframeProgress | null; scenes: FlowKeyframeScene[] } | null;
   id: string; state: string; stateReasons: string[]; version: number; purpose: string; format: string; executionMode: string;
   renderId: string | null; approvedRenderId: string | null;
   nodes: { key: string; status: string; detail?: string }[];

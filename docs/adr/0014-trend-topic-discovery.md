@@ -306,7 +306,7 @@ PR #7(`stufit/feat-narrated-explainer`)이 TT-09·TT-10·TT-14를 로컬로 구�
 - **사실 게이트**: 엔진이 대본 전에 주장 판정 모델(`qwen35.9b.mlx.judge`, enum 응답)로 각 주장이 발췌에 있는지 다시 본다. SUPPORTED가 아니면 `BLOCKED_POLICY FACT_REVIEW_REQUIRED`. 대본 뒤에는 문장 판정(사실·문법 enum)과 한국어 규칙을 본다. 출처 텍스트는 판정 모델에만 가고 대본 프롬프트에는 들어가지 않는다. 검수 화면은 역사·신화(또는 발췌 없는 주제)에 "사실 확인" 체크를 요구한다(없으면 409 `FACT_CHECK_REQUIRED`).
 - **형식 골격**: 25초 5비트 대신 20~30초(기본 25) 6~9비트. 엔진이 비트마다 숏(구도·카메라 움직임)을 정하고 키프레임은 로컬 FLUX(`flux2.klein4b.mlx`)다.
 - **모션**: §8 표의 "정지 이미지 패닝·줌 기본, LTX는 빈 장소 샷 1개 이하, 사람·동물은 LTX 금지"와 달리 작업 지시대로 **비트마다 LTX Q8 클립**을 만들고, 클립 검사가 실패한 비트만 켄 번스로 대체한다. 주인공 동물은 종 검사(`qwen35.9b.mlx.quality`, `SUBJECT_MISMATCH`)로 확인한다. claim의 주인공은 동물 `{ko,en}`이다.
-- **수동 Flow 업로드**: 카테고리별 `keyframeSource=MANUAL_UPLOAD`는 아직 없다(모든 카테고리가 로컬 FLUX).
+- **수동 Flow 업로드**: PR #7에서는 모든 카테고리가 로컬 FLUX였다. 이후 설명형 프로젝트의 제작 위저드에서 `MANUAL_UPLOAD`를 고를 수 있다. 기본값은 계속 로컬 FLUX다. [수동 키프레임 작업 흐름](../SCENE_QUALITY.md#google-flow-수동-키프레임)
 - **생성 상한**: 기본 2(`ACS_TOPIC_DAILY_GENERATIONS`는 시험 스택용). 키프레임·클립 작업(`IMAGE_GENERATE`·`IMAGE_EDIT`·`IMAGE_TO_VIDEO`·`MOTION_TRANSFER`)을 하나도 시작하지 않고 `FAILED`/`BLOCKED_*`로 끝난 claim은 세지 않는다(소유자 결정 2026-12-14).
 - **소스**: YouTube Data API 하나만(TT-08 일부). 나머지 소스·Wikidata 게이트·원격 `TOPIC_ANGLE`은 후속이다. 상세는 [TREND_TOPICS_YOUTUBE](../TREND_TOPICS_YOUTUBE.md), [SCENE_QUALITY](../SCENE_QUALITY.md) "설명형 쇼츠".
 

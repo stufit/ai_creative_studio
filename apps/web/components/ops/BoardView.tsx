@@ -91,7 +91,8 @@ export function BoardView() {
         <Chip title={EXECUTION_LABEL[c.executionMode]}>{LOCATION_LABEL[c.location]}</Chip>
         {c.state !== 'REVIEW_REQUIRED' && <Badge tone={stateTone(c.state)}>{STATE_LABEL[c.state] ?? c.state}</Badge>}
       </span>
-      {c.progress && c.column === 'GENERATING' && (
+      {c.flowKeyframes?.waiting && <span>Flow 이미지 등록 {c.flowKeyframes.registered}/{c.flowKeyframes.total}</span>}
+      {!c.flowKeyframes?.waiting && c.progress && c.column === 'GENERATING' && (
         <>
           <span>장면 {c.progress.done}/{c.progress.total} 생성{c.node ? ` · ${c.node}` : ''}</span>
           <div className={s.bar} role="progressbar" aria-valuemin={0} aria-valuemax={c.progress.total} aria-valuenow={c.progress.done}>
@@ -103,7 +104,9 @@ export function BoardView() {
       <span className="muted" title="예약(실제 사용) / 상한">비용 {krw(c.cost.committedKrw)} / {krw(c.cost.maxCostKrw)}</span>
       <span className={s.cardActions}>
         {c.column === 'REVIEW' && <Link className="btn btn--secondary btn--sm" href={`/review/${c.id}`}>검수 열기</Link>}
-        <Link className="btn btn--ghost btn--sm" href={`/library/${c.id}`}>상세</Link>
+        {c.flowKeyframes?.waiting
+          ? <Link className="btn btn--secondary btn--sm" href={`/library/${c.id}/keyframes`}>Flow 키프레임 등록</Link>
+          : <Link className="btn btn--ghost btn--sm" href={`/library/${c.id}`}>상세</Link>}
         {canCancel && c.state !== 'CANCEL_REQUESTED' && !['PUBLISHED', 'PARTIALLY_PUBLISHED', 'PUBLISHING'].includes(c.state) && (
           <Button size="sm" variant="ghost" onClick={() => { setCancelError(null); setCancelTarget(c); }}>취소</Button>
         )}
@@ -190,7 +193,7 @@ export function BoardView() {
                   <strong className={s.grow}>{c.title ?? c.topic ?? '제목 없음'}</strong>
                   <Badge tone="danger">{c.state}</Badge>
                   <span className="muted">{c.stateReasons.join(', ') || STATE_LABEL[c.state]}</span>
-                  <Link className="btn btn--secondary btn--sm" href={`/library/${c.id}`}>사유 확인</Link>
+                  <Link className="btn btn--secondary btn--sm" href={`/library/${c.id}${c.flowKeyframes ? '/keyframes' : ''}`}>사유 확인</Link>
                   {canCancel && <Button size="sm" variant="ghost" onClick={() => { setCancelError(null); setCancelTarget(c); }}>취소</Button>}
                 </div>
               ))}

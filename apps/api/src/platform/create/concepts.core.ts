@@ -98,7 +98,7 @@ export async function buildRequest(ctx: PlatformContext, actor: Actor, raw: unkn
       const voiceProfileId = optStr(inp.voiceProfileId) ?? EXPLAINER.voice.voiceProfileId;
       if (!(EXPLAINER.voice.voices as readonly string[]).includes(voiceProfileId)) issues.push({ path: 'input.voiceProfileId', message: 'not a voice of the narrated explainer' });
       for (const code of briefIssues(parsed.data, { durationSec, language: optStr(b.language) ?? 'ko-KR' })) issues.push({ path: 'input.topicBrief', message: code });
-      Object.assign(input, { topicBrief: parsed.data, voiceProfileId });
+      Object.assign(input, { topicBrief: parsed.data, voiceProfileId, keyframeSource: inp.keyframeSource });
     }
   }
   if (issues.length) vErr(issues);
@@ -219,7 +219,7 @@ export function conceptView(d: ConceptDraft) {
     id: d.id, groupId: d.groupId, position: d.position, purpose: d.purpose, format: d.format, style: d.style, state: d.state,
     selectedProjectId: d.selectedProjectId, automationRuleId: d.automationRuleId, productVersionId: d.productVersionId, campaignId: d.campaignId,
     script: d.scriptJson as unknown as ConceptScript, estimate: d.estimateJson as unknown as ConceptEstimate, modelRef: d.modelRef,
-    request: { executionMode: r.executionMode, durationSec: r.durationSec, maxCostKrw: r.maxCostKrw, productRenderMode: r.input.productRenderMode ?? null, topic: r.input.topic, adRecipeId: r.input.adRecipeId ?? null, voiceProfileId: r.input.voiceProfileId ?? null, topicBrief: r.input.topicBrief ?? null },
+    request: { executionMode: r.executionMode, durationSec: r.durationSec, maxCostKrw: r.maxCostKrw, productRenderMode: r.input.productRenderMode ?? null, topic: r.input.topic, adRecipeId: r.input.adRecipeId ?? null, voiceProfileId: r.input.voiceProfileId ?? null, topicBrief: r.input.topicBrief ?? null, keyframeSource: r.input.keyframeSource ?? null },
     createdBy: d.createdBy, createdAt: d.createdAt.toISOString(), updatedAt: d.updatedAt.toISOString(),
   };
 }

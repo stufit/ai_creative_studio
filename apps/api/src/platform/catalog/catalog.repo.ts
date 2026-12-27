@@ -68,7 +68,7 @@ export interface CatalogRepo {
   createRights(ws: string, r: NewRights): Promise<RightsView>;
   reviewRights(ws: string, id: string, status: 'APPROVED' | 'REJECTED', reviewerId: string, at: Date): Promise<RightsView>;
 
-  createAsset(ws: string, a: NewAsset, at: Date): Promise<AssetView>;
+  createAsset(ws: string, a: NewAsset, at: Date, registration?: { id: string; tx?: Prisma.TransactionClient }): Promise<AssetView>;
   getAsset(ws: string, id: string): Promise<AssetView | undefined>;
   assetBytes(ws: string, id: string): Promise<{ mime: string; bytes: Uint8Array } | undefined>;
 
@@ -173,8 +173,8 @@ export class MemoryCatalogRepo implements CatalogRepo {
   }
 
   // ---------------------------------------------------------------- assets
-  async createAsset(ws: string, a: NewAsset, at: Date) {
-    const id = randomUUID(), bytes = new Uint8Array(a.bytes), sha256 = sha(bytes);
+  async createAsset(ws: string, a: NewAsset, at: Date, registration?: { id: string; tx?: Prisma.TransactionClient }) {
+    const id = registration?.id ?? randomUUID(), bytes = new Uint8Array(a.bytes), sha256 = sha(bytes);
     if (a.origin === 'PROVIDER_REFERENCE') this.x.providerRefs.set(id, { workspaceId: ws, mime: a.mime, bytes, sha256 });
     else this.s.assets.set(id, { id, workspaceId: ws, kind: a.kind, mime: a.mime, sha256, bytes, rightsId: a.rightsId ?? '' });
     this.x.assets.set(id, { origin: a.origin, filename: a.filename, provenance: a.provenance, createdAt: at.toISOString(), size: bytes.length });
@@ -435,12 +435,12 @@ export class PrismaCatalogRepo implements CatalogRepo {
       filename: typeof prov.filename === 'string' ? prov.filename : null, provenance: prov, createdAt: iso(a.createdAt),
     };
   }
-  async createAsset(ws: string, a: NewAsset, at: Date) {
+  async createAsset(ws: string, a: NewAsset, at: Date, registration?: { id: string; tx?: Prisma.TransactionClient }) {
     const writer = this.blobs as (AssetBlobStore & { write?: (key: string, b: Uint8Array) => Promise<void> }) | undefined;
     if (!writer?.write) throw new DomainError('UNSUPPORTED', 'Asset storage is not writable in this deployment');
-    const id = randomUUID(), bytes = new Uint8Array(a.bytes), key = `uploads/${ws}/${id}`;
+    const id = registration?.id ?? randomUUID(), bytes = new Uint8Array(a.bytes), key = `uploads/${ws}/${id}`;
     await writer.write(key, bytes);
-    const row = await this.db.asset.create({ data: {
+    const row = await (registration?.tx ?? this.db).asset.create({ data: {
       id, workspaceId: ws, key, kind: a.kind, mime: a.mime, sha256: sha(bytes), bytes: BigInt(bytes.length),
       provenanceJson: json({ ...a.provenance, origin: a.origin, filename: a.filename }), finalizedAt: at,
       // A provider reference carries no rights: the Studio's rights gate refuses it anywhere it could be an input.

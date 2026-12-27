@@ -219,6 +219,7 @@
           "minLength": 1,
           "maxLength": 128
         },
+        "keyframeSource": { "enum": ["LOCAL_FLUX", "MANUAL_UPLOAD"] },
         "topicBrief": {
           "$ref": "#/$defs/topicBrief"
         }
@@ -247,6 +248,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AI Creative Studio v2.1 project",
   "allOf": [
+    {
+      "if": { "not": { "properties": { "purpose": { "const": "ENTERTAINMENT" }, "format": { "const": "WHAT_IF" } } } },
+      "then": { "properties": { "input": { "not": { "required": ["keyframeSource"] } } } }
+    },
+    {
+      "if": { "properties": { "input": { "required": ["keyframeSource"], "properties": { "keyframeSource": { "const": "MANUAL_UPLOAD" } } } } },
+      "then": { "properties": { "executionMode": { "const": "LOCAL_ONLY" } } }
+    },
     {
       "if": {
         "properties": {

@@ -1,5 +1,8 @@
-import { DomainError, PLATFORMS, PRODUCT_CATEGORIES, type ProductCategory } from '@acs/contracts';
-import type { Actor } from '@acs/orchestrator';
+import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
+import type { Prisma } from '@acs/db';
+import { sha256Hex, DomainError, PLATFORMS, PRODUCT_CATEGORIES, type ProductCategory } from '@acs/contracts';
+import { FLOW_IMAGE_MODEL, type Actor } from '@acs/orchestrator';
 import { isUuid } from '@acs/persistence';
 import { OPERATORS, type PlatformContext, READERS, fail, oneOf, optDate, str } from '../context';
 import { notify } from '../notifications/notify';
@@ -106,6 +109,38 @@ export class CatalogService {
       kind, origin, mime, bytes, rightsId, filename: safeFilename(q.filename),
       provenance: { source: 'UPLOAD', uploadedBy: a.userId, ...(q.angle ? { angle: oneOf(q.angle, ANGLES, 'angle') } : {}) },
     }, this.now());
+  }
+  async uploadFlowKeyframe(a: Actor, projectId: string, sceneId: string, q: Record<string, unknown>, bytes: Buffer) {
+    await this.ctx.requireRole(a, OPERATORS);
+    const mime = sniff(bytes) ?? fail('file', 'PNG, JPEG, WebP 이미지가 필요합니다.');
+    if (!IMAGE_MIMES.includes(mime)) fail('file', 'PNG, JPEG, WebP 이미지가 필요합니다.');
+    const sourceRef = str(q.sourceRef, 'sourceRef', 500);
+    if (!/^[A-Za-z0-9_-]{6,128}$/.test(sourceRef)) {
+      const url = URL.parse(sourceRef);
+      if (!url || url.protocol !== 'https:' || url.username || url.password || url.port ||
+        !(url.hostname === 'flow.google.com' || (url.hostname === 'labs.google' && url.pathname.startsWith('/fx/')))) {
+        fail('sourceRef', 'Google Flow의 생성 URL 또는 원본 이미지 ID가 필요합니다.');
+      }
+    }
+    try {
+      const image = sharp(bytes, { limitInputPixels: 24_000_000, failOn: 'warning' });
+      const info = await image.metadata();
+      const { width, height } = info.autoOrient;
+      if ((info.pages ?? 1) !== 1 || Math.abs(width / height / (9 / 16) - 1) > 0.03) throw new Error('Aspect ratio');
+      await image.raw().toBuffer();
+    } catch {
+      fail('file', '읽을 수 있는 9:16 세로 이미지 한 장이 필요합니다.');
+    }
+    const rightsId = str(q.rightsId, 'rightsId', 128);
+    const previousAssetId = q.previousAssetId ? str(q.previousAssetId, 'previousAssetId', 128) : null;
+    const filename = safeFilename(q.filename);
+    const keyframe = { assetId: randomUUID(), sha256: sha256Hex(bytes), mime, rightsId, sourceRef, filename };
+    return this.ctx.studio.registerFlowKeyframe(a, projectId, sceneId, keyframe, previousAssetId, async (tx) => {
+      await this.repo.createAsset(a.workspaceId, {
+        kind: 'FLOW_KEYFRAME', origin: null, mime, bytes, rightsId, filename,
+        provenance: { source: 'GOOGLE_FLOW', model: FLOW_IMAGE_MODEL, sourceRef, uploadedBy: a.userId, projectId, sceneId },
+      }, this.now(), { id: keyframe.assetId, tx: tx as Prisma.TransactionClient | undefined });
+    });
   }
   async assetContent(a: Actor, id: string) {
     await this.ctx.requireRole(a, READERS);

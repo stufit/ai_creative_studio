@@ -38,6 +38,7 @@ export const projectInputSchema = z.object({
   voiceProfileId: id.optional(),
   /** v2.1: script brief (topic-brief/v1) of an ENTERTAINMENT × WHAT_IF narrated explainer; required for, and only for, WHAT_IF. */
   topicBrief: topicBriefSchema.optional(),
+  keyframeSource: z.enum(['LOCAL_FLUX', 'MANUAL_UPLOAD']).optional(),
 }).strict();
 
 function unique(a: string[]): boolean { return new Set(a).size === a.length; }
@@ -86,6 +87,10 @@ export const projectRequestSchema = z.object({
   if (p.format === 'UGC') need('presenterType', 'format=UGC');
   if (p.format === 'WHAT_IF') need('topicBrief', 'format=WHAT_IF');
   else forbid('topicBrief', `format=${p.format}`);
+  if (p.format !== 'WHAT_IF' || p.purpose !== 'ENTERTAINMENT') forbid('keyframeSource', 'outside narrated explainers');
+  if (p.input.keyframeSource === 'MANUAL_UPLOAD' && p.executionMode !== 'LOCAL_ONLY') {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['executionMode'], message: 'Flow uploads require LOCAL_ONLY' });
+  }
   if (p.executionMode !== 'HYBRID' && p.allowCloudFallback) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['allowCloudFallback'], message: `must be false when executionMode=${p.executionMode}` });
   }

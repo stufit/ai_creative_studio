@@ -1,4 +1,4 @@
-import type { Actor, ProjectRecord } from '@acs/orchestrator';
+import { flowKeyframeProgress, type Actor, type ProjectRecord } from '@acs/orchestrator';
 import type { PlatformContext } from '../context';
 import { commissionTotals } from '../growth/metrics';
 import { notify } from '../notifications/notify';
@@ -62,6 +62,7 @@ function currentNode(p: ProjectRecord): string | null {
 export interface BoardCard {
   id: string; title: string | null; topic: string | null; purpose: string; format: string; state: string; stateReasons: string[];
   column: BoardColumn; executionMode: string; location: 'LOCAL' | 'CLOUD' | 'HYBRID'; node: string | null;
+  flowKeyframes?: ReturnType<typeof flowKeyframeProgress>;
   progress: { done: number; total: number } | null; createdAt: string; updatedAt: string;
   /** Seconds since creation / since the last state change. */
   elapsedSec: number; inStateSec: number; cost: CostView; renderId: string | null;
@@ -72,7 +73,7 @@ export function cardOf(p: ProjectRecord, now: Date, cost: CostView): BoardCard {
   return {
     id: p.id, title: title(p), topic: p.request.input.topic ?? null, purpose: p.request.purpose, format: p.request.format, state: p.state,
     stateReasons: [...p.stateReasons], column: boardColumn(p.state), executionMode: mode,
-    location: mode === 'LOCAL_ONLY' ? 'LOCAL' : mode === 'CLOUD_ONLY' ? 'CLOUD' : 'HYBRID', node: currentNode(p), progress: progress(p),
+    location: mode === 'LOCAL_ONLY' ? 'LOCAL' : mode === 'CLOUD_ONLY' ? 'CLOUD' : 'HYBRID', node: currentNode(p), progress: progress(p), flowKeyframes: flowKeyframeProgress(p),
     createdAt: p.createdAt, updatedAt: p.updatedAt,
     elapsedSec: Math.max(0, Math.round((now.getTime() - ms(p.createdAt)) / 1000)),
     inStateSec: Math.max(0, Math.round((now.getTime() - ms(p.updatedAt)) / 1000)),
@@ -136,7 +137,7 @@ async function workerJob(ctx: PlatformContext, externalId: string | undefined): 
 export async function localQueue(ctx: PlatformContext, actor: Actor, projects?: ProjectRecord[]) {
   const now = ctx.now();
   const list = projects ?? await ctx.studio.listProjects(actor);
-  const local = list.filter((p) => boardColumn(p.state) === 'GENERATING' && LOCAL_MODES.includes(p.request.executionMode))
+  const local = list.filter((p) => boardColumn(p.state) === 'GENERATING' && LOCAL_MODES.includes(p.request.executionMode) && !flowKeyframeProgress(p)?.waiting)
     .sort((a, b) => ms(a.updatedAt) - ms(b.updatedAt));
   const running: {
     projectId: string; title: string | null; sceneId: string | null; modelKey: string; startedAt: string | null; elapsedSec: number | null;

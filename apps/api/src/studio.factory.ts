@@ -7,7 +7,7 @@ import { type AssetBlobStore, LocalAssetStore, PrismaPersistence, seedDemoDataba
 import {
   LocalWorkerClient, LocalWorkerProvider, type ModelEntry, type ResolveInput, type ResolvedInput, createMockProviders, extForInput, loadRegistryFile,
   LOCAL_ARTIFACT_SCHEME, localArtifactPath,
-  localWorkerDirs, localWorkerRegistryEntries, mockRegistryEntries, withLocalWorkerEntries,
+  localWorkerDirs, localWorkerRegistryEntries, stageInputFile, mockRegistryEntries, withLocalWorkerEntries,
 } from '@acs/providers';
 import { FfmpegRenderer, MockRenderer, mockVideoWriter } from '@acs/render';
 import { loadTemplateFile } from '@acs/workflows';
@@ -180,7 +180,7 @@ export function renderDirFromEnv(env: NodeJS.ProcessEnv = process.env): string |
  * ACS_ALLOW_PAID_PROVIDERS is read but no paid adapter is registered, so it cannot enable a paid call yet.
  * Without `persistence` the store is in-memory (single process); with it, state lives in PostgreSQL.
  */
-export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQueue, persistence?: Persistence, local?: LocalInference): Studio {
+export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQueue, persistence?: Persistence, local?: LocalInference, durableInput?: ResolveInput): Studio {
   const now = () => new Date();
   const allowMock = env.ACS_ALLOW_MOCK_PROVIDERS === 'true';
   let registry = loadRegistryFile(env.ACS_MODEL_REGISTRY ?? resolve(ROOT, 'model-registry.example.json'), allowMock ? mockRegistryEntries(now()) : []);
@@ -202,7 +202,17 @@ export function createStudio(env: NodeJS.ProcessEnv = process.env, queue?: JobQu
   const dirs = localWorkerDirs(env);
   const renderDir = renderDirFromEnv(env);
   const renderer = env.ACS_RENDERER === 'ffmpeg' ? new FfmpegRenderer({
-    resolve: (uri) => localArtifactFile(dirs.artifactDir, uri),
+    resolve: async (uri) => {
+      if (!uri.startsWith('acs-flow://')) return localArtifactFile(dirs.artifactDir, uri);
+      const [workspaceId, assetId, expectedHash, extra] = uri.slice('acs-flow://'.length).split('/');
+      if (!workspaceId || !assetId || !expectedHash || extra !== undefined || !UUID.test(assetId) || !SHA256.test(expectedHash)) {
+        throw new Error('Invalid registered Flow asset URI');
+      }
+      const resolver = durableInput ?? (store && memoryInputResolver(store, dirs.artifactDir));
+      const original = await resolver?.(assetId, workspaceId);
+      if (!original || original.sha256 !== expectedHash || !['png', 'jpg', 'webp'].includes(original.ext)) throw new Error('Flow original is missing or its hash does not match');
+      return stageInputFile(dirs.stagingDir, assetId, original.ext, original, expectedHash);
+    },
     outDir: renderDir!,
     ffmpegPath: env.FFMPEG_PATH,
     ffprobePath: env.FFPROBE_PATH,
@@ -241,6 +251,7 @@ export async function createStudioFromEnv(given: NodeJS.ProcessEnv = process.env
   const db = createPrismaClient(env.DATABASE_URL);
   const blobs = new LocalAssetStore(env.ACS_ASSET_DIR ?? resolve(ROOT, '.data/assets'));
   if (env.ACS_SEED_DEMO === 'true') { await seedDemoDatabase(db, blobs); await seedTestWorkspace(db, blobs); }
-  local?.setResolveInput(prismaInputResolver(db, blobs, localWorkerDirs(env).artifactDir));
-  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local), db, blobs, renderDir, inference, localClient: local?.client, close: () => db.$disconnect() };
+  const input = prismaInputResolver(db, blobs, localWorkerDirs(env).artifactDir);
+  local?.setResolveInput(input);
+  return { studio: createStudio(env, queue, new PrismaPersistence(db, { blobs }), local, input), db, blobs, renderDir, inference, localClient: local?.client, close: () => db.$disconnect() };
 }

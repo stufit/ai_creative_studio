@@ -13,11 +13,12 @@ export interface RequestDraft {
   characterAssetId: string; motionAssetId: string; audioAssetId: string; motionOperation: string;
   /** ENTERTAINMENT × WHAT_IF (narrated explainer): the script brief. */
   brief: BriefDraft;
+  keyframeSource: 'LOCAL_FLUX' | 'MANUAL_UPLOAD';
 }
 export const EMPTY_DRAFT: RequestDraft = {
   purpose: '', format: '', style: '', executionMode: 'LOCAL_ONLY', durationSec: 30, maxCostKrw: 0, topic: '',
   productVersionId: '', variantId: '', claimIds: [], productRenderMode: 'LOCKED_COMPOSITE', adRecipeId: '', voiceProfileId: '', campaignId: '',
-  characterAssetId: '', motionAssetId: '', audioAssetId: '', motionOperation: 'TRANSFER', brief: EMPTY_BRIEF,
+  characterAssetId: '', motionAssetId: '', audioAssetId: '', motionOperation: 'TRANSFER', brief: EMPTY_BRIEF, keyframeSource: 'LOCAL_FLUX',
 };
 export const isExplainer = (d: Pick<RequestDraft, 'purpose' | 'format'>) => d.purpose === 'ENTERTAINMENT' && d.format === 'WHAT_IF';
 /** Step ③ is complete (product, dance assets, or a filled brief). */
@@ -36,7 +37,7 @@ export function toRequest(d: RequestDraft): ConceptRequest {
   if (isCommercialPurpose(d.purpose)) Object.assign(input, { productVersionId: d.productVersionId || undefined, variantId: d.variantId || undefined, claimIds: d.claimIds, productRenderMode: d.productRenderMode, campaignId: d.campaignId || undefined });
   if (isCommercialPurpose(d.purpose) && d.productRenderMode === 'APPROVED_GENERATIVE') Object.assign(input, { adRecipeId: d.adRecipeId || undefined, voiceProfileId: d.voiceProfileId || undefined });
   if (d.format === 'DANCE') Object.assign(input, { characterAssetId: d.characterAssetId || undefined, motionAssetId: d.motionAssetId || undefined, motionOperation: d.motionOperation, audioAssetId: d.audioAssetId || undefined });
-  if (isExplainer(d)) Object.assign(input, { topicBrief: briefToInput(d.brief), voiceProfileId: d.voiceProfileId || EXPLAINER_DEFAULT_VOICE });
+  if (isExplainer(d)) Object.assign(input, { topicBrief: briefToInput(d.brief), voiceProfileId: d.voiceProfileId || EXPLAINER_DEFAULT_VOICE, ...(d.keyframeSource === 'MANUAL_UPLOAD' && { keyframeSource: d.keyframeSource }) });
   return { purpose: d.purpose, format: d.format, style: d.style, executionMode: d.executionMode, durationSec: d.durationSec, maxCostKrw: d.maxCostKrw, topic: d.topic, input };
 }
 export function fromInput(base: Pick<RequestDraft, 'purpose' | 'format' | 'style' | 'executionMode' | 'durationSec' | 'maxCostKrw' | 'topic'>, input: ConceptRequest['input']): RequestDraft {
@@ -44,6 +45,7 @@ export function fromInput(base: Pick<RequestDraft, 'purpose' | 'format' | 'style
     ...EMPTY_DRAFT, ...base, productVersionId: input.productVersionId ?? '', variantId: input.variantId ?? '', claimIds: input.claimIds ?? [],
     productRenderMode: input.productRenderMode ?? 'LOCKED_COMPOSITE', adRecipeId: input.adRecipeId ?? '', voiceProfileId: input.voiceProfileId ?? '', campaignId: input.campaignId ?? '', characterAssetId: input.characterAssetId ?? '', motionAssetId: input.motionAssetId ?? '',
     audioAssetId: input.audioAssetId ?? '', motionOperation: input.motionOperation ?? 'TRANSFER',
+    keyframeSource: input.keyframeSource ?? 'LOCAL_FLUX',
     brief: (input.topicBrief && briefFromJson(JSON.stringify(input.topicBrief))) || EMPTY_BRIEF,
   };
 }
@@ -211,8 +213,15 @@ export function RunFields({ matrix, d, set, issues, budgetLabel = '예산 상한
     <div className="stack">
       <TextArea label={isExplainer(d) ? '주제 (선택)' : '주제'} value={d.topic} onChange={(e) => set({ topic: e.target.value })} rows={2} maxLength={1500} error={issueFor(issues, 'topic', 'input.topic')}
         hint={isExplainer(d) ? '비우면 브리프 제목을 씁니다. 설명형 쇼츠는 20–30초입니다.' : '시안 3종의 공통 주제입니다.'} />
+      {isExplainer(d) && (
+        <Select label="키프레임 출처" value={d.keyframeSource} error={issueFor(issues, 'input.keyframeSource')}
+          onChange={(e) => set(e.target.value === 'MANUAL_UPLOAD' ? { keyframeSource: 'MANUAL_UPLOAD', executionMode: 'LOCAL_ONLY' } : { keyframeSource: 'LOCAL_FLUX' })}>
+          <option value="LOCAL_FLUX">로컬 FLUX</option>
+          <option value="MANUAL_UPLOAD">Google Flow 이미지 수동 등록</option>
+        </Select>
+      )}
       <div className="grid-3">
-        <Select label="실행 위치" value={d.executionMode} onChange={(e) => set({ executionMode: e.target.value })} error={issueFor(issues, 'executionMode')}>
+        <Select disabled={isExplainer(d) && d.keyframeSource === 'MANUAL_UPLOAD'} label="실행 위치" value={d.executionMode} onChange={(e) => set({ executionMode: e.target.value })} error={issueFor(issues, 'executionMode')}>
           {matrix.executionModes.map((m) => <option key={m} value={m}>{EXECUTION_LABEL[m] ?? m}</option>)}
         </Select>
         <TextField label="길이 (초)" type="number" min={matrix.durationSec.min} max={matrix.durationSec.max} value={d.durationSec}

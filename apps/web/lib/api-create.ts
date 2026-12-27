@@ -44,6 +44,7 @@ export interface ConceptRequest {
     characterAssetId?: string; motionAssetId?: string; motionOperation?: string; audioAssetId?: string;
     /** ENTERTAINMENT × WHAT_IF: the script brief `topic-brief/v1` (validated by the server). */
     topicBrief?: Record<string, unknown>;
+    keyframeSource?: 'LOCAL_FLUX' | 'MANUAL_UPLOAD';
   };
 }
 
@@ -54,7 +55,7 @@ export interface Concept {
   script: { title: string; angle: string; hook: string; scenes: ConceptScene[]; notes: string[] };
   estimate: { conceptCostKrw: number; budgetReservedAtConcept: boolean; videoCostKrw: number | null; minutes: number; productScenes: number; maxCostKrw: number; executionMode: string };
   modelRef: string;
-  request: { executionMode: string; durationSec: number; maxCostKrw: number; productRenderMode: string | null; topic: string; adRecipeId?: string | null; voiceProfileId?: string | null; topicBrief?: Record<string, unknown> | null };
+  request: { executionMode: string; durationSec: number; maxCostKrw: number; productRenderMode: string | null; topic: string; adRecipeId?: string | null; voiceProfileId?: string | null; topicBrief?: Record<string, unknown> | null; keyframeSource?: 'LOCAL_FLUX' | 'MANUAL_UPLOAD' | null };
   createdBy: string; createdAt: string; updatedAt: string;
 }
 export interface SelectResult { projectId: string; conceptDraftId: string; duplicate: boolean; state: string }

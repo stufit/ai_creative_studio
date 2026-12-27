@@ -9,7 +9,7 @@ import type { FactVerdict, GrammarVerdict } from './explainer/facts';
 export interface Actor { userId: string; workspaceId: string }
 /** clientId scopes a CLIENT_REVIEWER to one client's projects (commerce design §6, A29). */
 export interface Member { userId: string; workspaceId: string; role: Role; clientId?: string }
-export interface Asset { id: string; workspaceId: string; kind: 'PRODUCT_IMAGE' | 'CHARACTER' | 'MOTION_VIDEO' | 'EVIDENCE' | 'AUDIO'; mime: string; sha256: string; bytes: Uint8Array; rightsId: string }
+export interface Asset { id: string; workspaceId: string; kind: 'PRODUCT_IMAGE' | 'CHARACTER' | 'MOTION_VIDEO' | 'EVIDENCE' | 'AUDIO' | 'FLOW_KEYFRAME'; mime: string; sha256: string; bytes: Uint8Array; rightsId: string }
 /**
  * A registered original product photo (own photo or licensed image, never a provider reference image or a derivative) and
  * the angle it was registered with. Used only as the edit source of APPROVED_GENERATIVE ad recipes; composites keep
@@ -33,7 +33,11 @@ export interface ProjectMeta {
 }
 
 export interface MediaRef { uri: string; sha256: string; modelKey?: string; jobId?: string }
+export interface FlowKeyframe {
+  assetId: string; sha256: string; mime: string; rightsId: string; sourceRef: string; filename: string | null;
+}
 export interface SceneState {
+  flowKeyframe?: FlowKeyframe;
   sceneId: string; generationNo: number; keyframe?: MediaRef; media?: MediaRef; audio?: MediaRef; composite?: CompositeManifest;
   /** Generated product-free backdrop of a LOCKED_COMPOSITE scene (the product itself is always the registered original). */
   background?: MediaRef;
@@ -52,7 +56,7 @@ export interface SceneState {
   /** Explainers: length of the accepted narration take (from the STT round trip), used to re-time the scenes. */
   takeMs?: number;
   /** Explainers: the deterministic keyframe check of the scene's keyframe (brand / forbidden text). */
-  keyframeCheck?: { seed: number; passed: boolean; codes: string[]; modelKey?: string; subjectModelKey?: string };
+  keyframeCheck?: { seed?: number; passed: boolean; codes: string[]; modelKey?: string; subjectModelKey?: string };
   /** Explainers: profile of the last deterministic check that answered for this scene. */
   checkModelKey?: string;
   /** Model of the last picture subject check (vision QA). */
@@ -84,6 +88,7 @@ export interface ProjectRecord {
   draftScript?: unknown;
   /** Narrated explainers: hash of the brief and the script attempts (seed + failure codes only, never model text). */
   explainer?: {
+    flowCompletedVersions?: number[];
     briefHash?: string; script?: { seed: number; codes: string[] }[];
     /** Claim judge before the script (null verdicts: the gate could not run because a beat has no excerpt). */
     factCheck?: { ran: boolean; modelKey?: string; claims: { sceneId: string; verdict: string | null }[] };

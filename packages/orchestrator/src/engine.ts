@@ -18,7 +18,7 @@ import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { ExplainerLineCheck, GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
-  beatIssues, isSoftCode, shotOf, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard,
+  beatIssues, isSoftCode, shotOf, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, FLOW_IMAGE_MODEL, flowKeyframeScenes,
   dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, readClaimJudge, readFill, readLineJudge, readSpokenReview, repairLines, retime, sourceGateIssues, spokenCounts,
   spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
@@ -302,7 +302,11 @@ export class Engine {
     const asset = (id?: string) => { const a = s.scoped(s.assets, w, id); return a ? { id: a.id, sha256: a.sha256, rightsId: a.rightsId } : null; };
     const rights = (id?: string) => { const r = s.scoped(s.rights, w, id); return r ? { id: r.id, status: r.status, expiresAt: r.expiresAt, commercialAllowed: r.commercialAllowed } : null; };
     const base = { rights: rights(i.rightsRecordId), character: asset(i.characterAssetId), motion: asset(i.motionAssetId), audio: asset(i.audioAssetId),
-      ...(i.topicBrief && { topicBriefHash: briefHash(i.topicBrief) }) };
+      ...(i.topicBrief && { topicBriefHash: briefHash(i.topicBrief) }),
+      ...(i.keyframeSource === 'MANUAL_UPLOAD' && { flowKeyframes: flowKeyframeScenes(p).map((scene) => {
+        const kf = p.scenes[scene.sceneId]?.flowKeyframe;
+        return { sceneId: scene.sceneId, source: kf ?? null, asset: asset(kf?.assetId), rights: rights(kf?.rightsId) };
+      }) }) };
     if (!isCommercial(p.request.purpose)) return base;
     const pv = s.scoped(s.productVersions, w, i.productVersionId);
     const variant = pv?.variants.find((v) => v.id === i.variantId);
@@ -361,7 +365,7 @@ export class Engine {
       case 'storyboard': return this.nStoryboard(p);
       case 'assets': return this.nAssets(p);
       case 'audio': return this.nAudio(p);
-      case 'generate': return this.nGenerate(p);
+      case 'generate': return this.nGenerate(p, node);
       case 'motion': return this.nMotion(p);
       case 'composite': return this.nComposite(p);
       case 'scene_qa': return this.nSceneQa(p);
@@ -406,7 +410,7 @@ export class Engine {
     const need = { commercial: isCommercial(p.request.purpose), externalTransfer: p.request.executionMode !== 'LOCAL_ONLY', now };
     const issues: string[] = [];
     if (i.rightsRecordId) issues.push(...rightsIssues(s.scoped(s.rights, w, i.rightsRecordId), need));
-    const assetIds = [i.characterAssetId, i.motionAssetId, i.audioAssetId].filter((x): x is string => !!x);
+    const assetIds = [i.characterAssetId, i.motionAssetId, i.audioAssetId, ...flowKeyframeScenes(p).map((sc) => p.scenes[sc.sceneId]?.flowKeyframe?.assetId)].filter((x): x is string => !!x);
     const audio = s.scoped(s.assets, w, i.audioAssetId);
     if (i.audioAssetId && audio && audio.kind !== 'AUDIO') issues.push(`ASSET_NOT_AUDIO:${i.audioAssetId}`);
     const pv = s.scoped(s.productVersions, w, i.productVersionId);
@@ -437,7 +441,8 @@ export class Engine {
     const pv = s.scoped(s.productVersions, w, i.productVersionId);
     if (pv) ids.add(pv.rightsRecordId);
     const assetIds = [i.characterAssetId, i.motionAssetId, i.audioAssetId, i.compositeBackgroundAssetId, i.compositeOcclusionAssetId,
-      ...(pv?.variants.find((v) => v.id === i.variantId)?.assetIds ?? []), ...this.referenceImages(p).map((r) => r.assetId)].filter((x): x is string => !!x);
+      ...(pv?.variants.find((v) => v.id === i.variantId)?.assetIds ?? []), ...this.referenceImages(p).map((r) => r.assetId),
+      ...flowKeyframeScenes(p).map((sc) => p.scenes[sc.sceneId]?.flowKeyframe?.assetId)].filter((x): x is string => !!x);
     for (const id of assetIds) { const a = s.scoped(s.assets, w, id); if (a?.rightsId) ids.add(a.rightsId); }
     return [...ids].map((id) => s.scoped(s.rights, w, id)).filter((r): r is RightsRecord => !!r);
   }
@@ -718,10 +723,10 @@ export class Engine {
     throw new Halt('FAILED', [`KEYFRAME_PRODUCT_CHECK_FAILED:${shot.shotId}:${checks.join(',')}`]);
   }
 
-  private async nGenerate(p: ProjectRecord): Promise<void> {
+  private async nGenerate(p: ProjectRecord, node: PlanNode): Promise<void> {
     const recipe = this.recipeOf(p);
     if (recipe) return this.recipeGenerate(p, recipe);
-    if (this.briefOf(p)) return this.explainerGenerate(p);
+    if (this.briefOf(p)) return this.explainerGenerate(p, node);
     for (const s of p.storyboard!.scenes.filter((x) => x.renderStrategy === 'GENERATIVE')) {
       const st = p.scenes[s.sceneId]!;
       if (st.media) continue;
@@ -970,6 +975,7 @@ export class Engine {
     const st = p.scenes[sceneId];
     if (!st) throw new DomainError('NOT_FOUND', 'Scene not found');
     st.generationNo += 1; st.media = undefined; st.keyframe = undefined; st.qa = undefined; st.qaRetryIssues = undefined;
+    if (st.flowKeyframe) { st.keyframeCheck = undefined; st.fallback = undefined; }
   }
   /** Put completed nodes back to PENDING (skipped nodes stay skipped). */
   reopen(p: ProjectRecord, keys: string[]): void {
@@ -1136,7 +1142,7 @@ export class Engine {
     if (hard.length) block('BLOCKED_POLICY', hard);
     // Style codes left after the one repair are kept as a record (review screen), not a block.
     p.explainer = { ...p.explainer, styleNotes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) };
-    p.draftScript = explainerStoryboard(brief, skeleton, merged);
+    p.draftScript = explainerStoryboard(brief, skeleton, merged, p.request.input.keyframeSource === 'MANUAL_UPLOAD');
   }
 
   /**
@@ -1258,11 +1264,13 @@ export class Engine {
    * Subject check of a keyframe or clip (the vision QA profile, fixed prompt from the brief's subject): the allowed codes
    * it returned; FAILED `unavailable` when the answer is not a valid hardFails list.
    */
-  private async explainerSubjectCheck(p: ProjectRecord, st: SceneState, sha256: string, brief: TopicBrief, sampleEndMs: number | undefined, unavailable: string): Promise<string[]> {
+  private async explainerSubjectCheck(p: ProjectRecord, st: SceneState, assetRef: string, brief: TopicBrief, sampleEndMs: number | undefined, unavailable: string): Promise<string[]> {
     const prompt = subjectCheckPrompt(brief.subject!);
-    const a = await this.call(p, { nodeKey: sampleEndMs ? 'scene_qa' : 'generate', sceneId: st.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [sha256],
-      inputRoles: { [sha256]: 'video' }, localInputAssetIds: [sha256], prompt, localPrompt: prompt,
-      options: { rubric: 'EXPLAINER_SUBJECT', sceneId: st.sceneId, shotId: st.sceneId, subject: brief.subject!.en, ...(sampleEndMs && { sampleEndMs }) },
+    const a = await this.call(p, { nodeKey: sampleEndMs ? 'scene_qa' : 'generate', sceneId: st.sceneId, capability: 'QUALITY_CHECK', inputAssetIds: [assetRef],
+      inputRoles: { [assetRef]: 'video' }, localInputAssetIds: [assetRef], prompt, localPrompt: prompt,
+      options: { rubric: 'EXPLAINER_SUBJECT', sceneId: st.sceneId, shotId: st.sceneId, subject: brief.subject!.en, ...(sampleEndMs && { sampleEndMs }),
+        ...(st.flowKeyframe?.assetId === assetRef && { expectedInputSha256: { [assetRef]: st.flowKeyframe.sha256 } }),
+      },
       generationNo: st.generationNo, modelKey: EXPLAINER.profiles.subjectCheck });
     const j = (a.json ?? {}) as { hardFails?: unknown };
     if (!Array.isArray(j.hardFails) || !j.hardFails.every((c) => typeof c === 'string')) throw new Halt('FAILED', [unavailable]);
@@ -1276,10 +1284,49 @@ export class Engine {
    * an LTX Q8 clip with the fixed motion prompt (a QA retry adds only the fixed repair lines of its codes). A beat that
    * fell back to Ken Burns keeps its keyframe and gets no clip. The CTA shows the payoff picture.
    */
-  private async explainerGenerate(p: ProjectRecord): Promise<void> {
+  private async checkFlowKeyframes(p: ProjectRecord, node: PlanNode, brief: TopicBrief): Promise<boolean> {
+    this.path(p, ['GENERATING']);
+    const scenes = flowKeyframeScenes(p);
+    const wait = () => {
+      node.status = 'WAITING_HUMAN';
+      node.detail = 'FLOW_KEYFRAMES_REQUIRED';
+      return false;
+    };
+    if (scenes.some((s) => !p.scenes[s.sceneId]?.flowKeyframe)) return wait();
+    let rejected = false;
+    for (const s of scenes) {
+      const st = p.scenes[s.sceneId]!;
+      const kf = st.flowKeyframe!;
+      const asset = this.d.store.scoped(this.d.store.assets, p.workspaceId, kf.assetId);
+      const record = this.d.store.scoped(this.d.store.rights, p.workspaceId, kf.rightsId);
+      const issues = asset?.kind !== 'FLOW_KEYFRAME' || asset.sha256 !== kf.sha256 || asset.rightsId !== kf.rightsId
+        ? ['FLOW_ASSET_MISMATCH'] : rightsIssues(record, { commercial: false, externalTransfer: false, now: this.d.now() });
+      if (issues.length) {
+        st.keyframeCheck = { passed: false, codes: issues };
+        rejected = true;
+        continue;
+      }
+      if (st.keyframe && st.keyframeCheck?.passed) continue;
+      const codes = explainerCodes(await this.explainerCheck(p, st, { [kf.assetId]: 'video' }, {
+        rubric: 'EXPLAINER_KEYFRAME', sceneId: s.sceneId, shotId: s.sceneId, expectedInputSha256: { [kf.assetId]: kf.sha256 },
+      }, [`KEYFRAME_CHECK_UNAVAILABLE:${s.sceneId}`]), EXPLAINER_KEYFRAME_CHECKS);
+      if (!codes.length && brief.subject) codes.push(...await this.explainerSubjectCheck(p, st, kf.assetId, brief, undefined, `KEYFRAME_SUBJECT_CHECK_UNAVAILABLE:${s.sceneId}`));
+      st.keyframeCheck = { passed: codes.length === 0, codes, modelKey: st.checkModelKey, ...(brief.subject && { subjectModelKey: st.subjectModelKey }) };
+      if (codes.length) rejected = true;
+      else st.keyframe = { uri: `acs-flow://${p.workspaceId}/${kf.assetId}/${kf.sha256}`, sha256: kf.sha256, modelKey: FLOW_IMAGE_MODEL };
+    }
+    if (rejected) return wait();
+    node.detail = undefined;
+    p.snapshot = this.liveSnapshot(p);
+    p.snapshotHash = hashJson(p.snapshot);
+    return true;
+  }
+
+  private async explainerGenerate(p: ProjectRecord, node: PlanNode): Promise<void> {
     const sb = p.storyboard!;
     const brief = this.briefOf(p)!;
     const beats = sb.scenes.filter((s) => s.purpose !== 'CTA');
+    if (p.request.input.keyframeSource === 'MANUAL_UPLOAD' && !await this.checkFlowKeyframes(p, node, brief)) return;
     for (const s of beats) {
       const st = p.scenes[s.sceneId]!;
       if (!st.keyframe) {
@@ -1304,8 +1351,10 @@ export class Engine {
         const base = s.videoPrompt || EXPLAINER_MOTION_PROMPT;
         const prompt = st.qaRetryIssues ? motionPrompt(base, st.qaRetryIssues) : base;
         const vid = await this.call(p, { nodeKey: 'generate', sceneId: s.sceneId, capability: 'IMAGE_TO_VIDEO', inputAssetIds: [st.keyframe!.sha256],
+          ...(st.flowKeyframe && { localInputAssetIds: [st.flowKeyframe.assetId] }),
           prompt: base, localPrompt: prompt, providerPrompt: prompt, durationSec: plan.clipMs / 1000,
-          options: { seed, shotId: s.sceneId }, generationNo: st.generationNo, modelKey: EXPLAINER.profiles.video, ...EXPLAINER.keyframeSize });
+          options: { seed, shotId: s.sceneId, ...(st.flowKeyframe && { expectedInputSha256: { [st.flowKeyframe.assetId]: st.flowKeyframe.sha256 } }) },
+          generationNo: st.generationNo, modelKey: EXPLAINER.profiles.video, ...EXPLAINER.keyframeSize });
         st.media = { uri: vid.uri, sha256: vid.sha256, modelKey: vid.modelKey };
       }
     }
@@ -1338,8 +1387,10 @@ export class Engine {
       if (!st.media || !st.keyframe) throw new Error(`Scene ${s.sceneId} has no media`);
       const plan = clipPlan(s.durationMs);
       const sampleEndMs = Math.min(plan.clipMs, Math.ceil(s.durationMs / (plan.stretch ?? 1)));
-      const codes = explainerCodes(await this.explainerCheck(p, st, { [st.media.sha256]: 'video', [st.keyframe.sha256]: 'keyframe' },
-        { rubric: 'EXPLAINER_CLIP', sceneId: s.sceneId, shotId: s.sceneId, sampleEndMs }, [`SCENE_QA_UNAVAILABLE:${s.sceneId}`]), EXPLAINER_CLIP_CHECKS);
+      const codes = explainerCodes(await this.explainerCheck(p, st, { [st.media.sha256]: 'video', [st.flowKeyframe?.assetId ?? st.keyframe.sha256]: 'keyframe' },
+        { rubric: 'EXPLAINER_CLIP', sceneId: s.sceneId, shotId: s.sceneId, sampleEndMs,
+          ...(st.flowKeyframe && { expectedInputSha256: { [st.flowKeyframe.assetId]: st.flowKeyframe.sha256 } }),
+        }, [`SCENE_QA_UNAVAILABLE:${s.sceneId}`]), EXPLAINER_CLIP_CHECKS);
       // The clip still shows the subject (the vision QA samples the part the edit uses).
       if (brief.subject) codes.push(...await this.explainerSubjectCheck(p, st, st.media.sha256, brief, sampleEndMs, `SCENE_QA_UNAVAILABLE:${s.sceneId}`));
       st.qa = { passed: codes.length === 0, score: null, hardFails: codes };
@@ -1353,7 +1404,7 @@ export class Engine {
         // A clip that lost its subject is redone from the same (checked) keyframe with the shape-stability line.
         st.qaRetryIssues = sceneVisualIssues(codes.map((c) => (c === 'SUBJECT_MISMATCH' ? 'SUBJECT_SHAPE_DRIFT' : c)));
         st.media = undefined; st.qa = undefined; st.humanDirection = undefined;
-        if (codes.includes('FOREIGN_TEXT')) { st.keyframe = undefined; st.keyframeCheck = undefined; }
+        if (codes.includes('FOREIGN_TEXT') && !st.flowKeyframe) { st.keyframe = undefined; st.keyframeCheck = undefined; }
       }
       this.setState(p, 'GENERATING', ['QA_RETRY']);
       this.reopen(p, ['generate', 'scene_qa']);
@@ -1403,7 +1454,16 @@ export class Engine {
     for (const a of attempts()) if (a !== resumable && (a.state === 'SUBMITTING' || a.state === 'RUNNING')) { a.state = 'SUBMIT_UNKNOWN'; a.error = 'INTERRUPTED_IN_FLIGHT'; }
     if (attempts().some((a) => a.state === 'SUBMIT_UNKNOWN')) throw new Halt('SUBMIT_UNKNOWN', [`attempt:${attempts().find((a) => a.state === 'SUBMIT_UNKNOWN')!.id}`]);
 
-    const failedModels = attempts().filter((a) => a.state === 'FAILED' && !a.error?.startsWith('TRANSIENT')).map((a) => a.modelKey);
+    let failedModels = attempts().filter((a) => a.state === 'FAILED' && !a.error?.startsWith('TRANSIENT')).map((a) => a.modelKey);
+    // A provider-confirmed cancellation prevents an operator retry from duplicating an accepted local task.
+    // Keep succeeded takes and make the exception only for an explicit resume of the manual Flow audio stage.
+    const last = attempts().at(-1);
+    if (spec.nodeKey === 'audio' && p.request.input.keyframeSource === 'MANUAL_UPLOAD' && p.stateReasons.includes('RESUME')
+      && last?.state === 'FAILED' && last.location === 'LOCAL' && last.error === 'POLL_TIMEOUT' && last.externalId) {
+      const provider = this.d.providers[last.provider];
+      const state = await provider?.status({ externalId: last.externalId, state: 'RUNNING' }).catch(() => undefined);
+      if (state === 'CANCELED') failedModels = failedModels.filter((model) => model !== last.modelKey);
+    }
     if (resumable) {
       const artifact = await this.resume(p, job, resumable);
       if (artifact) return artifact;

@@ -29,6 +29,11 @@ export class CatalogController {
   async upload(@CurrentActor() a: Actor, @Query() q: B, @Req() req: RawReq) {
     return this.svc.uploadAsset(a, q ?? {}, await readRawBody(req));
   }
+  @Post('projects/:id/scenes/:sceneId/flow-keyframe')
+  async uploadFlowKeyframe(@CurrentActor() a: Actor, @Param('id') id: string, @Param('sceneId') sceneId: string, @Query() q: B, @Req() req: RawReq) {
+    return this.svc.uploadFlowKeyframe(a, id, sceneId, q ?? {}, await readRawBody(req));
+  }
+
   @Get('assets/:id') asset(@CurrentActor() a: Actor, @Param('id') id: string) { return this.svc.getAsset(a, id); }
   @Get('assets/:id/content')
   async content(@CurrentActor() a: Actor, @Param('id') id: string, @Res() res: HttpRes) {

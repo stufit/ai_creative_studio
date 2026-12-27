@@ -1,4 +1,5 @@
 import { type RequestOptions, apiFetch } from './api';
+import type { FlowKeyframeProgress } from './types';
 
 /** Typed client for the ops endpoints (home, board, GPU queue, notifications, costs, feature status). null = unknown. */
 
@@ -7,6 +8,7 @@ export interface CostView { maxCostKrw: number | null; committedKrw: number | nu
 export interface BoardCard {
   id: string; title: string | null; topic: string | null; purpose: string; format: string; state: string; stateReasons: string[];
   column: BoardColumnKey; executionMode: string; location: 'LOCAL' | 'CLOUD' | 'HYBRID'; node: string | null;
+  flowKeyframes?: FlowKeyframeProgress | null;
   progress: { done: number; total: number } | null; createdAt: string; updatedAt: string; elapsedSec: number; inStateSec: number;
   cost: CostView; renderId: string | null;
 }

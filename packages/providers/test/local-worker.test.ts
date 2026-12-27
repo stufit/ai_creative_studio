@@ -420,6 +420,13 @@ describe('LocalWorkerProvider.submit: inputs and staging', () => {
     expect(await errorOf(provider({ resolveInput: undefined }).submit(i2v()))).toMatchObject({ code: 'INVALID_ASSET' });
     expect(worker.posts()).toHaveLength(0);
   });
+  it('refuses a registered keyframe whose resolved hash changed before staging', async () => {
+    const wrongHash = 'a'.repeat(64);
+    const err = await errorOf(provider().submit(i2v({ options: { expectedInputSha256: { 'keyframe-1': wrongHash } } })));
+    expect(err).toMatchObject({ code: 'INVALID_ASSET' });
+    expect(existsSync(stagingDir)).toBe(false);
+    expect(worker.posts()).toHaveLength(0);
+  });
   it('an artifact this provider produced can be the next input by its sha256 (keyframe → video)', async () => {
     const p = provider();
     const image = await p.submit(request({ capability: 'IMAGE_GENERATE', modelKey: 'flux2.klein4b.mlx' }));

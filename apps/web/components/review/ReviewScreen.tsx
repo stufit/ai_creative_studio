@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { errorMessage } from '../../lib/api';
+import { catalogApi } from '../../lib/api-catalog';
 import { type CheckItem, type ReviewDetail, type ReviewScene, reviewApi } from '../../lib/api-review';
 import { useApi, useIsMobile, usePolling } from '../../lib/hooks';
 import { duration, kst, krw, shortHash } from '../../lib/format';
@@ -55,6 +56,13 @@ function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explaine
             <Chip>{LINE_PURPOSE[l.purpose] ?? l.purpose}</Chip> {l.text}{' '}
             {l.sources.map((x) => <a key={x.ref} href={x.url} target="_blank" rel="noopener noreferrer" title={x.title}>[{x.ref}]</a>)}
             {l.media && <> <Chip tone={l.media === 'KEN_BURNS' ? 'warning' : 'neutral'}>{MEDIA_LABEL[l.media] ?? l.media}</Chip></>}
+            {l.flowKeyframe && (
+              <div className="muted">
+                <a href={catalogApi.assetUrl(l.flowKeyframe.assetId)} target="_blank" rel="noreferrer">{l.keyframeModel ?? 'Flow 원본'}</a>
+                {' · '}{l.flowKeyframe.sourceRef} · <code title={l.flowKeyframe.sha256}>{l.flowKeyframe.sha256.slice(0, 12)}…</code>
+                {!l.fallback && l.clipModel && <> · {l.clipModel}</>}
+              </div>
+            )}
             {l.fallback && <span className="muted"> 영상 검수 실패: {l.fallback.codes.join(', ')}</span>}
             {l.keyframeCheck && !l.keyframeCheck.passed && <span className="muted"> 키프레임: {l.keyframeCheck.codes.join(', ')}</span>}
             {l.claimVerdict && <> <Chip tone={l.claimVerdict === 'SUPPORTED' ? 'success' : 'danger'} title="비트 주장 대 출처 발췌">주장 {l.claimVerdict === 'SUPPORTED' ? '근거 있음' : l.claimVerdict}</Chip></>}

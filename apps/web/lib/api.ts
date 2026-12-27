@@ -80,7 +80,8 @@ export const api = {
   },
   projects: {
     list: () => apiFetch<{ projects: ProjectSummary[] }>('/v1/projects'),
-    get: (id: string) => apiFetch<ProjectDetail>(`/v1/projects/${encodeURIComponent(id)}`),
+    get: (id: string, signal?: AbortSignal) => apiFetch<ProjectDetail>(`/v1/projects/${encodeURIComponent(id)}`, { signal }),
+    completeFlow: (id: string, version: number) => apiFetch<{ duplicate: boolean }>(`/v1/projects/${encodeURIComponent(id)}/flow-keyframes/complete`, { method: 'POST', body: { version } }),
     create: (request: unknown) => apiFetch<ProjectDetail>('/v1/projects', { method: 'POST', body: request }),
     run: (id: string, idempotencyKey: string) => apiFetch<{ projectId: string; accepted: boolean; duplicate: boolean }>(`/v1/projects/${encodeURIComponent(id)}/run`, { method: 'POST', idempotencyKey }),
     costs: (id: string) => apiFetch<ProjectCosts>(`/v1/projects/${encodeURIComponent(id)}/costs`),
