@@ -22,7 +22,7 @@ import {
   dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, groundedLinePrompt, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, OPENING_SPOKEN_LIMIT, openingCandidateIssue, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
   spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
-import { endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, openingDraftPrompt, openingJudgePrompt, readEndingJudge, readOpeningDraft, readOpeningJudge, readStoryJudge, repetitionJudgePrompt, storyJudgePrompt } from './explainer/story';
+import { endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, OPENING_CANDIDATES, openingDraftPrompt, openingJudgePrompt, readEndingJudge, readOpeningDraft, readOpeningJudge, readStoryJudge, repetitionJudgePrompt, storyJudgePrompt, type OpeningCandidate } from './explainer/story';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
 
@@ -1198,39 +1198,41 @@ export class Engine {
     const id = beats[0]!.sceneId;
     const first = fill[id]!;
     const next = fill[beats[1]!.sceneId]!, ending = fill[beats.at(-1)!.sceneId]!;
-    let candidate = first.narration;
+    let spoken = brief.hook;
     let opening: NonNullable<ProjectRecord['explainer']>['opening'] = 'APPROVED';
-    if (!candidate || candidate === brief.hook) {
+    try {
       const prompt = openingDraftPrompt(brief, first, next, ending, OPENING_SPOKEN_LIMIT);
-      try {
-        const draft = await this.call(p, { nodeKey: 'plan', sceneId: id, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
-          options: { seed: 0, openingDraft: id }, generationNo: 0, modelKey: EXPLAINER.profiles.script });
-        const proposed = readOpeningDraft(draft.json);
-        if (proposed === null) opening = 'CHECK_UNAVAILABLE';
-        else candidate = proposed;
-      } catch (error) {
-        if (!(error instanceof Halt)) throw error;
-        opening = 'CHECK_UNAVAILABLE';
-      }
-    }
-    if (candidate && candidate !== brief.hook) {
-      const issue = openingCandidateIssue(candidate, brief);
-      if (issue) opening = issue;
+      const draft = await this.call(p, { nodeKey: 'plan', sceneId: id, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+        options: { seed: 0, openingDraft: id }, generationNo: 0, modelKey: EXPLAINER.profiles.script });
+      const proposed = readOpeningDraft(draft.json);
+      if (!proposed) opening = 'CHECK_UNAVAILABLE';
       else {
-        const prompt = openingJudgePrompt(brief, candidate, first, next, ending);
-        try {
-          const response = await this.call(p, { nodeKey: 'plan', sceneId: id, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
-            options: { seed: 0, openingJudge: id }, generationNo: 0, modelKey: EXPLAINER.profiles.judge });
-          const result = readOpeningJudge(response.json);
-          opening = result === 'ACCEPT' ? 'ACCEPTED' : result === 'KEEP_APPROVED' ? 'REJECTED' : 'CHECK_UNAVAILABLE';
-        } catch (error) {
-          if (!(error instanceof Halt)) throw error;
-          opening = 'CHECK_UNAVAILABLE';
+        const words = (question: string) => question.match(/[가-힣]+/g)?.sort().join(' ');
+        const sameAsApproved = words(brief.hook);
+        const candidates: OpeningCandidate[] = [];
+        for (const question of new Set([...proposed, first.narration])) {
+          if (!question || words(question) === sameAsApproved) continue;
+          const issue = openingCandidateIssue(question, brief);
+          if (issue) opening = issue;
+          else candidates.push({ id: candidates.length + 1, question });
+          if (candidates.length === OPENING_CANDIDATES) break;
+        }
+        if (candidates.length) {
+          const judgePrompt = openingJudgePrompt(brief, candidates, first, next, ending);
+          const response = await this.call(p, { nodeKey: 'plan', sceneId: id, capability: 'SCRIPT', inputAssetIds: [], prompt: judgePrompt, localPrompt: judgePrompt,
+            options: { seed: 0, openingJudge: id, openingCandidateIds: candidates.map(({ id }) => id) }, generationNo: 0, modelKey: EXPLAINER.profiles.judge });
+          const verdicts = readOpeningJudge(response.json, candidates);
+          const accepted = candidates.find(({ id }) => verdicts?.[id] === 'ACCEPT');
+          opening = accepted ? 'ACCEPTED' : verdicts ? 'REJECTED' : 'CHECK_UNAVAILABLE';
+          if (accepted) spoken = accepted.question;
         }
       }
+    } catch (error) {
+      if (!(error instanceof Halt)) throw error;
+      opening = 'CHECK_UNAVAILABLE';
     }
     p.explainer = { ...p.explainer, opening };
-    return opening === 'ACCEPTED' ? candidate : brief.hook;
+    return spoken;
   }
 
   /**

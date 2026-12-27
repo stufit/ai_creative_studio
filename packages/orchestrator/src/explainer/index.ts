@@ -285,8 +285,8 @@ export function explainerFillPrompt(b: TopicBrief, skeleton: readonly ExplainerS
     `Return only valid JSON of the form {"beats": [{"beatId": string, "narration": string, "visual": string}]} with exactly ${beats.length} items, the beatIds below in the same order, and no other fields.`,
     '결말은 첫 장면에 보였던 특징이나 변화로 돌아오세요. 앞 장면은 그 이유를 보여 주는 한 단계, ENDING은 그 단계가 처음 본 결과와 어떻게 이어지는지 말하고 같은 대상을 다시 보여 줍니다. 결말의 요점과 훅이 뒷받침하는 관계만 말하세요.',
     '첫 대사는 질문 속 대상이나 상황을 구체적으로 잡으세요. 다음 대사는 앞에서 보여 준 대상, 관찰, 과정 중 하나를 받아 새 단서를 더하세요. 접속사를 붙이는 것만으로 이어졌다고 보지 마세요. 원인, 순서, 비교는 요점이 뒷받침하는 관계만 쓰세요.',
-    'narration은 진행자가 숨 한 번에 말할 자연스러운 해요체 한 문장입니다. 문어체 종결과 같은 주어의 기계적 반복을 피하세요. 요점에 있는 대상·동작·전문 용어는 유지하고, 필요하면 바로 앞 장면에서 이어지는 지시어를 쓰세요.',
-    '요점에 없는 모양, 상태, 도구, 작동 원리, 중간 단계, 순서, 정도 또는 수치를 구체화하지 마세요. 화면을 그리기 위해 정한 소품이나 행동을 대사에 끌어오지 마세요.',
+    'narration은 진행자가 숨 한 번에 말할 자연스러운 해요체 한 문장입니다. 문어체 종결을 피하고 앞뒤 대사의 높임말을 맞추세요. 과학 과정의 표준 용어를 억지로 순화하여 다른 동작을 뜻하는 동사로 바꾸지 마세요. 요점에 있는 대상·동작·전문 용어는 유지하고, 필요하면 바로 앞 장면에서 이어지는 지시어를 쓰세요.',
+    '요점에 없는 모양, 상태, 도구, 작동 원리, 중간 단계, 순서, 정도 또는 수치를 구체화하지 마세요. 위치나 상태를 말할 때 요점에 없으면 “~에만”, “항상” 같은 제한을 붙이지 마세요. 화면을 그리기 위해 정한 소품이나 행동을 대사에 끌어오지 마세요.',
     'Aim for preferredSyllables at an unhurried pace when the supported point gives you enough to say. A shorter complete line is fine. Never pad a line with a new claim or a repeated fact. Stay within maxSyllables in Hangul and digits.',
     varyOpening
       ? 's01에는 승인 질문과 정확히 같은 뜻의 짧은 한국어 질문을 제안하세요. 대상의 이름과 화면에 바로 보이는 특징 하나를 짚으세요. 근거가 있는 대비가 화면에 드러나면 그 대비를 활용할 수 있습니다. 왜 또는 어떻게를 묻는 범위를 유지하고 질문으로 끝내세요. 인사, 감탄, 과장, 배경 사실은 넣지 마세요. 더 구체적으로 바꿀 근거가 없으면 빈 문자열을 쓰세요.'

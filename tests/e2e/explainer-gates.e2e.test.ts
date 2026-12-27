@@ -272,12 +272,17 @@ describe('automatic inbox explainer story review', () => {
 
   it('keeps a distinct clue after confirming a repetition verdict and proposes a new opening once', async () => {
     const original = BRIEF.hook;
-    const candidate = '카피바라, 왜 다 친할까요?';
+    const candidate = '등에 새가 와도 왜 태연할까요?';
+    const long = '카피바라는 왜 만나는 동물들과 이렇게 모두 친하게 지낼까요?';
+    const wrong = '카피바라 등은 어떻게 생겼나요?';
     const r = gateRig({ judge: (req) => {
       if (req.options.storyJudge) return { issues: [{ id: 's03', codes: ['STORY_REPEATED_POINT'] }] };
       if (req.options.repetitionJudge) return { issues: [] };
-      if (req.options.openingDraft) return { question: candidate };
-      if (req.options.openingJudge) return { result: 'ACCEPT' };
+      if (req.options.openingDraft) return { questions: [long, wrong, candidate] };
+      if (req.options.openingJudge) {
+        expect(req.prompt).not.toContain(long);
+        return { verdicts: [{ id: 1, result: 'CHANGED_QUESTION' }, { id: 2, result: 'ACCEPT' }] };
+      }
     } });
     scriptLines(r, { s01: original });
     const p = await createAndRun(r, automatic());
@@ -286,30 +291,43 @@ describe('automatic inbox explainer story review', () => {
     expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: candidate, onScreenText: candidate });
     expect(l.request.input.topicBrief.hook).toBe(original);
     expect(calls(r, 'SCRIPT').filter((c) => c.options.openingDraft)).toHaveLength(1);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.openingJudge)).toHaveLength(1);
     expect(calls(r, 'SCRIPT').filter((c) => c.options.repetitionJudge)).toHaveLength(1);
   });
 
   it.each([
-    ['ACCEPTED', '카피바라, 왜 다 친할까요?', { result: 'ACCEPT' }, true],
-    ['REJECTED', '카피바라, 왜 다 친할까요?', { result: 'KEEP_APPROVED' }, true],
-    ['CHECK_UNAVAILABLE', '카피바라, 왜 다 친할까요?', { result: 'maybe' }, true],
-    ['LENGTH', '카피바라는 왜 만나는 동물들과 이렇게 모두 친하게 지낼까요?', { result: 'ACCEPT' }, true],
-    [undefined, '카피바라, 왜 다 친할까요?', { result: 'ACCEPT' }, false],
+    ['ACCEPTED', '카피바라, 왜 다 친할까요?', { verdicts: [{ id: 1, result: 'ACCEPT' }] }, true],
+    ['REJECTED', '카피바라, 왜 다 친할까요?', { verdicts: [{ id: 1, result: 'UNSUPPORTED_CLUE' }] }, true],
+    ['CHECK_UNAVAILABLE', '카피바라, 왜 다 친할까요?', { verdicts: [{ id: 2, result: 'ACCEPT' }] }, true],
+    ['LENGTH', '카피바라는 왜 만나는 동물들과 이렇게 모두 친하게 지낼까요?', { verdicts: [{ id: 1, result: 'ACCEPT' }] }, true],
+    [undefined, '카피바라, 왜 다 친할까요?', { verdicts: [{ id: 1, result: 'ACCEPT' }] }, false],
   ] as const)('uses a verified opener consistently and preserves the editorial question (%s)', async (status, candidate, answer, automaticBrief) => {
     const r = gateRig({ judge: (req) => req.options.openingJudge ? answer : undefined });
     const input = automaticBrief ? automatic() : backed();
-    const original = input.input.topicBrief.hook;
+    const original = structuredClone(input.input.topicBrief);
     scriptLines(r, { s01: candidate });
     const p = await createAndRun(r, input);
     const l = await live(r, p.id);
-    const spoken = status === 'ACCEPTED' ? candidate : original;
+    const spoken = status === 'ACCEPTED' ? candidate : original.hook;
     expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
-    expect(l.request.input.topicBrief.hook).toBe(original);
+    expect(l.request.input.topicBrief).toEqual(original);
     expect(l.explainer.opening).toBe(status);
     expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: spoken, onScreenText: spoken });
     expect(calls(r, 'TTS')[0]?.prompt).toBe(spoken);
     expect(r.store.renders.get(l.renderId)?.editSpec.beat?.lines[0]?.caption).toBe(spoken);
     expect(calls(r, 'SCRIPT').filter((c) => c.options.openingJudge)).toHaveLength(automaticBrief && status !== 'LENGTH' ? 1 : 0);
+  });
+
+  it('does not ask the judge to select a rearrangement of the approved question', async () => {
+    const input = automatic();
+    const original = input.input.topicBrief.hook;
+    const reworded = original.replace(/\?$/, '').split(' ').reverse().join(' ') + '?';
+    const r = gateRig({ judge: (req) => req.options.openingDraft ? { questions: [reworded] } : undefined });
+    scriptLines(r, { s01: original });
+    const p = await createAndRun(r, input);
+    const l = await live(r, p.id);
+    expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: original, onScreenText: original });
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.openingJudge)).toHaveLength(0);
   });
 
   it.each([true, false])('repairs only the flagged ending and holds if it still leaves the question open (fixed: %s)', async (fixed) => {
