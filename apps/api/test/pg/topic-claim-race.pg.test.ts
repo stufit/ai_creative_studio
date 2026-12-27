@@ -1,13 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { DEMO_DB as DEMO } from '@acs/persistence';
+import { DEMO_DB as DEMO, DEMO_DB_IDS } from '@acs/persistence';
 import { AuthService, PrismaAuthStore } from '../../src/auth/auth.service';
+import { flowProduction } from '../../src/platform/catalog/flow-production';
 import { PlatformContext } from '../../src/platform/context';
 import { prismaPlatformStore } from '../../src/platform/store/platform-store';
 import { autoPrepareTopic, groundedClaim } from '../../src/platform/topics/auto-script';
 import { claimBriefForExplainer } from '../../src/platform/topics/claim';
 import { articlePassages, fetchTopicArticle } from '../../src/platform/topics/script-sources';
+import { MlxScriptAngleGenerator } from '../../src/platform/topics/angles';
+import { TopicsController } from '../../src/platform/topics/topics.controller';
 import { ADMIN_URL, type TestDb, createTestDb, pgRig } from '../../../../tests/pg/helpers';
-import { articleFetch, claimOutput, fakeComplete, readyTopic } from '../platform/topics-automation-fixtures';
+import { articleFetch, claimOutput, fakeArticle, fakeComplete, readyTopic, seedReadyTopic } from '../platform/topics-automation-fixtures';
 
 describe.skipIf(!ADMIN_URL)('inbox claims across PostgreSQL API processes', () => {
   let t: TestDb;
@@ -64,5 +67,40 @@ describe.skipIf(!ADMIN_URL)('inbox claims across PostgreSQL API processes', () =
     await t.db.project.update({ where: { id: stopped.id }, data: { state: 'FAILED' } });
     await expect(claimBriefForExplainer(right, actor, rows[refused]!.id, body)).resolves.toMatchObject({ handoffState: 'CONSUMED' });
     expect(await t.db.project.count()).toBe(3);
+  });
+
+  it('one explicit automatic Flow approval schedules the bound project after preparation', async () => {
+    vi.stubEnv('ACS_TOPIC_DAILY_GENERATIONS', '10');
+    vi.stubEnv('ACS_FLOW_BROWSER_ENABLED', 'true');
+    vi.stubEnv('ACS_FLOW_ORCA_PAGE', '52281d95-d000-44d6-9750-5126f26fac55');
+    vi.stubEnv('ACS_FLOW_PROJECT_URL', 'https://flow.google.com/project/01e20e47-1ddc-48fd-92d7-a053f53d6a01');
+    vi.stubEnv('ACS_FLOW_JOURNAL_DIR', '/unused-by-mocked-dispatch');
+    vi.stubEnv('ACS_FLOW_AUTO_RIGHTS_ID', DEMO_DB_IDS.rights_other);
+    const approver = DEMO.outsider;
+    const label = '무지개의 빛';
+    const { candidate, angle } = await seedReadyTopic(left, approver, label, 30);
+    const model = new MlxScriptAngleGenerator('/unused', '/unused');
+    const mocks = [
+      vi.spyOn(MlxScriptAngleGenerator, 'fromEnv').mockReturnValue(model),
+      vi.spyOn(model, 'complete').mockImplementation(fakeComplete),
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(fakeArticle(label))),
+      vi.spyOn(flowProduction(left), 'track').mockImplementation(() => {}),
+    ] as const;
+    try {
+      const controller = new TopicsController(left);
+      const approval = await controller.approve(approver, candidate.id, {
+        version: candidate.version, angleId: angle.id, voiceProfileId: 'M1', keyframeSource: 'FLOW_BROWSER',
+      });
+      expect(approval.brief).toMatchObject({ preparing: true, brief: { keyframeSource: 'FLOW_BROWSER' } });
+      await vi.waitFor(() => expect(mocks[3]).toHaveBeenCalledExactlyOnceWith(approver, expect.any(String)), { timeout: 15_000 });
+      const prepared = await left.store.topicBriefs.get(approver.workspaceId, approval.brief.id);
+      expect(prepared).toMatchObject({ handoffState: 'CONSUMED', projectId: mocks[3].mock.calls[0]![1] });
+      const project = await left.studio.getProject(approver, prepared!.projectId!);
+      expect(project.request).toMatchObject({
+        autoPublish: false, executionMode: 'LOCAL_ONLY', durationSec: 30, input: { voiceProfileId: 'M1', keyframeSource: 'MANUAL_UPLOAD' },
+      });
+    } finally {
+      for (const mock of mocks) mock.mockRestore();
+    }
   });
 });
