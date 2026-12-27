@@ -318,6 +318,23 @@ describe('automatic inbox explainer story review', () => {
     expect(calls(r, 'SCRIPT').filter((c) => c.options.openingJudge)).toHaveLength(automaticBrief && status !== 'LENGTH' ? 1 : 0);
   });
 
+  it('checks each reported defect when the story judge separates two codes for one scene', async () => {
+    const r = gateRig({ judge: (req) => {
+      if (req.options.storyJudge) return { issues: [
+        { id: 's07', codes: ['STORY_REPEATED_POINT'] },
+        { id: 's07', codes: ['STORY_ENDING_UNANSWERED'] },
+      ] };
+      if (req.options.repetitionJudge) return { issues: [] };
+      if (req.options.endingJudge) return { result: 'DOES_NOT_ANSWER' };
+    } });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state).toBe('BLOCKED_POLICY');
+    expect(l.stateReasons).toContain('EXPLAINER_SCRIPT:s07:STORY_ENDING_UNANSWERED');
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.repetitionJudge)).toHaveLength(2);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.endingJudge)).toHaveLength(2);
+  });
+
   it('does not ask the judge to select a rearrangement of the approved question', async () => {
     const input = automatic();
     const original = input.input.topicBrief.hook;

@@ -127,17 +127,19 @@ export function readOpeningJudge(raw: unknown, candidates: readonly OpeningCandi
 
 /** Accept only scene IDs and allowed codes; no judge prose reaches a repair prompt. */
 export function readStoryJudge(raw: unknown, slots: readonly ExplainerSlot[]): Record<string, StoryCode[]> | null {
-  if (!raw || typeof raw !== 'object' || Object.keys(raw).length !== 1 || !('issues' in raw) || !Array.isArray(raw.issues)) return null;
+  if (!raw || typeof raw !== 'object' || Object.keys(raw).length !== 1 || !('issues' in raw) ||
+      !Array.isArray(raw.issues) || raw.issues.length > slots.length * STORY_CODES.length) return null;
   const result: Record<string, StoryCode[]> = {};
   for (const issue of raw.issues) {
     if (!issue || typeof issue !== 'object' || Object.keys(issue).length !== 2 || !Array.isArray(issue.codes) || !issue.codes.length) return null;
     const slot = slots.find((slot) => slot.sceneId === issue.id);
-    if (!slot || result[slot.sceneId]) return null;
+    if (!slot) return null;
     const codes: unknown[] = issue.codes;
     if (codes.some((code) => !STORY_CODES.includes(code as StoryCode) ||
       (slot.purpose === 'HOOK' && code !== 'STORY_VISUAL_MISMATCH') ||
       (code === 'STORY_ENDING_UNANSWERED' && slot.purpose !== 'ENDING'))) return null;
-    result[slot.sceneId] = [...new Set(codes as StoryCode[])];
+    // Some model responses return separate rows for different valid codes on the same scene. Preserve every verdict.
+    result[slot.sceneId] = [...new Set([...(result[slot.sceneId] ?? []), ...(codes as StoryCode[])])];
   }
   return result;
 }
