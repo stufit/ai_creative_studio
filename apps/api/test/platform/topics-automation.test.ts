@@ -68,7 +68,7 @@ describe('approved topic source preparation', () => {
     expect(held).toMatchObject({ brief: { voiceProfileId: 'sohee' }, automationIssue: 'TOPIC_MISMATCH', projectId: null });
     const retry = await autoPrepareTopic(t.ctx, actor, frozen.id, { complete: fakeComplete, fetchImpl: articleFetch });
     expect(retry).toMatchObject({ handoffState: 'CONSUMED', automationIssue: null });
-    expect(await t.studio.getProject(actor, retry.projectId!)).toMatchObject({ request: { input: { voiceProfileId: 'sohee' } } });
+    expect(await t.studio.getProject(actor, retry.projectId!)).toMatchObject({ request: { durationSec: 30, input: { voiceProfileId: 'sohee' } } });
     const repeated = await autoPrepareTopic(t.ctx, actor, frozen.id, { complete: fakeComplete, fetchImpl: articleFetch });
     expect(repeated.projectId).toBe(retry.projectId);
     expect(await t.ctx.store.conceptDrafts.count(actor.workspaceId)).toBe(1);
