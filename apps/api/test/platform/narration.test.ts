@@ -1,10 +1,14 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocalWorkerClient, LocalWorkerProvider, type WorkerModel } from '@acs/providers';
 import { FakeWorker } from '../../../../packages/providers/test/local-worker.fake';
+import { example } from '../../../../tests/e2e/helpers';
+import { groundedClaim } from '../../src/platform/topics/auto-script';
+import { articlePassages, fetchTopicArticle } from '../../src/platform/topics/script-sources';
 import { platformApp } from './helpers';
+import { articleFetch, claimOutput, readyTopic } from './topics-automation-fixtures';
 
 describe('Korean narration previews', () => {
   let app: Awaited<ReturnType<typeof platformApp>>, worker: FakeWorker, directory: string;
@@ -121,5 +125,40 @@ describe('Korean narration previews', () => {
     await finish(afterSettingsChange, 5);
     await expect.poll(async () => (await read(afterSettingsChange)).headers['content-type']).toBe('audio/wav');
     expect(await app.studio.listProjects(actor)).toEqual(before);
+  });
+
+  it('serves an audio preview at the daily production cap without changing projects, jobs or topic briefs', async () => {
+    vi.stubEnv('ACS_TOPIC_DAILY_GENERATIONS', '1');
+    try {
+      const actor = { userId: 'user_operator', workspaceId: 'ws_demo' };
+      const { workspaceId } = actor;
+      // An accepted production still occupies a slot while waiting to run.
+      const project = await app.studio.createProject(actor, example('entertainment_explainer'));
+      const consumed = await readyTopic(app.ctx, actor);
+      await app.ctx.store.topicBriefs.update(workspaceId, consumed.id, {
+        handoffState: 'CONSUMED', projectId: project.id, consumedAt: app.ctx.now(),
+      });
+      const waiting = await readyTopic(app.ctx, actor, '빛의 굴절');
+      const article = await fetchTopicArticle('무지개', app.ctx.now, articleFetch);
+      const body = groundedClaim(waiting.brief, article, articlePassages(article), claimOutput);
+      body.sources = body.sources.map(({ url, title, excerpt }) => ({ url, title, excerpt }));
+      const claim = () => app.http().post(`/v1/topic-briefs/${waiting.id}/claim`).set('Cookie', operator).send(body);
+      expect((await claim().expect(429)).body.reason).toBe('DAILY_GENERATION_CAP');
+      const snapshot = async () => structuredClone({
+        projects: await app.studio.listProjects(actor),
+        jobs: [...app.studio.store.jobs.values()],
+        briefs: await app.ctx.store.topicBriefs.find(workspaceId, {}),
+        drafts: await app.ctx.store.conceptDrafts.find(workspaceId, {}),
+      });
+      const before = await snapshot();
+      const { body: { id } } = await start({ voiceProfileId: 'M1' }).expect(201);
+      await finish(id, 6);
+      await expect.poll(async () => (await read(id)).headers['content-type']).toBe('audio/wav');
+      expect((await readWav(id)).body).toEqual(wav(6));
+      expect(await snapshot()).toEqual(before);
+      expect((await claim().expect(429)).body.reason).toBe('DAILY_GENERATION_CAP');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
