@@ -22,7 +22,7 @@ import {
   dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, groundedLinePrompt, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, OPENING_SPOKEN_LIMIT, openingCandidateIssue, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
   spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
-import { endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, OPENING_CANDIDATES, openingDraftPrompt, openingJudgePrompt, readEndingJudge, readOpeningDraft, readOpeningJudge, readStoryJudge, repetitionJudgePrompt, storyJudgePrompt, type OpeningCandidate } from './explainer/story';
+import { canLeadWithCue, endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, OPENING_CANDIDATES, openingDraftPrompt, openingJudgePrompt, readEndingJudge, readOpeningDraft, readOpeningJudge, readStoryJudge, repetitionJudgePrompt, storyJudgePrompt, type OpeningCandidate } from './explainer/story';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
 
@@ -1204,13 +1204,14 @@ export class Engine {
       const prompt = openingDraftPrompt(brief, first, next, ending, OPENING_SPOKEN_LIMIT);
       const draft = await this.call(p, { nodeKey: 'plan', sceneId: id, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
         options: { seed: 0, openingDraft: id }, generationNo: 0, modelKey: EXPLAINER.profiles.script });
-      const proposed = readOpeningDraft(draft.json);
+      const proposed = readOpeningDraft(draft.json, brief.hook, OPENING_SPOKEN_LIMIT);
       if (!proposed) opening = 'CHECK_UNAVAILABLE';
       else {
         const words = (question: string) => question.match(/[가-힣]+/g)?.sort().join(' ');
         const sameAsApproved = words(brief.hook);
         const candidates: OpeningCandidate[] = [];
-        for (const question of new Set([...proposed, first.narration])) {
+        const fallback = canLeadWithCue(brief.hook, OPENING_SPOKEN_LIMIT) ? [] : [first.narration];
+        for (const question of new Set([...proposed, ...fallback])) {
           if (!question || words(question) === sameAsApproved) continue;
           const issue = openingCandidateIssue(question, brief);
           if (issue) opening = issue;

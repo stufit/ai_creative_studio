@@ -132,7 +132,7 @@ function mockScript(o: Record<string, unknown>): unknown {
   if (Array.isArray(o.storyJudge)) return { issues: [] };
   if (Array.isArray(o.repetitionJudge)) return { issues: (o.repetitionJudge as string[]).map((id) => ({ id, codes: ['STORY_REPEATED_POINT'] })) };
   if (typeof o.endingJudge === 'string') return { result: 'DOES_NOT_ANSWER' };
-  if (typeof o.openingDraft === 'string') return { questions: [] };
+  if (typeof o.openingDraft === 'string') return { candidates: [] };
   if (typeof o.openingJudge === 'string') return { verdicts: (o.openingCandidateIds as number[]).map((id) => ({ id, result: 'NO_VISIBLE_CLUE' })) };
   if (Array.isArray(o.spokenReview)) return { lines: (o.spokenReview as string[]).map((id) => ({ id, grammar: 'OK' })) };
   if (Array.isArray(o.explainerBeats)) return mockExplainerFill(o.explainerBeats as any, typeof o.explainerSubject === 'string' ? o.explainerSubject : undefined);

@@ -278,7 +278,7 @@ describe('automatic inbox explainer story review', () => {
     const r = gateRig({ judge: (req) => {
       if (req.options.storyJudge) return { issues: [{ id: 's03', codes: ['STORY_REPEATED_POINT'] }] };
       if (req.options.repetitionJudge) return { issues: [] };
-      if (req.options.openingDraft) return { questions: [long, wrong, candidate] };
+      if (req.options.openingDraft) return { candidates: [long, wrong, candidate] };
       if (req.options.openingJudge) {
         expect(req.prompt).not.toContain(long);
         return { verdicts: [{ id: 1, result: 'CHANGED_QUESTION' }, { id: 2, result: 'ACCEPT' }] };
@@ -335,11 +335,31 @@ describe('automatic inbox explainer story review', () => {
     expect(calls(r, 'SCRIPT').filter((c) => c.options.endingJudge)).toHaveLength(2);
   });
 
+  it('builds a short spoken question from a visible cue while leaving the frozen question intact', async () => {
+    const input = automatic();
+    const brief = input.input.topicBrief;
+    brief.hook = '왜 이렇게 태연할까요?';
+    brief.beats[0].hint = brief.hook;
+    const expected = '등 위에 새, ' + brief.hook;
+    const r = gateRig({ judge: (req) => {
+      if (req.options.openingDraft) return ['등 위에 새'];
+      if (req.options.openingJudge) {
+        expect(req.prompt).toContain(expected);
+        return { verdicts: [{ id: 1, result: 'ACCEPT' }] };
+      }
+    } });
+    scriptLines(r, { s01: '' });
+    const p = await createAndRun(r, input);
+    const l = await live(r, p.id);
+    expect(l.request.input.topicBrief).toEqual(brief);
+    expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: expected, onScreenText: expected });
+  });
+
   it('does not ask the judge to select a rearrangement of the approved question', async () => {
     const input = automatic();
     const original = input.input.topicBrief.hook;
     const reworded = original.replace(/\?$/, '').split(' ').reverse().join(' ') + '?';
-    const r = gateRig({ judge: (req) => req.options.openingDraft ? { questions: [reworded] } : undefined });
+    const r = gateRig({ judge: (req) => req.options.openingDraft ? { candidates: [reworded] } : undefined });
     scriptLines(r, { s01: original });
     const p = await createAndRun(r, input);
     const l = await live(r, p.id);
