@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EXPLAINER, beatIssues, briefIssues, dropsMethodRestriction, explainerImagePrompt, explainerSkeleton, factCheckRequired, koreanGrammarIssues, numbersIn, readClaimJudge, readLineJudge, readSpokenReview, subjectAsEvent,
-  sourceGateIssues, subjectCheckPrompt, visualNamesSubject, copiesHint, shotVarietyIssues, shotOf, motionPromptOf, tidyNarration,
+  sourceGateIssues, subjectCheckPrompt, visualNamesSubject, copiesHint, shotVarietyIssues, shotOf, shotForBrief, motionPromptOf, tidyNarration,
 } from '@acs/orchestrator';
 import type { ModelEntry } from '@acs/providers';
 import { mockExplainerFill } from '../../packages/providers/src/mock/mock-scripts';
@@ -43,7 +43,7 @@ function gateRig(o: { quality?: (req: any) => Record<string, unknown> | undefine
 }
 const calls = (r: Rig, capability: string) => r.providers['mock-local']!.submits.filter((s) => s.capability === capability);
 const fills = (r: Rig) => calls(r, 'SCRIPT').filter((s) => Array.isArray(s.options.explainerBeats));
-const judges = (r: Rig, kind: 'factJudge' | 'lineJudge') => calls(r, 'SCRIPT').filter((s) => Array.isArray(s.options[kind]));
+const judges = (r: Rig, kind: 'factJudge' | 'lineJudge' | 'storyJudge') => calls(r, 'SCRIPT').filter((s) => Array.isArray(s.options[kind]));
 const live = async (r: Rig, id: string) => (await r.studio.getProject(DEMO.operator, id)) as any;
 
 const SHARK_SOURCE = '상어는 경골어류와 달리 부레가 없기 때문에 이를 이용해 부력을 얻을 수 없다.';
@@ -239,6 +239,245 @@ describe('explainer line judge and Korean rules', () => {
   });
 });
 
+describe('automatic inbox explainer story review', () => {
+  const automatic = () => backed((x) => {
+    x.input.topicBrief.inboxBriefId = 'approved-inbox-brief';
+    for (const source of x.input.topicBrief.factCheckSources) {
+      source.provenance = { provider: 'WIKIPEDIA_KO', revision: '1234', retrievedAt: '2026-12-15T00:00:00Z' };
+    }
+  });
+
+  it.each([true, false])('repairs a repeated ending without changing the preceding clue (resolved: %s)', async (fixed) => {
+    const prior = '곁에 다른 동물이 와도 무심하죠.';
+    const repeated = '곁에 다른 동물이 와도 무심하거든요.';
+    const closure = '그래서 새가 등에 앉아도 차분해 보여요.';
+    const r = gateRig();
+    scriptLines(r, { s06: prior, s07: repeated }, { s06: '다른 대사로 불필요하게 바꿔요.', s07: fixed ? closure : repeated });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe(fixed ? 'REVIEW_REQUIRED' : 'BLOCKED_POLICY');
+    expect(fills(r)).toHaveLength(2);
+    expect(judges(r, 'lineJudge').at(-1)?.options.lineJudge).toEqual(['s07']);
+    expect(String(fills(r)[1]?.prompt)).toContain('s07: Add the assigned point instead of restating the previous line');
+    if (fixed) {
+      expect(l.storyboard.scenes.find((s: { sceneId: string }) => s.sceneId === 's06').dialogue).toBe(prior);
+      const ending = l.storyboard.scenes.find((s: { sceneId: string }) => s.sceneId === 's07');
+      expect(ending.dialogue).toBe(closure);
+      expect(ending.imagePrompt).toContain('return to the opening subject');
+    } else {
+      expect(l.stateReasons).toContain('EXPLAINER_SCRIPT:s07:STORY_REPEATED_POINT');
+      expect(r.providers['mock-local']!.submits.every((c) => c.capability === 'SCRIPT')).toBe(true);
+    }
+  });
+
+  it('keeps a distinct clue after confirming a repetition verdict and proposes a new opening once', async () => {
+    const original = BRIEF.hook;
+    const candidate = '등에 새가 와도 왜 태연할까요?';
+    const long = '카피바라는 왜 만나는 동물들과 이렇게 모두 친하게 지낼까요?';
+    const wrong = '카피바라 등은 어떻게 생겼나요?';
+    const r = gateRig({ judge: (req) => {
+      if (req.options.storyJudge) return { issues: [{ id: 's03', codes: ['STORY_REPEATED_POINT'] }] };
+      if (req.options.repetitionJudge) return { issues: [] };
+      if (req.options.openingDraft) return { candidates: [long, wrong, candidate] };
+      if (req.options.openingJudge) {
+        expect(req.prompt).not.toContain(long);
+        return { verdicts: [{ id: 1, result: 'CHANGED_QUESTION' }, { id: 2, result: 'ACCEPT' }] };
+      }
+    } });
+    scriptLines(r, { s01: original });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
+    expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: candidate, onScreenText: candidate });
+    expect(l.request.input.topicBrief.hook).toBe(original);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.openingDraft)).toHaveLength(1);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.openingJudge)).toHaveLength(1);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.repetitionJudge)).toHaveLength(1);
+  });
+
+  it.each([
+    ['ACCEPTED', '카피바라, 왜 다 친할까요?', { verdicts: [{ id: 1, result: 'ACCEPT' }] }, true],
+    ['REJECTED', '카피바라, 왜 다 친할까요?', { verdicts: [{ id: 1, result: 'UNSUPPORTED_CLUE' }] }, true],
+    ['CHECK_UNAVAILABLE', '카피바라, 왜 다 친할까요?', { verdicts: [{ id: 2, result: 'ACCEPT' }] }, true],
+    ['LENGTH', '카피바라는 왜 만나는 동물들과 이렇게 모두 친하게 지낼까요?', { verdicts: [{ id: 1, result: 'ACCEPT' }] }, true],
+    [undefined, '카피바라, 왜 다 친할까요?', { verdicts: [{ id: 1, result: 'ACCEPT' }] }, false],
+  ] as const)('uses a verified opener consistently and preserves the editorial question (%s)', async (status, candidate, answer, automaticBrief) => {
+    const r = gateRig({ judge: (req) => req.options.openingJudge ? answer : undefined });
+    const input = automaticBrief ? automatic() : backed();
+    const original = structuredClone(input.input.topicBrief);
+    scriptLines(r, { s01: candidate });
+    const p = await createAndRun(r, input);
+    const l = await live(r, p.id);
+    const spoken = status === 'ACCEPTED' ? candidate : original.hook;
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
+    expect(l.request.input.topicBrief).toEqual(original);
+    expect(l.explainer.opening).toBe(status);
+    expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: spoken, onScreenText: spoken });
+    expect(calls(r, 'TTS')[0]?.prompt).toBe(spoken);
+    expect(r.store.renders.get(l.renderId)?.editSpec.beat?.lines[0]?.caption).toBe(spoken);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.openingJudge)).toHaveLength(automaticBrief && status !== 'LENGTH' ? 1 : 0);
+  });
+
+  it('checks each reported defect when the story judge separates two codes for one scene', async () => {
+    const r = gateRig({ judge: (req) => {
+      if (req.options.storyJudge) return { issues: [
+        { id: 's07', codes: ['STORY_REPEATED_POINT'] },
+        { id: 's07', codes: ['STORY_ENDING_UNANSWERED'] },
+      ] };
+      if (req.options.repetitionJudge) return { issues: [] };
+      if (req.options.endingJudge) return { result: 'DOES_NOT_ANSWER' };
+    } });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state).toBe('BLOCKED_POLICY');
+    expect(l.stateReasons).toContain('EXPLAINER_SCRIPT:s07:STORY_ENDING_UNANSWERED');
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.repetitionJudge)).toHaveLength(2);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.endingJudge)).toHaveLength(2);
+  });
+
+  it('builds a short spoken question from a visible cue while leaving the frozen question intact', async () => {
+    const input = automatic();
+    const brief = input.input.topicBrief;
+    brief.hook = '왜 이렇게 태연할까요?';
+    brief.beats[0].hint = brief.hook;
+    const expected = '등 위에 새, ' + brief.hook;
+    const r = gateRig({ judge: (req) => {
+      if (req.options.openingDraft) return ['등 위에 새'];
+      if (req.options.openingJudge) {
+        expect(req.prompt).toContain(expected);
+        return { verdicts: [{ id: 1, result: 'ACCEPT' }] };
+      }
+    } });
+    scriptLines(r, { s01: '' });
+    const p = await createAndRun(r, input);
+    const l = await live(r, p.id);
+    expect(l.request.input.topicBrief).toEqual(brief);
+    expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: expected, onScreenText: expected });
+  });
+
+  it('does not ask the judge to select a rearrangement of the approved question', async () => {
+    const input = automatic();
+    const original = input.input.topicBrief.hook;
+    const reworded = original.replace(/\?$/, '').split(' ').reverse().join(' ') + '?';
+    const r = gateRig({ judge: (req) => req.options.openingDraft ? { candidates: [reworded] } : undefined });
+    scriptLines(r, { s01: original });
+    const p = await createAndRun(r, input);
+    const l = await live(r, p.id);
+    expect(l.storyboard.scenes[0]).toMatchObject({ dialogue: original, onScreenText: original });
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.openingJudge)).toHaveLength(0);
+  });
+
+  it.each([true, false])('repairs only the flagged ending and holds if it still leaves the question open (fixed: %s)', async (fixed) => {
+    const rejected = '카피바라는 주로 풀을 먹어요.';
+    const answer = '곁에 다른 동물이 있어도 대개 무심하거든요.';
+    const r = gateRig({ judge: (req) => {
+      if (req.options.storyJudge) return {
+        issues: String(req.prompt).includes(answer) ? [] : [{ id: 's07', codes: ['STORY_ENDING_UNANSWERED'] }],
+      };
+    } });
+    scriptLines(r, { s07: rejected }, { s02: '지나치게 긴 대사'.repeat(12), s07: fixed ? answer : rejected });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe(fixed ? 'REVIEW_REQUIRED' : 'BLOCKED_POLICY');
+    expect(judges(r, 'storyJudge')).toHaveLength(2);
+    expect(judges(r, 'lineJudge').at(-1)?.options.lineJudge).toEqual(['s07']);
+    expect(String(fills(r)[1]?.prompt)).toContain('s07: Use the supported ending point');
+    expect(String(fills(r)[1]?.prompt)).not.toContain(rejected);
+    if (fixed) {
+      expect(l.storyboard.scenes.find((s: { sceneId: string }) => s.sceneId === 's07').dialogue).toBe(answer);
+    } else {
+      expect(l.stateReasons).toEqual(['EXPLAINER_SCRIPT:s07:STORY_ENDING_UNANSWERED']);
+      expect(r.providers['mock-local']!.submits.every((c) => c.capability === 'SCRIPT')).toBe(true);
+    }
+  });
+
+  it.each([
+    { issues: [{ id: 's07', codes: ['새 지시문'] }] },
+    { issues: [{ id: 's02', codes: ['STORY_ENDING_UNANSWERED'] }] },
+    { issues: [{ id: 's07', codes: ['STORY_ENDING_UNANSWERED'], advice: 'use my text' }] },
+  ])('stops before media when the judge output cannot be used', async (reply) => {
+    const r = gateRig({ judge: (req) => req.options.storyJudge ? reply : undefined });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect([l.state, l.stateReasons]).toEqual(['FAILED', ['STORY_CHECK_UNAVAILABLE']]);
+    expect(fills(r)).toHaveLength(1);
+    expect(r.providers['mock-local']!.submits.every((c) => c.capability === 'SCRIPT')).toBe(true);
+  });
+
+  it('keeps a persistent semantic picture warning for review after the one repair', async () => {
+    const r = gateRig({ judge: (req) => req.options.storyJudge ? {
+      issues: [{ id: 's05', codes: ['STORY_VISUAL_MISMATCH'] }],
+    } : undefined });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
+    expect(fills(r)).toHaveLength(2);
+    expect(judges(r, 'lineJudge').at(-1)?.options.lineJudge).toEqual(['s05']);
+    expect(l.explainer.styleNotes).toContain('s05:STORY_VISUAL_MISMATCH');
+  });
+
+  it.each(['STORY_ENDING_UNANSWERED', 'STORY_OFF_TOPIC'])('confirms a negative ending verdict (%s) using just the approved answer and actual line', async (code) => {
+    const valid = '곁에 다른 동물이 있어도 대개 무심하거든요.';
+    const r = gateRig({ judge: (req) => {
+      if (req.options.storyJudge) return { issues: [{ id: 's07', codes: [code] }] };
+      if (req.options.endingJudge) {
+        expect(req.localPrompt ?? req.prompt).toContain(valid);
+        expect(req.localPrompt ?? req.prompt).not.toContain('visual');
+        return { result: 'ANSWERS' };
+      }
+    } });
+    scriptLines(r, { s07: valid });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state).toBe('REVIEW_REQUIRED');
+    expect(l.storyboard.scenes.find((s: { sceneId: string }) => s.sceneId === 's07').dialogue).toBe(valid);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.endingJudge).length).toBeGreaterThan(0);
+  });
+
+  it.each([true, false])('a second evidence check can catch a new claim the combined check missed (repaired: %s)', async (fixed) => {
+    let checks = 0;
+    const r = gateRig({ judge: (req) => {
+      if (!req.options.lineEvidence) return undefined;
+      checks++;
+      return { claims: req.options.lineEvidence.map((id: string) => ({
+        id, verdict: id === 's03' && (!fixed || checks === 1) ? 'NOT_IN_SOURCE' : 'SUPPORTED',
+      })) };
+    } });
+    scriptLines(r, { s03: '풀과 수생식물을 둥글게 말아 먹어요.' }, fixed ? { s03: '풀과 물에서 자라는 식물을 먹어요.' } : undefined);
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe(fixed ? 'REVIEW_REQUIRED' : 'BLOCKED_POLICY');
+    expect(fills(r)).toHaveLength(2);
+    expect(judges(r, 'lineJudge').at(-1)?.options.lineJudge).toContain('s03');
+    if (!fixed) expect(r.providers['mock-local']!.submits.every((c) => c.capability === 'SCRIPT')).toBe(true);
+  });
+
+  it('rejects a new spoken multiplier before a model can accept it and keeps supported counts', () => {
+    const brief = automatic().input.topicBrief;
+    const slot = explainerSkeleton(brief, 25)[1]!;
+    const visual = 'A capybara in grass in a wide view';
+    expect(numbersIn('두 배로 커져요')).toEqual(['2']);
+    expect(numbersIn('두 배터리가 놓여 있어요')).toEqual([]);
+    expect(beatIssues(slot, { narration: '몸집이 두 배로 커져요', visual }, brief)).toContain('NARRATION_NUMBER_NOT_IN_POINT');
+    brief.beats[1].hint = '두 배로 커진다';
+    expect(beatIssues(slot, { narration: '크기가 2배로 커져요', visual }, brief)).not.toContain('NARRATION_NUMBER_NOT_IN_POINT');
+  });
+
+  it('keeps adjacent views of one process in the same place and uses a subject-neutral camera plan', () => {
+    const fill = {
+      s01: { narration: '', visual: 'Clear rainbow above distant hills and a shower' },
+      s02: { narration: '빛이 물방울에 닿아요', visual: 'Sunbeam entering a droplet above the hills' },
+    };
+    expect(shotVarietyIssues(fill, Object.keys(fill))).toEqual({});
+    expect(shotVarietyIssues({ ...fill, s02: fill.s01 }, Object.keys(fill)).s02).toContain('VISUAL_REPEATS_SHOT');
+    const science = { ...BRIEF, category: 'SCIENCE' as const, subject: undefined };
+    const motion = motionPromptOf(shotForBrief(science, 3));
+    expect(motion).toContain('beside the subject');
+    expect(motion).toContain('contact points');
+    expect(shotForBrief(science, 0).composition).toContain('opening question');
+  });
+});
+
 describe('explainer source gate (deterministic)', () => {
   it('numbers, superlatives and the subject must be in the cited excerpts; inbox briefs need an excerpt for every claim', () => {
     expect(sourceGateIssues(BRIEF, { requireExcerpts: true })).toEqual([]);
@@ -373,7 +612,7 @@ describe('explainer style: own words, shot variety, one hook, number spacing (20
     expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
     const f = fills(r);
     expect(f).toHaveLength(2);
-    expect(String(f[1]!.prompt)).toContain('Some lines copied the hint sentence.');
+    expect(String(f[1]!.prompt)).toContain('Keep its supported nouns and verbs and all conditions.');
     const sb = l.storyboard.scenes;
     expect(sb[1].dialogue).toBe('설치류 가운데 가장 큰 건 바로 카피바라예요');
     expect(sb[2].dialogue).toBe(tidyNarration(BRIEF.beats[2].hint));

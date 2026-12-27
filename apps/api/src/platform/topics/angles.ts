@@ -105,13 +105,13 @@ export class MlxScriptAngleGenerator implements AngleGenerator {
   async generate(input: AngleInput): Promise<unknown> {
     return this.complete(anglePrompt(input), false);
   }
-  async complete(prompt: string, lockGpu = true): Promise<unknown> {
+  async complete(prompt: string, lockGpu = true, mode?: 'review'): Promise<unknown> {
     const dir = await mkdtemp(join(tmpdir(), 'acs-topic-script-'));
     try {
       const job = {
         profileKey: 'qwen35.9b.mlx', capability: 'SCRIPT', modelDir: this.modelDir, outDir: join(dir, 'out'), inputs: [], output: {},
-        parameters: { prompt, seed: 7 },
-        options: { maxTokens: 1200, temperature: 0.6, topP: 0.8, topK: 20, enableThinking: false, defaultSeed: 0 },
+        parameters: { prompt, seed: mode === 'review' ? 0 : 7 },
+        options: { maxTokens: 1200, temperature: mode === 'review' ? 0 : 0.6, topP: 0.8, topK: 20, enableThinking: false, defaultSeed: 0 },
       };
       await writeFile(join(dir, 'runner-input.json'), JSON.stringify(job));
       await new Promise<void>((ok, fail) => {

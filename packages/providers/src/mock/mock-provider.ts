@@ -94,7 +94,7 @@ export class MockProvider implements GenerationProvider {
     const actualCost: MoneyMicros = { currency: 'USD', micros: est.upperBoundMicros };
     const inputHash = hashJson({ c: req.capability, m: req.modelKey, i: req.inputAssetIds, p: req.prompt, o: req.options, s: req.seed, a: req.attemptId });
     let json: unknown;
-    const judge = Array.isArray(req.options.factJudge) || Array.isArray(req.options.lineJudge) || Array.isArray(req.options.spokenReview);
+    const judge = ['factJudge', 'lineJudge', 'lineEvidence', 'spokenReview', 'storyJudge', 'repetitionJudge', 'endingJudge', 'openingDraft', 'openingJudge'].some((key) => req.options[key] !== undefined);
     if (req.capability === 'SCRIPT') json = (judge ? this.judgeOverride?.(req) : this.scriptOverride?.(req)) ?? mockScript(req.options);
     if (req.capability === 'QUALITY_CHECK') json = this.qualityOverride?.(req) ?? { hardFails: [], rubric: defaultRubric(req.options) };
     // STT hears back exactly what this provider's own TTS spoke (by the audio's hash); anything else is silence.
@@ -127,7 +127,13 @@ function defaultRubric(options: Record<string, unknown>): Record<string, number>
 /** Mock SCRIPT answer: explainer judges (all supported / OK), an explainer fill, or a storyboard. */
 function mockScript(o: Record<string, unknown>): unknown {
   if (Array.isArray(o.factJudge)) return { claims: (o.factJudge as string[]).map((id) => ({ id, verdict: 'SUPPORTED' })) };
+  if (Array.isArray(o.lineEvidence)) return { claims: (o.lineEvidence as string[]).map((id) => ({ id, verdict: 'SUPPORTED' })) };
   if (Array.isArray(o.lineJudge)) return { lines: (o.lineJudge as string[]).map((id) => ({ id, fact: 'SUPPORTED', grammar: 'OK' })) };
+  if (Array.isArray(o.storyJudge)) return { issues: [] };
+  if (Array.isArray(o.repetitionJudge)) return { issues: (o.repetitionJudge as string[]).map((id) => ({ id, codes: ['STORY_REPEATED_POINT'] })) };
+  if (typeof o.endingJudge === 'string') return { result: 'DOES_NOT_ANSWER' };
+  if (typeof o.openingDraft === 'string') return { candidates: [] };
+  if (typeof o.openingJudge === 'string') return { verdicts: (o.openingCandidateIds as number[]).map((id) => ({ id, result: 'NO_VISIBLE_CLUE' })) };
   if (Array.isArray(o.spokenReview)) return { lines: (o.spokenReview as string[]).map((id) => ({ id, grammar: 'OK' })) };
   if (Array.isArray(o.explainerBeats)) return mockExplainerFill(o.explainerBeats as any, typeof o.explainerSubject === 'string' ? o.explainerSubject : undefined);
   return mockStoryboard(o as any);

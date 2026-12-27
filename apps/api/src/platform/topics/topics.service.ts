@@ -145,7 +145,8 @@ export async function approveTopic(ctx: PlatformContext, actor: Actor, id: strin
     const decisionId = randomUUID();
     const brief = buildBrief({
       candidateId: c.id, angleId: angle!.id, policyVersion: c.policyVersion, category: c.category as TopicCategory, path: c.path ?? 'DIRECT',
-      title: angle!.title, hook: angle!.hook, voiceProfileId: voice?.id, hints: angle!.beatsJson as string[], forbiddenTerms: c.forbiddenTerms,
+      title: angle!.title, hook: angle!.hook, hints: angle!.beatsJson as string[], forbiddenTerms: c.forbiddenTerms,
+      durationSec: angle!.durationSec, voiceProfileId: voice?.id,
       sources: [...new Set((c.evidenceJson as { url: string }[]).map((e) => e.url))],
     });
     let row: TopicBrief;
