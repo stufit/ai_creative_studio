@@ -7,7 +7,7 @@
 
 > 광고·커머스와 엔터테인먼트는 동일 MVP로 개발한다. 일반 영상은 LTX 2.5 Distilled MLX, 모션 전이·교체는 Wan Animate, 로컬 음성은 Qwen3-TTS MLX를 우선 검증한다. 각 후보의 운영 승격은 별도다. 공식·커뮤니티·조건부 가격의 근거는 [모델 검토](MODEL_REVIEW_2026-12-11.md)에 기록한다.
 
-> 구현 상태는 PostgreSQL/BullMQ 기반 Mock 파이프라인이다. v2.1의 5~60초, `audioAssetId`, `STATIC_MOTION`, 승인형 HYBRID 계약을 유지한다. 신규 실행 정책과 추론 계약은 설계이며 현재 공개 프로젝트 HTTP 요청에 추가되지 않았다. [변경 이력](CHANGELOG.md).
+> PostgreSQL/BullMQ 기반 Mock 파이프라인과 선택형 loopback 로컬 추론을 지원한다. v2.1의 5~60초, `audioAssetId`, `STATIC_MOTION`, 승인형 HYBRID 계약을 유지한다. 단계·장면별 선택과 원격 워커는 설계 단계다. [변경 이력](CHANGELOG.md) · [실행 프로토콜](services/local-inference/PROTOCOL.md).
 
 ## 0. 목차
 
@@ -113,6 +113,8 @@ flowchart TD
 | HYBRID | LOCAL_FIRST 기본, 프로젝트·장면 정책 | 클라우드 사용은 사유(로컬 실패, 로컬 모델 부재)와 무관하게 모두 외부 전환이며 `allowCloudFallback=true`와 관리자 승인이 있어야 한다 |
 
 LOCAL_ONLY도 SNS 게시·온라인 트렌드 수집은 별도 인터넷 기능이다(트렌드 수집은 서버에서, 주제 각도 생성은 Mac 로컬 모델로: [§18](#18-트렌드-주제-발굴-데일리-쇼츠)). 완전 오프라인 검증 시 해당 기능은 비활성화한다. 자동 외부 전환은 사용자 명시 승인(예산 및 개인정보 전송)을 받은 작업에서만 허용한다. 클라우드 모드에서도 원본 권리 및 공급자 정책을 통과해야 한다. 비용·품질·속도·균형·수동 정책과 capability 우선 필터링은 [로컬 추론 계약](LOCAL_INFERENCE_DESIGN.md)에 정의한다.
+
+대본·이미지·영상·음성·검수에 서로 다른 프로필을 지정하고, 장면 단위 작업만 별도로 덮어쓰는 계약을 제안한다. 실행 모드와 권한을 먼저 적용하며, 영상만 외부 I2V로 옮기는 경우에도 남은 Mac 작업은 해당 워커를 기다린다. [ADR-0015 제작 모델 선택](docs/adr/0015-stage-model-selection.md).
 
 ### 2.2 배포 토폴로지
 
