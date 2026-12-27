@@ -332,6 +332,17 @@ describe('automatic inbox explainer story review', () => {
     if (!fixed) expect(r.providers['mock-local']!.submits.every((c) => c.capability === 'SCRIPT')).toBe(true);
   });
 
+  it('rejects a new spoken multiplier before a model can accept it and keeps supported counts', () => {
+    const brief = automatic().input.topicBrief;
+    const slot = explainerSkeleton(brief, 25)[1]!;
+    const visual = 'A capybara in grass in a wide view';
+    expect(numbersIn('두 배로 커져요')).toEqual(['2']);
+    expect(numbersIn('두 배터리가 놓여 있어요')).toEqual([]);
+    expect(beatIssues(slot, { narration: '몸집이 두 배로 커져요', visual }, brief)).toContain('NARRATION_NUMBER_NOT_IN_POINT');
+    brief.beats[1].hint = '두 배로 커진다';
+    expect(beatIssues(slot, { narration: '크기가 2배로 커져요', visual }, brief)).not.toContain('NARRATION_NUMBER_NOT_IN_POINT');
+  });
+
   it('keeps adjacent views of one process in the same place and uses a subject-neutral camera plan', () => {
     const fill = {
       s01: { narration: '', visual: 'Clear rainbow above distant hills and a shower' },

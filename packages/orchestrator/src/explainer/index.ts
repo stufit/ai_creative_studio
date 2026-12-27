@@ -20,7 +20,8 @@
 import { BRIEF_BEATS, DEFAULT_NARRATION_VOICE, EXPLAINER_VOICES, type BriefBeat, type BriefSubject, FACT_CHECK_REQUIRED_CATEGORIES, type TopicBrief, hashJson } from '@acs/contracts';
 import type { BeatEdit, BeatShot } from '@acs/render';
 import type { ProjectRecord } from '../domain';
-import { factGateRunnable, koreanGrammarIssues, sourceGateIssues, subjectPromptLine, visualNamesSubject } from './facts';
+import { factGateRunnable, koreanGrammarIssues, numbersIn, sourceGateIssues, subjectPromptLine, visualNamesSubject } from './facts';
+import { needsStoryReview } from './story';
 
 export const FLOW_IMAGE_MODEL = 'Google Flow · Nano Banana 3';
 export function flowKeyframeScenes(p: ProjectRecord) {
@@ -302,6 +303,7 @@ export const SCRIPT_REPAIR: Readonly<Record<string, string>> = {
   TOPIC_GATE: 'Some lines touched a blocked topic (accidents, politics, health, money, private life, adult). Stay on the hint.',
   ENDORSEMENT: 'Do not write endorsements, reviews or testimonials.',
   UNSOURCED_SUPERLATIVE: 'Use a superlative only when the hint says it.',
+  NARRATION_NUMBER_NOT_IN_POINT: 'Do not add a new quantity, multiplier, or measurement. Keep only the values and scope of the approved point.',
   VISUAL_EMPTY: 'Every beat needs a visual description.',
   VISUAL_TOO_LONG: 'Keep each visual at most 25 words.',
   VISUAL_NOT_ENGLISH: 'Write every visual in English words only, no Korean and no Chinese characters.',
@@ -361,6 +363,10 @@ export function beatIssues(slot: ExplainerSlot, f: FilledBeat, b: TopicBrief): s
       for (const g of gateCodes(n)) codes.push(`TOPIC_GATE:${g}`);
       if (ENDORSEMENT.some((re) => re.test(n))) codes.push('ENDORSEMENT');
       if (SUPERLATIVES.some((w) => n.includes(w) && !hint.includes(w))) codes.push('UNSOURCED_SUPERLATIVE');
+      if (needsStoryReview(b)) {
+        const approvedNumbers = new Set(numbersIn(hint));
+        if (numbersIn(n).some((number) => !approvedNumbers.has(number))) codes.push('NARRATION_NUMBER_NOT_IN_POINT');
+      }
       codes.push(...koreanGrammarIssues(n));
       if (copiesHint(n, hint)) codes.push('NARRATION_COPIES_HINT');
     }

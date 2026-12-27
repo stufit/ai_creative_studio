@@ -73,7 +73,9 @@ export function briefClaims(b: TopicBrief): BeatClaim[] {
 
 /** Numbers of a text as digit strings (native counts "열 마리" → 10, "1,000" → 1000). */
 export function numbersIn(text: string): string[] {
-  return [...spokenCounts(text).replace(/(\d),(?=\d{3})/g, '$1').matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0].replace(/^0+(?=\d)/, ''));
+  // Use the native-count parser for multipliers without changing TTS round-trip normalization.
+  const quantities = text.replace(/배(?=$|[\s,.!?]|(?:가|는|를|로|보다|까지|만|씩|쯤)(?=$|[\s,.!?]))/gu, '가지');
+  return [...spokenCounts(quantities).replace(/(\d),(?=\d{3})/g, '$1').matchAll(/\d+(?:\.\d+)?/g)].map((m) => m[0].replace(/^0+(?=\d)/, ''));
 }
 const KO_SUPERLATIVE = /최초|최고|최대|최소|최장|최단|유일|가장|제일|1위|세계에서/;
 const EN_SUPERLATIVE = /\b(?:most|least|only|first|best|largest|biggest|smallest|fastest|slowest|longest|shortest|heaviest|lightest|deepest|highest|lowest|oldest|youngest|greatest|strongest|unique|record)\b/i;
