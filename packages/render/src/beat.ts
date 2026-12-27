@@ -1,3 +1,4 @@
+import { OPTICS_DIAGRAMS, type OpticsDiagram } from '@acs/contracts';
 import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RenderError } from './errors';
@@ -26,6 +27,7 @@ export interface BeatShot {
   /** clip: a video; still: an image; frame: one frame (`frameIndex`) of a video, held. */
   kind: 'clip' | 'still' | 'frame';
   sourceUri: string; sourceSha256: string;
+  opticsDiagram?: OpticsDiagram;
   /** Clip only: start inside the source and slow-down factor (>1 slows the clip so a clean early part fills the slot). */
   inMs?: number; stretch?: number;
   frameIndex?: number;
@@ -71,6 +73,7 @@ export function validateBeat(beat: BeatEdit, durationMs: number): void {
     if (s.startMs !== t) bad(`shot ${s.shotId} starts at ${s.startMs}, expected ${t}`);
     if (!Number.isInteger(s.durationMs) || s.durationMs < 100) bad(`shot ${s.shotId} duration`);
     if (!BEAT_ZOOMS.includes(s.zoom) || !BEAT_GRADES.includes(s.grade)) bad(`shot ${s.shotId} zoom/grade`);
+    if (s.opticsDiagram !== undefined && (!OPTICS_DIAGRAMS.includes(s.opticsDiagram) || s.kind !== 'still' || s.zoom !== 'none')) bad(`shot ${s.shotId} optics`);
     if (!['clip', 'still', 'frame'].includes(s.kind)) bad(`shot ${s.shotId} kind`);
     if (s.stretch !== undefined && !(s.stretch >= 0.5 && s.stretch <= 3)) bad(`shot ${s.shotId} stretch`);
     if (s.inMs !== undefined && !(s.inMs >= 0)) bad(`shot ${s.shotId} inMs`);
@@ -360,7 +363,7 @@ export function beatSegmentArgs(o: { shot: BeatShot; sourcePath: string; outPath
   const pre = shot.kind === 'clip'
     ? `trim=start=${((shot.inMs ?? 0) / 1000).toFixed(3)}:duration=${(dur / stretch + 0.2).toFixed(3)},setpts=${stretch.toFixed(4)}*(PTS-STARTPTS),fps=${fps},`
     : `fps=${fps},`;
-  const vf = `${pre}scale=${2 * W}:${2 * H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${2 * W}:${2 * H},setsar=1,`
+  const vf = shot.opticsDiagram ? `fps=${fps},scale=${W}:${H}:flags=lanczos,setsar=1,format=yuv420p` : `${pre}scale=${2 * W}:${2 * H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${2 * W}:${2 * H},setsar=1,`
     + `zoompan=z='${zoomExpr(shot.zoom, frames)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=${W}x${H}:fps=${fps},`
     + `cas=strength=0.45,${GRADE_FILTER[shot.grade]},tpad=stop_mode=clone:stop_duration=${dur.toFixed(3)},format=yuv420p`;
   return ['-hide_banner', '-nostdin', '-nostats', '-loglevel', 'error', '-y', ...input, '-vf', vf, '-frames:v', String(frames), '-an',

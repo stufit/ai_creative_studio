@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DomainError, sha256Hex } from '@acs/contracts';
@@ -48,7 +48,8 @@ export class FlowProduction {
   private configuration() {
     const { ACS_FLOW_ORCA_PAGE: page, ACS_FLOW_PROJECT_URL: url, ACS_FLOW_JOURNAL_DIR: root } = this.env;
     if (this.env.ACS_FLOW_BROWSER_ENABLED !== 'true' || !page || !uuid.test(page) || !flowProjectUrl(url) || !root) return undefined;
-    return { page, url, root: resolve(root), executable: this.env.ACS_FLOW_ORCA_EXECUTABLE || 'orca' };
+    return { page, url, root: resolve(root), executable: this.env.ACS_FLOW_ORCA_EXECUTABLE || 'orca',
+      recordedOnly: this.env.ACS_FLOW_RECONCILE_ONLY === 'true' };
   }
 
   get automatic(): boolean {
@@ -148,13 +149,13 @@ export class FlowProduction {
       throw e;
     }
     const browser = new FlowBrowser(orcaFlowCommands(config.executable, config.page), config.url);
-    void this.produce(a, id, rightsId, dir, browser).catch(() => {
+    void this.produce(a, id, rightsId, dir, browser, config.recordedOnly).catch(() => {
       console.warn('[flow] Failed to persist production status');
     }).finally(() => { this.active = undefined; });
     return { accepted: true, duplicate: false };
   }
 
-  private async produce(a: Actor, id: string, rightsId: string, dir: string, browser: FlowBrowser) {
+  private async produce(a: Actor, id: string, rightsId: string, dir: string, browser: FlowBrowser, recordedOnly: boolean) {
     const statusPath = resolve(dir, 'status.json');
     let sceneId: string | undefined;
     try {
@@ -162,6 +163,7 @@ export class FlowProduction {
       const scenes = flowKeyframeScenes(p);
       if (scenes.length < 1 || scenes.length > 6) throw new FlowHold('FLOW_SCENE_LIMIT');
       await browser.openGallery();
+      let held: Status | undefined;
       for (const scene of scenes) {
         sceneId = scene.sceneId;
         if (!/^s\d{2}$/.test(sceneId)) throw new FlowHold('FLOW_SCENE_MISMATCH');
@@ -184,6 +186,10 @@ export class FlowProduction {
         const promptHash = sha256Hex(Buffer.from(scene.imagePrompt));
         let submission = await read<Submission>(path);
         if (!submission) {
+          if (recordedOnly || held) {
+            held ??= { state: 'HELD', sceneId, reason: 'FLOW_RECORDED_ONLY' };
+            continue;
+          }
           const previous = await browser.gallery();
           const ref = await browser.ready(scene.imagePrompt);
           const latest = await this.ctx.studio.getProject(a, id);
@@ -198,24 +204,47 @@ export class FlowProduction {
         }
         if (submission.promptHash !== promptHash) throw new FlowHold('FLOW_SCENE_MISMATCH');
         const resultPath = resolve(dir, `${sceneId}.result.json`);
-        const source = (await read<{ url: string }>(resultPath))?.url ?? await this.findImage(browser, scene.imagePrompt, submission.previous);
-        if (!source.startsWith(browser.url + '/edit/')) throw new FlowHold('FLOW_RESULT_UNKNOWN');
-        await replace(resultPath, { url: source });
+        const recorded = await read<{ url: string; sha256?: string }>(resultPath);
+        let source: string;
+        try {
+          source = recorded?.url ?? await this.findImage(browser, scene.imagePrompt, submission.previous, recordedOnly);
+          if (!browser.imageUrl(source)) throw new FlowHold('FLOW_RESULT_UNKNOWN');
+          if (recorded) await browser.verifyImage(source, scene.imagePrompt);
+        } catch (e) {
+          if (!(e instanceof FlowHold) || !['FLOW_RESULT_UNKNOWN', 'FLOW_PROMPT_MISMATCH'].includes(e.message)) throw e;
+          held ??= { state: 'HELD', sceneId, reason: e.message };
+          await browser.openGallery();
+          continue;
+        }
+        await replace(resultPath, recorded ?? { url: source });
         const filePath = resolve(dir, `${sceneId}.original`);
         const saved = await stat(filePath).catch((e) => {
           if (e.code !== 'ENOENT') throw e;
         });
-        if (!saved) {
+        if (!saved || !recorded?.sha256) {
           const partial = `${filePath}.${randomUUID()}.download`;
           await browser.download(source, partial);
-          await rename(partial, filePath);
+          const downloaded = await stat(partial);
+          if (!downloaded.isFile() || downloaded.size > MAX_UPLOAD_BYTES) throw new FlowHold('FLOW_IMAGE_INVALID');
+          if (saved) {
+            const same = saved.isFile() && saved.size === downloaded.size && (await readFile(partial)).equals(await readFile(filePath));
+            await unlink(partial);
+            if (!same) throw new FlowHold('FLOW_IMAGE_INVALID');
+          } else await rename(partial, filePath);
         }
         const file = await stat(filePath);
         if (!file.isFile() || file.size > MAX_UPLOAD_BYTES) throw new FlowHold('FLOW_IMAGE_INVALID');
         await browser.openGallery();
         const bytes = await readFile(filePath);
+        const digest = sha256Hex(bytes);
+        if (recorded?.sha256 && recorded.sha256 !== digest) throw new FlowHold('FLOW_IMAGE_INVALID');
         const extension = sniff(bytes)?.split('/')[1];
         await this.catalog.uploadFlowKeyframe(a, id, sceneId, { rightsId, sourceRef: source, filename: `${sceneId}-flow-original.${extension ?? 'image'}` }, bytes, 'ORCA_WEB');
+        await replace(resultPath, { url: source, sha256: digest });
+      }
+      if (held) {
+        await replace(statusPath, held);
+        return;
       }
       const pAfter = await this.ctx.studio.getProject(a, id);
       const progress = flowKeyframeProgress(pAfter);
@@ -230,9 +259,10 @@ export class FlowProduction {
     }
   }
 
-  private async findImage(browser: FlowBrowser, prompt: string, before: string[]) {
+  private async findImage(browser: FlowBrowser, prompt: string, before: string[], recordedOnly: boolean) {
     const stop = Date.now() + 180_000;
-    while (Date.now() < stop) {
+    const inspected = new Set<string>();
+    do {
       const current = await browser.gallery();
       const remaining = before.slice();
       const added = current.filter((title) => {
@@ -241,10 +271,20 @@ export class FlowProduction {
         remaining.splice(i, 1);
         return false;
       });
-      if (added.length === 1 && current.filter((title) => title === added[0]).length === 1) return browser.openImage(added[0]!, prompt);
-      if (added.length) break;
+      const matches: string[] = [];
+      if (added.some((title) => current.filter((item) => item === title).length !== 1)) break;
+      for (const title of added.filter((title) => !inspected.has(title))) {
+        inspected.add(title);
+        try { matches.push(await browser.openImage(title, prompt)); }
+        catch (e) {
+          if (!(e instanceof FlowHold) || e.message !== 'FLOW_PROMPT_MISMATCH') throw e;
+        }
+        await browser.openGallery();
+      }
+      if (matches.length === 1) return matches[0]!;
+      if (matches.length > 1 || recordedOnly) break;
       await delay(3000);
-    }
+    } while (Date.now() < stop);
     throw new FlowHold('FLOW_RESULT_UNKNOWN');
   }
 }

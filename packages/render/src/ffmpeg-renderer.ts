@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, resolve as resolvePath, sep } from 'node:path';
 import { hashJson, sha256Hex } from '@acs/contracts';
 import sharp from 'sharp';
+import { opticsDiagram } from './optics';
 import { DELIVERY_SPEC, frameToleranceMs, technicalIssues } from '@acs/quality';
 import { RenderError } from './errors';
 import { DEFAULT_FFMPEG, DEFAULT_FFPROBE, INPUT_PROTOCOLS, inspectMedia, isFaststartMp4 } from './probe';
@@ -462,9 +463,19 @@ export class FfmpegRenderer implements Renderer {
     let stderr = '';
     for (const [i, shot] of beat.shots.entries()) {
       const what = `shot ${shot.shotId}`;
-      const source = await this.locate(() => this.resolveClip(shot.sourceUri), `${what} source`, shot.sourceUri);
-      if (verify) await this.verify(source, shot.sourceSha256, hashOf, `${what} source`, shot.sourceUri);
-      let staged = await this.stage(source, work, `shot-${i}`);
+      let staged: string;
+      if (shot.opticsDiagram) {
+        const source = opticsDiagram(shot.opticsDiagram);
+        if (source.issues.length || source.sha256 !== shot.sourceSha256 || source.uri !== shot.sourceUri) {
+          throw new RenderError('INVALID_SPEC', `${what} optics source failed validation`);
+        }
+        staged = join(work, `shot-${i}-optics.png`);
+        await sharp(Buffer.from(source.svg)).png().toFile(staged);
+      } else {
+        const source = await this.locate(() => this.resolveClip(shot.sourceUri), `${what} source`, shot.sourceUri);
+        if (verify) await this.verify(source, shot.sourceSha256, hashOf, `${what} source`, shot.sourceUri);
+        staged = await this.stage(source, work, `shot-${i}`);
+      }
       if (shot.kind === 'frame') {
         const still = join(work, `shot-${i}-frame.png`);
         await runProcess(ffmpeg, frameExtractArgs(staged, shot.frameIndex!, still), { timeoutMs: timeout, cwd: work });

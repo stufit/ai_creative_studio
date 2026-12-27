@@ -17,6 +17,8 @@ const flowReasons: Record<string, string> = {
   FLOW_FREE_SETTINGS_REQUIRED: 'Flow에서 Nano Banana 3 · 이미지 · 9:16 · 1K · x1 · 0 크레딧을 확인하세요.',
   FLOW_UI_CHANGED: 'Flow의 화면을 확인하세요. 계속 보류되면 원본을 직접 등록할 수 있습니다.',
   FLOW_RESULT_UNKNOWN: 'Flow 갤러리에서 해당 프롬프트의 결과를 확인하세요. 결과 확인을 재개하거나 원본을 직접 등록할 수 있습니다.',
+  FLOW_RECORDED_ONLY: '기록된 제출만 확인하는 설정입니다. 이 장면의 원본을 직접 등록하세요.',
+  FLOW_PROMPT_MISMATCH: 'Flow 생성 기록의 프롬프트가 이 장면과 일치하지 않습니다. 원본을 확인하고 직접 등록하세요.',
   FLOW_INTERRUPTED: '중단되었습니다. 다시 열면 기존 결과를 확인합니다.',
   FLOW_IMAGE_INVALID: '다운로드 파일을 확인하고 해당 장면의 9:16 원본을 등록하세요.',
   FLOW_IMAGE_REJECTED: '반려된 장면을 확인하고 검수에 맞는 원본으로 교체하세요.',

@@ -26,7 +26,7 @@ function Checklist({ items }: { items: CheckItem[] }) {
 }
 
 const LINE_PURPOSE: Record<string, string> = { HOOK: '훅', FACT: '사실', TWIST: '반전', ENDING: '결론', CTA: 'CTA' };
-const MEDIA_LABEL: Record<string, string> = { CLIP: '영상', STILL: '정지', KEN_BURNS: '켄 번스 대체' };
+const MEDIA_LABEL: Record<string, string> = { CLIP: '영상', STILL: '정지', KEN_BURNS: '켄 번스 대체', OPTICS_DIAGRAM: '로컬 광학 도해' };
 
 const STYLE_NOTE: Record<string, string> = { NARRATION_COPIES_HINT: '브리프 문장 그대로', VISUAL_REPEATS_SHOT: '앞 장면과 비슷한 구도', VISUAL_SETTING_MISSING: '배경 장소 없음' };
 /** Narrated explainer: every line with the sources of its beat (the reviewer checks the facts here), and how each beat is pictured. */

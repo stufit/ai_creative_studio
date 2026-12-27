@@ -105,7 +105,7 @@ export class FlowBrowser {
     await this.command(['click', '--element', ref], this.url);
   }
 
-  private imageUrl(value: unknown): value is string {
+  imageUrl(value: unknown): value is string {
     return typeof value === 'string' && value.startsWith(this.url + '/edit/') && imageId.test(value.slice(this.url.length + 6));
   }
 
@@ -132,6 +132,18 @@ export class FlowBrowser {
     await this.command(['click', '--selector', `${tile}[aria-label=${JSON.stringify(title)}] img`], this.url);
     const { url } = await this.command(['location'], this.url);
     if (!this.imageUrl(url)) throw new FlowHold('FLOW_RESULT_UNKNOWN');
+    await this.checkHistory(url, prompt);
+    return url;
+  }
+
+  async verifyImage(url: string, prompt: string): Promise<void> {
+    if (!this.imageUrl(url)) throw new FlowHold('FLOW_RESULT_UNKNOWN');
+    const current = await this.command(['location'], this.url);
+    if (current.url === this.url) await this.command(['goto', '--url', url], this.url);
+    await this.checkHistory(url, prompt);
+  }
+
+  private async checkHistory(url: string, prompt: string) {
     const detail = await this.snapshot(url);
     const lines = detail.split('\n');
     const history = lines.findIndex((line) => /^\s*- region "(?:기록|History)"/.test(line));
@@ -140,7 +152,6 @@ export class FlowBrowser {
     if (history < 0 || !lines.slice(history + 1, end < 0 ? undefined : end).some((line) => line.trim() === `- StaticText ${JSON.stringify(prompt)}`)) {
       throw new FlowHold('FLOW_PROMPT_MISMATCH');
     }
-    return url;
   }
 
   async download(source: string, path: string) {

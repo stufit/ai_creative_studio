@@ -32,7 +32,7 @@ export interface ExplainerReview {
   category: string; path: string; hook: string; forbiddenTerms: string[]; factCheckRequired: boolean; sources: ExplainerSource[];
   subject: { ko: string; en: string } | null; inboxBriefId: string | null; inboxBriefHash: string | null; angle: string | null; factGate: { ran: boolean; modelKey: string | null } | null; styleNotes?: string[];
   lines: {
-    sceneId: string; purpose: string; text: string; intent: string | null; sources: ExplainerSource[]; media: 'CLIP' | 'STILL' | 'KEN_BURNS' | null;
+    sceneId: string; purpose: string; text: string; intent: string | null; sources: ExplainerSource[]; media: 'CLIP' | 'STILL' | 'KEN_BURNS' | 'OPTICS_DIAGRAM' | null;
     hint: string | null; claimVerdict: string | null; lineFact: string | null; grammar: string | null;
     fallback: { codes: string[]; generationNo: number } | null; keyframeCheck: { passed: boolean; codes: string[]; seed?: number; subjectChecked: boolean } | null;
     keyframeModel?: string | null; clipModel?: string | null; flowKeyframe?: FlowKeyframeRegistration | null;

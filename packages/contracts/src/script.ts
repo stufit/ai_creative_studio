@@ -6,6 +6,9 @@ import { zodIssues } from './project';
 const id = z.string().min(1).max(128);
 const uniq = (a: string[]) => new Set(a).size === a.length;
 
+export const OPTICS_DIAGRAMS = ['WATER_DROP_RAY_V1', 'WATER_DROP_DISPERSION_V1'] as const;
+export type OpticsDiagram = (typeof OPTICS_DIAGRAMS)[number];
+
 export const sceneSchema = z.object({
   sceneId: z.string().min(1),
   startMs: z.number().int().min(0),
@@ -16,6 +19,7 @@ export const sceneSchema = z.object({
   dialogue: z.string(),
   imagePrompt: z.string(),
   videoPrompt: z.string(),
+  opticsDiagram: z.enum(OPTICS_DIAGRAMS).optional(),
   camera: z.string().optional(),
   motion: z.string().optional(),
   productAssetIds: z.array(id).refine(uniq, 'items must be unique'),

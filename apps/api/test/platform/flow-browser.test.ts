@@ -1,8 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
+import { sha256Hex } from '@acs/contracts';
 import { DEMO, EXPLAINER, flowKeyframeScenes } from '@acs/orchestrator';
 import { rig } from '../../../../tests/e2e/helpers';
 import { FlowBrowser, flowProjectUrl } from '../../src/platform/catalog/flow-browser';
@@ -73,6 +74,14 @@ describe('Orca Flow browser UI', () => {
     expect(flowProjectUrl(project + '?redirect=1')).toBe(false);
   });
 
+  it('verifies an exact recorded URL using its history rather than other prompt text on the page', async () => {
+    const ui = vi.fn().mockResolvedValueOnce({ url: project }).mockResolvedValueOnce({}).mockResolvedValueOnce({
+      snapshot: '- region "History"\n  - StaticText "different shot"\n- paragraph\n  - StaticText "shot"',
+    });
+    await expect(new FlowBrowser(ui, project).verifyImage(image, 'shot')).rejects.toThrow('FLOW_PROMPT_MISMATCH');
+    expect(ui).toHaveBeenCalledWith(['goto', '--url', image], project);
+  });
+
   it('reconciles an uncertain click, preserves each original, and resumes the queued real app path with mock models', async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'acs-flow-test-'));
     vi.stubEnv('ACS_FLOW_BROWSER_ENABLED', 'true');
@@ -134,4 +143,58 @@ describe('Orca Flow browser UI', () => {
       await rm(tmp, { recursive: true, force: true });
     }
   });
+
+  it('preserves an unknown earlier submission, registers a later known original, and never submits in recovery mode', async () => {
+    const tmp = await mkdtemp(join(tmpdir(), 'acs-flow-recovery-'));
+    vi.stubEnv('ACS_FLOW_BROWSER_ENABLED', 'true');
+    vi.stubEnv('ACS_FLOW_RECONCILE_ONLY', 'true');
+    vi.stubEnv('ACS_FLOW_ORCA_PAGE', 'e8226708-30b3-486c-9717-ecb147955804');
+    vi.stubEnv('ACS_FLOW_PROJECT_URL', project);
+    vi.stubEnv('ACS_FLOW_JOURNAL_DIR', tmp);
+    const execution = rig();
+    const mock = execution.registry.models.find((model) => model.key === 'mock.local')!;
+    for (const key of Object.values(EXPLAINER.profiles)) execution.registry.models.push({ ...mock, key });
+    const t = await platformApp({}, execution.studio);
+    try {
+      const op = await t.login('operator@demo.local');
+      const frozen = await readyTopic(t.ctx, DEMO.operator, '무지개', { durationSec: 30, keyframeSource: 'MANUAL_UPLOAD' });
+      const brief = await autoPrepareTopic(t.ctx, DEMO.operator, frozen.id, { complete: fakeComplete, fetchImpl: articleFetch });
+      const p = await t.studio.getProject(DEMO.operator, brief.projectId!);
+      const [unknown, known] = flowKeyframeScenes(p);
+      const dir = join(tmp, p.workspaceId, p.id);
+      await mkdir(dir, { recursive: true });
+      for (const scene of [unknown!, known!]) {
+        await writeFile(join(dir, `${scene.sceneId}.submission.json`), JSON.stringify({ promptHash: sha256Hex(scene.imagePrompt), previous: [] }));
+      }
+      const bytes = await sharp({ create: { width: 90, height: 160, channels: 3, background: '#4784a0' } }).png().toBuffer();
+      const source = { url: image, sha256: sha256Hex(bytes) };
+      await writeFile(join(dir, `${known!.sceneId}.result.json`), JSON.stringify(source));
+      await writeFile(join(dir, `${known!.sceneId}.original`), bytes);
+      vi.spyOn(FlowBrowser.prototype, 'openGallery').mockResolvedValue();
+      vi.spyOn(FlowBrowser.prototype, 'gallery').mockResolvedValue([]);
+      const verify = vi.spyOn(FlowBrowser.prototype, 'verifyImage').mockResolvedValue();
+      const submit = vi.spyOn(FlowBrowser.prototype, 'submit').mockRejectedValue(new Error('Unexpected submit'));
+      const download = vi.spyOn(FlowBrowser.prototype, 'download').mockRejectedValue(new Error('Unexpected download'));
+      const path = `/v1/projects/${p.id}/flow-browser`;
+      expect((await t.http().post(path).set('Cookie', op).send({ rightsId: 'rights_demo', confirm: true })).status).toBe(202);
+      await vi.waitFor(async () => {
+        expect((await t.http().get(path).set('Cookie', op)).body.status).toEqual({
+          state: 'HELD', sceneId: unknown!.sceneId, reason: 'FLOW_RESULT_UNKNOWN',
+        });
+      });
+      const after = await t.studio.getProject(DEMO.operator, p.id);
+      expect(after.scenes[unknown!.sceneId]?.flowKeyframe).toBeUndefined();
+      expect(after.scenes[known!.sceneId]?.flowKeyframe).toMatchObject({ sourceRef: image, sha256: source.sha256 });
+      expect(JSON.parse(await readFile(join(dir, `${unknown!.sceneId}.submission.json`), 'utf8')).promptHash).toBe(sha256Hex(unknown!.imagePrompt));
+      expect(verify).toHaveBeenCalledExactlyOnceWith(image, known!.imagePrompt);
+      expect(submit).not.toHaveBeenCalled();
+      expect(download).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+      await t.app.close();
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
 });
