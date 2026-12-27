@@ -106,7 +106,7 @@ export function BoardView() {
         {c.column === 'REVIEW' && <Link className="btn btn--secondary btn--sm" href={`/review/${c.id}`}>검수 열기</Link>}
         {c.flowKeyframes?.waiting
           ? <Link className="btn btn--secondary btn--sm" href={`/library/${c.id}/keyframes`}>Flow 키프레임 등록</Link>
-          : <Link className="btn btn--ghost btn--sm" href={`/library/${c.id}`}>상세</Link>}
+          : <Link className="btn btn--ghost btn--sm" href={`/library/${c.id}${c.format === 'WHAT_IF' ? '/keyframes' : ''}`}>{c.format === 'WHAT_IF' ? '제작 진행' : '상세'}</Link>}
         {canCancel && c.state !== 'CANCEL_REQUESTED' && !['PUBLISHED', 'PARTIALLY_PUBLISHED', 'PUBLISHING'].includes(c.state) && (
           <Button size="sm" variant="ghost" onClick={() => { setCancelError(null); setCancelTarget(c); }}>취소</Button>
         )}
@@ -193,7 +193,7 @@ export function BoardView() {
                   <strong className={s.grow}>{c.title ?? c.topic ?? '제목 없음'}</strong>
                   <Badge tone="danger">{c.state}</Badge>
                   <span className="muted">{c.stateReasons.join(', ') || STATE_LABEL[c.state]}</span>
-                  <Link className="btn btn--secondary btn--sm" href={`/library/${c.id}${c.flowKeyframes ? '/keyframes' : ''}`}>사유 확인</Link>
+                  <Link className="btn btn--secondary btn--sm" href={`/library/${c.id}${c.format === 'WHAT_IF' ? '/keyframes' : ''}`}>사유 확인</Link>
                   {canCancel && <Button size="sm" variant="ghost" onClick={() => { setCancelError(null); setCancelTarget(c); }}>취소</Button>}
                 </div>
               ))}

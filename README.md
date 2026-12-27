@@ -57,6 +57,7 @@ AI로 숏폼 영상(9:16, 5~60초)을 만드는 제작 시스템이다. **광고
 - `ACS_LOCAL_INFERENCE_URL`로 로컬 추론 워커 연결. 프로필은 smoke PASS 또는 명시적 allowlist를 통해 활성화
 - `ACS_RENDERER=ffmpeg`로 실제 MP4 렌더링. DAG를 실행하는 프로세스에 설정하고 실제 추론 에셋과 PNG 합성을 사용한다. 기본 출력은 `$ACS_LOCAL_HOME/renders`
 - 자동 쇼츠·광고의 피사체, 움직임, 물 반사와 배경 연속성을 검수하고 실패 장면만 재생성한다. [장면 품질과 부분 재생성](docs/SCENE_QUALITY.md)
+- 주제 인박스의 승인에서 공개 출처, 대본, 장면 이미지, 로컬 영상·음성, 웹 검수까지 이어간다. [쇼츠 제작과 Flow 웹 연동](docs/SHORTS_PRODUCTION.md)
 
 **안 된다 (아직 만들지 않았다)**
 

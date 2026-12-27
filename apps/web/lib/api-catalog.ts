@@ -88,6 +88,12 @@ export const catalogApi = {
     if (previousAssetId) q.set('previousAssetId', previousAssetId);
     return upload<FlowKeyframeRegistration>(`/v1/projects/${enc(id)}/scenes/${enc(sceneId)}/flow-keyframe?${q}`, file);
   },
+  flowBrowser: (id: string, signal?: AbortSignal) => apiFetch<{
+    enabled: boolean;
+    status: { state: 'RUNNING' | 'HELD' | 'COMPLETE'; sceneId?: string; reason?: string } | null;
+  }>(`/v1/projects/${enc(id)}/flow-browser`, { signal }),
+  startFlowBrowser: (id: string, rightsId: string) => apiFetch<{ accepted: boolean; duplicate: boolean }>(
+    `/v1/projects/${enc(id)}/flow-browser`, { method: 'POST', body: { rightsId, confirm: true } }),
   assetUrl: (id: string) => `${API_BASE}/v1/assets/${enc(id)}/content`,
 
   brands: (signal?: AbortSignal) => apiFetch<{ brands: Brand[] }>('/v1/brands', { signal }),

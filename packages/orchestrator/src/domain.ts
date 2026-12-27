@@ -89,6 +89,8 @@ export interface ProjectRecord {
   /** Narrated explainers: hash of the brief and the script attempts (seed + failure codes only, never model text). */
   explainer?: {
     flowCompletedVersions?: number[];
+    /** Node selected by an explicit operator resume, kept while the normal gates run again. */
+    resumeNode?: string;
     briefHash?: string; script?: { seed: number; codes: string[] }[];
     /** Claim judge before the script (null verdicts: the gate could not run because a beat has no excerpt). */
     factCheck?: { ran: boolean; modelKey?: string; claims: { sceneId: string; verdict: string | null }[] };

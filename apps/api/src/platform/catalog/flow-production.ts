@@ -1,0 +1,260 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { DomainError, sha256Hex } from '@acs/contracts';
+import { InMemoryQueue, flowKeyframeProgress, flowKeyframeScenes, type Actor } from '@acs/orchestrator';
+import { OPERATORS, READERS, type PlatformContext } from '../context';
+import { blocklistOf } from '../topics/collect';
+import { gate2 } from '../topics/gates';
+import { catalogRepo } from './catalog.repo';
+import { CatalogService, expiryOf } from './catalog.service';
+import { FlowBrowser, FlowHold, flowProjectUrl, orcaFlowCommands } from './flow-browser';
+import { MAX_UPLOAD_BYTES, sniff } from './upload';
+
+type Status = { state: 'RUNNING' | 'HELD' | 'COMPLETE'; sceneId?: string; reason?: string };
+type Submission = { promptHash: string; previous: string[] };
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+async function read<T>(path: string): Promise<T | undefined> {
+  try { return JSON.parse(await readFile(path, 'utf8')) as T; }
+  catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+}
+
+async function replace(path: string, data: unknown) {
+  const temp = `${path}.${randomUUID()}.tmp`;
+  await writeFile(temp, JSON.stringify(data), { mode: 0o600 });
+  await rename(temp, path);
+}
+
+async function reserve(path: string, data: unknown) {
+  try { await writeFile(path, JSON.stringify(data), { mode: 0o600, flag: 'wx', flush: true }); }
+  catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new FlowHold('FLOW_SUBMISSION_EXISTS');
+    throw e;
+  }
+}
+
+/** Local-only, one configured browser tab. A submission journal survives API restarts. */
+export class FlowProduction {
+  private readonly catalog: CatalogService;
+  private active?: string;
+  private readonly pending = new Set<string>();
+
+  constructor(private readonly ctx: PlatformContext, private readonly env = process.env) {
+    this.catalog = new CatalogService(ctx);
+  }
+
+  private configuration() {
+    const { ACS_FLOW_ORCA_PAGE: page, ACS_FLOW_PROJECT_URL: url, ACS_FLOW_JOURNAL_DIR: root } = this.env;
+    if (this.env.ACS_FLOW_BROWSER_ENABLED !== 'true' || !page || !uuid.test(page) || !flowProjectUrl(url) || !root) return undefined;
+    return { page, url, root: resolve(root), executable: this.env.ACS_FLOW_ORCA_EXECUTABLE || 'orca' };
+  }
+
+  get automatic(): boolean {
+    return !!this.ctx.db && !!this.configuration() && uuid.test(this.env.ACS_FLOW_AUTO_RIGHTS_ID ?? '');
+  }
+
+  /** After an explicit inbox opt-in, let the worker finish the existing plan and audio gates before touching Flow. */
+  track(a: Actor, id: string): void {
+    const config = this.configuration();
+    const rightsId = this.env.ACS_FLOW_AUTO_RIGHTS_ID;
+    if (!this.automatic || !config || !rightsId || this.pending.has(id)) return;
+    const dir = this.directory(config.root, a, id);
+    this.pending.add(id);
+    void this.waitUntilReady(a, id, rightsId, dir).catch(() => {
+      console.warn('[flow] Failed to persist automatic start status');
+    }).finally(() => { this.pending.delete(id); });
+  }
+
+  private async waitUntilReady(a: Actor, id: string, rightsId: string, dir: string) {
+    const until = Date.now() + 30 * 60_000;
+    try {
+      while (Date.now() < until) {
+        const p = await this.ctx.studio.getProject(a, id);
+        if (flowKeyframeProgress(p)?.waiting) {
+          // An existing browser run is recovered only by the operator on the project screen.
+          if (!await read<Status>(resolve(dir, 'status.json'))) await this.start(a, id, { rightsId, confirm: true });
+          return;
+        }
+        if (!['DRAFT', 'VALIDATING', 'READY', 'GENERATING'].includes(p.state)) return;
+        await delay(5000, undefined, { ref: false });
+      }
+      throw new FlowHold('FLOW_PREPARATION_TIMEOUT');
+    } catch (e) {
+      await mkdir(dir, { mode: 0o700, recursive: true });
+      if (!await read<Status>(resolve(dir, 'status.json'))) {
+        const reason = e instanceof FlowHold ? e.message : e instanceof DomainError && e.reason ? e.reason : 'FLOW_AUTO_START_HELD';
+        await replace(resolve(dir, 'status.json'), { state: 'HELD', reason });
+      }
+    }
+  }
+
+  private directory(root: string, a: Actor, id: string) {
+    if (!uuid.test(id) || !/^[a-zA-Z0-9_-]+$/.test(a.workspaceId)) throw new DomainError('NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
+    return resolve(root, a.workspaceId, id);
+  }
+
+  async status(a: Actor, id: string) {
+    await this.ctx.requireRole(a, READERS);
+    await this.ctx.studio.getProject(a, id);
+    const config = this.configuration();
+    if (!config) return { enabled: false, status: null };
+    const dir = this.directory(config.root, a, id);
+    let status = await read<Status>(resolve(dir, 'status.json'));
+    if (status?.state === 'RUNNING' && this.active !== dir) status = { ...status, state: 'HELD', reason: 'FLOW_INTERRUPTED' };
+    return { enabled: true, status: status ?? null };
+  }
+
+  private async assertRights(a: Actor, rightsId: string) {
+    const rights = await catalogRepo(this.ctx).getRights(a.workspaceId, rightsId);
+    if (!rights || rights.status !== 'APPROVED' || !rights.generativeProcessingAllowed ||
+      expiryOf(rights.expiresAt, this.ctx.now()) === 'EXPIRED') throw new FlowHold('FLOW_RIGHTS_REQUIRED');
+  }
+
+  async start(a: Actor, id: string, body: Record<string, unknown>) {
+    await this.ctx.requireRole(a, OPERATORS);
+    const config = this.configuration();
+    if (!config) throw new DomainError('DEPENDENCY', '이 서버에 Orca Flow 전용 탭이 설정되지 않았습니다.');
+    const p = await this.ctx.studio.getProject(a, id);
+    if (p.request.executionMode !== 'LOCAL_ONLY' || !flowKeyframeProgress(p)?.waiting ||
+      p.request.input.topicBrief?.path !== 'DIRECT' || !p.request.input.topicBrief.inboxBriefId) {
+      throw new DomainError('CONFLICT', '출처·대본 검증을 마친 직접 경로의 인박스 장면에서 Flow를 시작할 수 있습니다.');
+    }
+    const rightsId = body.rightsId;
+    if (typeof rightsId !== 'string' || rightsId.length > 128 || body.confirm !== true) {
+      throw new DomainError('VALIDATION', '생성 처리 권리와 무료 Flow 전용 프로젝트 확인이 필요합니다.');
+    }
+    const dir = this.directory(config.root, a, id);
+    if (this.active === dir) return { accepted: true, duplicate: true };
+    if (this.active) throw new DomainError('CONFLICT', '전용 Flow 탭이 다른 작업을 처리하고 있습니다.');
+    this.active = dir;
+    try {
+      await this.assertRights(a, rightsId);
+      await mkdir(dir, { mode: 0o700, recursive: true });
+      // An ACS project is bound to one Flow project, and the Flow project cannot be used for another ACS project.
+      const binding = resolve(config.root, `flow-${sha256Hex(Buffer.from(config.url))}.json`);
+      const bound = await read<{ workspaceId: string; projectId: string }>(binding);
+      if (!bound) await reserve(binding, { workspaceId: a.workspaceId, projectId: id });
+      else if (bound.workspaceId !== a.workspaceId || bound.projectId !== id) throw new FlowHold('FLOW_PROJECT_ALREADY_USED');
+      const source = resolve(dir, 'project.json');
+      const sourceRecord = await read<{ url: string }>(source);
+      if (!sourceRecord) await reserve(source, { url: config.url });
+      else if (sourceRecord.url !== config.url) throw new FlowHold('FLOW_PROJECT_CHANGED');
+      await replace(resolve(dir, 'status.json'), { state: 'RUNNING' });
+    } catch (e) {
+      this.active = undefined;
+      if (e instanceof FlowHold) throw new DomainError('CONFLICT', e.message, [], e.message);
+      throw e;
+    }
+    const browser = new FlowBrowser(orcaFlowCommands(config.executable, config.page), config.url);
+    void this.produce(a, id, rightsId, dir, browser).catch(() => {
+      console.warn('[flow] Failed to persist production status');
+    }).finally(() => { this.active = undefined; });
+    return { accepted: true, duplicate: false };
+  }
+
+  private async produce(a: Actor, id: string, rightsId: string, dir: string, browser: FlowBrowser) {
+    const statusPath = resolve(dir, 'status.json');
+    let sceneId: string | undefined;
+    try {
+      const p = await this.ctx.studio.getProject(a, id);
+      const scenes = flowKeyframeScenes(p);
+      if (scenes.length < 1 || scenes.length > 6) throw new FlowHold('FLOW_SCENE_LIMIT');
+      await browser.openGallery();
+      for (const scene of scenes) {
+        sceneId = scene.sceneId;
+        if (!/^s\d{2}$/.test(sceneId)) throw new FlowHold('FLOW_SCENE_MISMATCH');
+        const current = await this.ctx.studio.getProject(a, id);
+        const registered = current.scenes[sceneId]?.flowKeyframe;
+        if (registered) {
+          if (current.scenes[sceneId]?.keyframeCheck?.passed === false) throw new FlowHold('FLOW_IMAGE_REJECTED');
+          continue;
+        }
+        if (!flowKeyframeProgress(current)?.waiting || !scene.imagePrompt ||
+          !flowKeyframeScenes(current).some((s) => s.sceneId === sceneId && s.imagePrompt === scene.imagePrompt)) throw new FlowHold('FLOW_SCENE_MISMATCH');
+        const brief = current.request.input.topicBrief!;
+        const blocked = await blocklistOf(this.ctx.store, a.workspaceId);
+        if (blocked.categories.includes(brief.category) ||
+          gate2({ title: brief.title, hook: brief.hook, hints: [...brief.beats.map((beat) => beat.hint), scene.imagePrompt] },
+            brief.forbiddenTerms, blocked).length) throw new FlowHold('FLOW_TOPIC_POLICY');
+        await this.assertRights(a, rightsId);
+        await replace(statusPath, { state: 'RUNNING', sceneId });
+        const path = resolve(dir, `${sceneId}.submission.json`);
+        const promptHash = sha256Hex(Buffer.from(scene.imagePrompt));
+        let submission = await read<Submission>(path);
+        if (!submission) {
+          const previous = await browser.gallery();
+          const ref = await browser.ready(scene.imagePrompt);
+          const latest = await this.ctx.studio.getProject(a, id);
+          if (latest.scenes[sceneId]?.flowKeyframe) continue;
+          if (!flowKeyframeProgress(latest)?.waiting || latest.version !== current.version) throw new FlowHold('FLOW_SCENE_MISMATCH');
+          await this.assertRights(a, rightsId);
+          submission = { promptHash, previous };
+          // This is written before clicking. Any failure from here can only reconcile results or use a manual original.
+          await reserve(path, submission);
+          try { await browser.submit(ref); }
+          catch { throw new FlowHold('FLOW_RESULT_UNKNOWN'); }
+        }
+        if (submission.promptHash !== promptHash) throw new FlowHold('FLOW_SCENE_MISMATCH');
+        const resultPath = resolve(dir, `${sceneId}.result.json`);
+        const source = (await read<{ url: string }>(resultPath))?.url ?? await this.findImage(browser, scene.imagePrompt, submission.previous);
+        if (!source.startsWith(browser.url + '/edit/')) throw new FlowHold('FLOW_RESULT_UNKNOWN');
+        await replace(resultPath, { url: source });
+        const filePath = resolve(dir, `${sceneId}.original`);
+        const saved = await stat(filePath).catch((e) => {
+          if (e.code !== 'ENOENT') throw e;
+        });
+        if (!saved) {
+          const partial = `${filePath}.${randomUUID()}.download`;
+          await browser.download(source, partial);
+          await rename(partial, filePath);
+        }
+        const file = await stat(filePath);
+        if (!file.isFile() || file.size > MAX_UPLOAD_BYTES) throw new FlowHold('FLOW_IMAGE_INVALID');
+        await browser.openGallery();
+        const bytes = await readFile(filePath);
+        const extension = sniff(bytes)?.split('/')[1];
+        await this.catalog.uploadFlowKeyframe(a, id, sceneId, { rightsId, sourceRef: source, filename: `${sceneId}-flow-original.${extension ?? 'image'}` }, bytes, 'ORCA_WEB');
+      }
+      const pAfter = await this.ctx.studio.getProject(a, id);
+      const progress = flowKeyframeProgress(pAfter);
+      if (progress?.waiting && progress.registered === progress.total) {
+        await this.ctx.studio.completeFlowKeyframes(a, id, pAfter.version);
+        if (this.ctx.studio.queue instanceof InMemoryQueue) await this.ctx.studio.drain();
+      }
+      await replace(statusPath, { state: 'COMPLETE' });
+    } catch (e) {
+      const reason = e instanceof FlowHold ? e.message : e instanceof DomainError && e.code === 'VALIDATION' ? 'FLOW_IMAGE_INVALID' : 'FLOW_REGISTRATION_HELD';
+      await replace(statusPath, { state: 'HELD', sceneId, reason });
+    }
+  }
+
+  private async findImage(browser: FlowBrowser, prompt: string, before: string[]) {
+    const stop = Date.now() + 180_000;
+    while (Date.now() < stop) {
+      const current = await browser.gallery();
+      const remaining = before.slice();
+      const added = current.filter((title) => {
+        const i = remaining.indexOf(title);
+        if (i < 0) return true;
+        remaining.splice(i, 1);
+        return false;
+      });
+      if (added.length === 1 && current.filter((title) => title === added[0]).length === 1) return browser.openImage(added[0]!, prompt);
+      if (added.length) break;
+      await delay(3000);
+    }
+    throw new FlowHold('FLOW_RESULT_UNKNOWN');
+  }
+}
+
+const services = new WeakMap<PlatformContext, FlowProduction>();
+export function flowProduction(ctx: PlatformContext): FlowProduction {
+  let instance = services.get(ctx);
+  if (!instance) {
+    instance = new FlowProduction(ctx);
+    services.set(ctx, instance);
+  }
+  return instance;
+}

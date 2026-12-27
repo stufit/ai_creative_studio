@@ -34,7 +34,7 @@ export interface ProjectDetail {
   compliance: { policyVersion: string; hardFailCodes: string[]; passed: boolean } | null;
   finalQa: { technical: string[]; score: number | null; passed: boolean } | null;
   summary: ProjectSummary;
-  request: Record<string, unknown> & { input?: { voiceProfileId?: string } };
+  request: Record<string, unknown> & { input?: { voiceProfileId?: string; topicBrief?: { inboxBriefId?: string } } };
   caption: string;
   storyboard: {
     title: string; durationMs: number;

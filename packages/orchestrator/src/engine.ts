@@ -338,8 +338,10 @@ export class Engine {
     node.status = 'RUNNING';
     try {
       await this.runNode(p, node);
-      if (node.status === 'RUNNING') node.status = 'DONE';
-      return node.status === 'DONE' || node.status === 'PENDING';
+      const result = node.status as PlanNode['status'];
+      if (result === 'RUNNING') node.status = 'DONE';
+      if (p.explainer?.resumeNode === node.key && result !== 'PENDING') delete p.explainer.resumeNode;
+      return node.status === 'DONE' || result === 'PENDING';
     } catch (e) {
       // A lost optimistic-lock race, a lost lease or a worker shutdown is not a failure of the project:
       // nothing of this unit is committed and the job is delivered again.
@@ -1560,14 +1562,18 @@ export class Engine {
     if (attempts().some((a) => a.state === 'SUBMIT_UNKNOWN')) throw new Halt('SUBMIT_UNKNOWN', [`attempt:${attempts().find((a) => a.state === 'SUBMIT_UNKNOWN')!.id}`]);
 
     let failedModels = attempts().filter((a) => a.state === 'FAILED' && !a.error?.startsWith('TRANSIENT')).map((a) => a.modelKey);
-    // A provider-confirmed cancellation prevents an operator retry from duplicating an accepted local task.
-    // Keep succeeded takes and make the exception only for an explicit resume of the manual Flow audio stage.
+    // A local worker must confirm an accepted attempt has stopped before an operator resume can replace it.
+    // Read back a result that arrived after a poll timeout instead of creating another task.
     const last = attempts().at(-1);
-    if (spec.nodeKey === 'audio' && p.request.input.keyframeSource === 'MANUAL_UPLOAD' && p.stateReasons.includes('RESUME')
-      && last?.state === 'FAILED' && last.location === 'LOCAL' && last.error === 'POLL_TIMEOUT' && last.externalId) {
+    if (p.request.executionMode === 'LOCAL_ONLY' && p.explainer?.resumeNode === spec.nodeKey
+      && last?.state === 'FAILED' && last.location === 'LOCAL' && last.externalId) {
       const provider = this.d.providers[last.provider];
       const state = await provider?.status({ externalId: last.externalId, state: 'RUNNING' }).catch(() => undefined);
-      if (state === 'CANCELED') failedModels = failedModels.filter((model) => model !== last.modelKey);
+      if (state === 'SUCCEEDED' && last.error === 'POLL_TIMEOUT') {
+        const artifact = await this.resume(p, job, last);
+        if (artifact) return artifact;
+      }
+      if (state === 'FAILED' || state === 'CANCELED') failedModels = failedModels.filter((model) => model !== last.modelKey);
     }
     if (resumable) {
       const artifact = await this.resume(p, job, resumable);

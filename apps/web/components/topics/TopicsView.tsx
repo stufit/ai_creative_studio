@@ -3,9 +3,9 @@ import { DEFAULT_NARRATION_VOICE, koreanNarrationVoice } from '@acs/contracts/sr
 import { NarrationVoice } from '../create/NarrationVoice';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api';
-import { type BriefView, CATEGORY_LABEL, CODE_LABEL, DISMISS_REASONS, SOURCE_LABEL, type TopicAngle, type TopicCategory, type TopicItem, type TopicList, type TopicTab, topicsApi } from '../../lib/api-topics';
+import { type BriefView, CATEGORY_LABEL, CODE_LABEL, DISMISS_REASONS, SOURCE_LABEL, type InboxImageSource, type TopicAngle, type TopicCategory, type TopicItem, type TopicList, type TopicTab, topicsApi } from '../../lib/api-topics';
 import { NULL_TEXT, kst } from '../../lib/format';
-import { useApi } from '../../lib/hooks';
+import { useApi, usePolling } from '../../lib/hooks';
 import { useSession } from '../../lib/session-context';
 import { Alert, Badge, Button, Card, Checkbox, Chip, EmptyState, ErrorState, Loading, Modal, PageHeader, Select, Tabs } from '../ui';
 import { ClaimSheet } from './ClaimSheet';
@@ -39,6 +39,10 @@ export function TopicsView() {
   const [tab, setTab] = useState<TopicTab>('today');
   const data = useApi((signal) => topicsApi.list(tab, undefined, signal), [tab]);
   const briefs = useApi((signal) => topicsApi.briefs(signal), [tab]);
+  const preparing = briefs.data?.briefs.some((b) => b.preparing);
+  usePolling(async (signal) => {
+    if (preparing) briefs.setData(await topicsApi.briefs(signal));
+  }, 5000, [preparing]);
   const [claiming, setClaiming] = useState<{ brief: BriefView; label: string } | null>(null);
   const [approving, setApproving] = useState<{ item: TopicItem; angle: TopicAngle } | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
@@ -98,7 +102,7 @@ export function TopicsView() {
       )}
 
       {approving && (
-        <ApproveSheet item={approving.item} angle={approving.angle} formatReady={d.formatReady} isOwner={isOwner} automationEnabled={briefs.data?.automationEnabled ?? false}
+        <ApproveSheet item={approving.item} angle={approving.angle} formatReady={d.formatReady} isOwner={isOwner} automationEnabled={briefs.data?.automationEnabled ?? false} flowAutomatic={briefs.data?.flowAutomatic ?? false}
           onClose={() => setApproving(null)}
           onDone={async (text) => { setApproving(null); setNotice({ tone: 'success', text }); await data.reload(); await briefs.reload(); }} />
       )}
@@ -207,6 +211,7 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, auto
       {brief && (
         <>
         {brief.brief.voiceProfileId && <p className="muted">내레이션 · {koreanNarrationVoice(brief.brief.voiceProfileId)?.label ?? brief.brief.voiceProfileId}</p>}
+        {brief.preparing && <p role="status">공개 출처와 대본을 준비하고 있습니다.</p>}
         {brief.automationIssue && <Alert tone="warning">
           자동 준비 보류 · {automationIssueText(brief.automationIssue)} <code>{brief.automationIssue}</code>
           {canDecide && ' 출처와 비트를 직접 입력해 제작할 수 있습니다.'}
@@ -215,7 +220,7 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, auto
           {brief.handoffState === 'CONSUMED' && brief.projectId
             ? <span>설명형 프로젝트로 넘어감 · <a href={`/board?highlight=${encodeURIComponent(brief.projectId)}`}>제작 보드에서 보기</a>
               {canDecide && <> · <a href="/new">수동 브리프 작성</a></>}</span>
-            : canDecide && brief.handoffState === 'READY_FOR_FORMAT' && <>
+            : canDecide && !brief.preparing && brief.handoffState === 'READY_FOR_FORMAT' && <>
               {automationEnabled && brief.brief.path === 'DIRECT' && <Button size="sm" variant="secondary" loading={preparing} onClick={async () => {
                 setPreparing(true);
                 try { await onPrepare(brief); } finally { setPreparing(false); }
@@ -240,17 +245,19 @@ function TopicCard({ rank, item: it, canDecide, isOwner, capReached, brief, auto
   );
 }
 
-function ApproveSheet({ item, angle, formatReady, isOwner, automationEnabled, onClose, onDone }: { item: TopicItem; angle: TopicAngle; formatReady: boolean; isOwner: boolean; automationEnabled: boolean; onClose: () => void; onDone: (text: string) => void }) {
+function ApproveSheet({ item, angle, formatReady, isOwner, automationEnabled, flowAutomatic, onClose, onDone }: { item: TopicItem; angle: TopicAngle; formatReady: boolean; isOwner: boolean; automationEnabled: boolean; flowAutomatic: boolean; onClose: () => void; onDone: (text: string) => void }) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abstracted = item.path === 'ABSTRACTED';
   const [voice, setVoice] = useState<string>(DEFAULT_NARRATION_VOICE);
+  const [imageSource, setImageSource] = useState<InboxImageSource>('LOCAL_FLUX');
   const submit = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await topicsApi.approve(item.id, angle.id, item.version, confirm, voice);
+      const r = await topicsApi.approve(item.id, angle.id, item.version, confirm, voice, imageSource);
       onDone(r.brief.projectId ? '승인했습니다. 제작 보드에서 대본 검증을 확인할 수 있습니다.'
+        : r.brief.preparing ? '승인했습니다. 공개 출처와 대본을 준비하고 있습니다.'
         : r.brief.automationIssue ? '승인했습니다. 자동 준비 보류 사유를 아래 카드에서 확인할 수 있습니다.'
         : '승인했습니다. 브리프를 저장했습니다.');
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
@@ -267,6 +274,12 @@ function ApproveSheet({ item, angle, formatReady, isOwner, automationEnabled, on
         <dt>인계</dt><dd>{!formatReady ? '형식 준비 중입니다. 브리프를 저장합니다.' : automationEnabled && !abstracted
           ? '공개 출처 발췌로 대본을 준비하고 검증합니다.' : '브리프를 저장합니다. 출처와 발췌를 입력해 제작을 시작할 수 있습니다.'}</dd>
       </dl>
+      <Select label="장면 이미지" value={imageSource} onChange={(e) => setImageSource(e.target.value as InboxImageSource)}>
+        <option value="LOCAL_FLUX">로컬 FLUX</option>
+        <option value="MANUAL_UPLOAD">Google Flow 원본 등록</option>
+        {flowAutomatic && !abstracted && <option value="FLOW_BROWSER">Google Flow 웹 자동 생성 · 0크레딧</option>}
+      </Select>
+      {imageSource === 'FLOW_BROWSER' && <p>대본 검증이 끝나면 연결된 Orca 프로젝트에서 Nano Banana 3 무료 이미지를 생성합니다.</p>}
       <NarrationVoice value={voice} onChange={setVoice} excerpt={angle.hook} />
       {['HISTORY', 'MYTH_FOLKLORE', 'SCIENCE', 'HERITAGE_PLACE'].includes(item.category ?? '') && <Alert tone="info">사실 확인이 필요한 카테고리입니다. 검수 화면에서 출처 링크로 확인해야 최종 승인할 수 있습니다.</Alert>}
       {abstracted && (

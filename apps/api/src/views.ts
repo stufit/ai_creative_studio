@@ -13,10 +13,10 @@ export const projectSummary = (p: ProjectRecord) => ({
 });
 
 /** GET /v1/projects/:id — the Phase-1 fields (kept as-is for existing clients) plus what the progress screen needs. */
-export const projectView = (p: ProjectRecord) => ({
+export const projectView = (p: ProjectRecord, active: ReadonlySet<string> = new Set()) => ({
   id: p.id, state: p.state, stateReasons: p.stateReasons, version: p.version, purpose: p.request.purpose, format: p.request.format,
   executionMode: p.request.executionMode, renderId: p.renderId ?? null, approvedRenderId: p.approvedRenderId ?? null,
-  nodes: p.plan?.nodes.map((n) => ({ key: n.key, status: n.status, detail: n.detail })) ?? [],
+  nodes: p.plan?.nodes.map((n) => ({ key: n.key, status: n.status === 'PENDING' && active.has(n.key) ? 'RUNNING' : n.status, detail: n.detail })) ?? [],
   scenes: Object.values(p.scenes).map((s) => ({ sceneId: s.sceneId, generationNo: s.generationNo, qa: s.qa ?? null, model: s.media?.modelKey ?? null })),
   disclosures: p.disclosures, compliance: p.compliance ?? null, finalQa: p.finalQa ?? null,
   summary: projectSummary(p),

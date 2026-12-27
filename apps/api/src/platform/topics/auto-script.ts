@@ -198,6 +198,7 @@ async function prepareStory(brief: TopicBriefV1, article: Article, complete: Com
 }
 
 const inFlight = new Set<string>();
+export const topicPreparationRunning = (id: string) => inFlight.has(id);
 
 /** Approval is already committed. A failed preparation leaves it frozen and available for retry or manual claim. */
 export async function autoPrepareTopic(ctx: PlatformContext, actor: Actor, id: string, deps: { complete: Complete; fetchImpl?: FetchLike }) {

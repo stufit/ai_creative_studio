@@ -4,8 +4,8 @@ import { kstDay } from '../../src/platform/topics/collect';
 import type { FetchLike } from '../../src/platform/topics/source-http';
 import { approveTopic } from '../../src/platform/topics/topics.service';
 
-export async function readyTopic(ctx: PlatformContext, actor: Actor, label = '무지개', options: { durationSec?: number; voiceProfileId?: string } = {}) {
-  const { durationSec = 25, voiceProfileId } = options;
+export async function readyTopic(ctx: PlatformContext, actor: Actor, label = '무지개', options: { durationSec?: number; voiceProfileId?: string; keyframeSource?: 'MANUAL_UPLOAD' } = {}) {
+  const { durationSec = 25, voiceProfileId, keyframeSource } = options;
   const now = ctx.now(), workspaceId = actor.workspaceId;
   const candidate = await ctx.store.topicCandidates.insert({
     workspaceId, day: kstDay(now), clusterKey: `test-${label}`, label, keywords: [label], category: 'SCIENCE',
@@ -19,7 +19,7 @@ export async function readyTopic(ctx: PlatformContext, actor: Actor, label = '�
     title: `${label}가 보이는 이유`, hook: '빛은 왜 꺾일까요?', beatsJson: ['배경', '빛', '굴절', '반사', '정리'],
     shortability: 'ONE_FACT', modelRef: 'test', state: 'DRAFT', checkCodes: [], forbiddenTerms: [],
   });
-  const approval = await approveTopic(ctx, actor, candidate.id, { angleId: angle.id, version: candidate.version, voiceProfileId });
+  const approval = await approveTopic(ctx, actor, candidate.id, { angleId: angle.id, version: candidate.version, voiceProfileId, keyframeSource });
   return approval.brief;
 }
 

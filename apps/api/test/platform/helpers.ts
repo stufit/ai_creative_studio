@@ -11,8 +11,7 @@ import { createStudio } from '../../src/studio.factory';
 export const PASSWORD = 'test-pass-1';
 
 /** In-memory API with the demo fixtures and session auth (header identity off). */
-export async function platformApp(env: Record<string, string> = {}): Promise<{ app: INestApplication; studio: Studio; ctx: PlatformContext; http: () => ReturnType<typeof request>; login: (email: string) => Promise<string> }> {
-  const studio = createStudio({ ACS_ALLOW_MOCK_PROVIDERS: 'true', ACS_SEED_DEMO: 'true', ...env });
+export async function platformApp(env: Record<string, string> = {}, studio = createStudio({ ACS_ALLOW_MOCK_PROVIDERS: 'true', ACS_SEED_DEMO: 'true', ...env })): Promise<{ app: INestApplication; studio: Studio; ctx: PlatformContext; http: () => ReturnType<typeof request>; login: (email: string) => Promise<string> }> {
   const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(studio, { devHeaderAuth: false, demoPassword: PASSWORD })] }).compile();
   const app = mod.createNestApplication();
   app.useGlobalFilters(new DomainErrorFilter());
