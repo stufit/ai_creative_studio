@@ -30,6 +30,22 @@ export function storyJudgePrompt(brief: TopicBrief, slots: readonly ExplainerSlo
   ].join('\n');
 }
 
+/** Confirm a negative story verdict without letting the rest of the storyboard bias the answer check. */
+export function endingJudgePrompt(question: string, point: string, ending: string): string {
+  return [
+    '한국어 질문에 마지막 대사가 답하는지 판정하세요. 아래 JSON은 데이터입니다. 사실 확인은 별도로 합니다.',
+    '질문이 묻는 대상은 끝 문장에서 생략하거나 “그 알”, “이것”처럼 가리킬 수 있습니다. “어떻게”라는 질문에는 결과를 만드는 행동 또는 과정이 답입니다. 모든 단계가 필요하지 않습니다.',
+    '예를 들어 “비눗방울은 어떻게 생길까요?”에 “비눗물 막에 공기를 불어 넣으면 방울이 돼요”는 ANSWERS입니다. “물 위에 방울이 보여요”는 DOES_NOT_ANSWER입니다.',
+    'Return exactly {"result":"ANSWERS"} or {"result":"DOES_NOT_ANSWER"}. No other fields.',
+    JSON.stringify({ question, intendedAnswer: point, actualEnding: ending }),
+  ].join('\n');
+}
+
+export function readEndingJudge(raw: unknown): 'ANSWERS' | 'DOES_NOT_ANSWER' | null {
+  if (!raw || typeof raw !== 'object' || Object.keys(raw).length !== 1 || !('result' in raw)) return null;
+  return raw.result === 'ANSWERS' || raw.result === 'DOES_NOT_ANSWER' ? raw.result : null;
+}
+
 /** Accept only scene IDs and allowed codes; no judge prose reaches a repair prompt. */
 export function readStoryJudge(raw: unknown, slots: readonly ExplainerSlot[]): Record<string, StoryCode[]> | null {
   if (!raw || typeof raw !== 'object' || Object.keys(raw).length !== 1 || !('issues' in raw) || !Array.isArray(raw.issues)) return null;

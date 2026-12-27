@@ -19,10 +19,10 @@ import type { ExplainerLineCheck, GenerationAttempt, GenerationJob, InMemoryStor
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
   beatIssues, isSoftCode, shotForBrief, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, FLOW_IMAGE_MODEL, flowKeyframeScenes,
-  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
+  dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, groundedLinePrompt, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
   spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
-import { needsStoryReview, readStoryJudge, storyJudgePrompt } from './explainer/story';
+import { endingJudgePrompt, needsStoryReview, readEndingJudge, readStoryJudge, storyJudgePrompt } from './explainer/story';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
 
@@ -1105,8 +1105,12 @@ export class Engine {
     const attempts: { seed: number; codes: string[] }[] = [];
     let merged: Record<string, FilledBeat> | null = null;
     let failing: Record<string, string[]> = {};
+    const repairable = () => Object.fromEntries(Object.entries(failing).flatMap(([id, codes]) => {
+      const required = storyReview ? codes.filter((code) => code !== 'NARRATION_COPIES_HINT') : codes;
+      return required.length ? [[id, required]] : [];
+    }));
     for (const [n, seed] of EXPLAINER.scriptSeeds.entries()) {
-      const repair = n === 0 ? {} : merged ? failing : Object.fromEntries(beats.map((s) => [s.sceneId, ['SCRIPT_OUTPUT_INVALID']]));
+      const repair = n === 0 ? {} : merged ? repairable() : Object.fromEntries(beats.map((s) => [s.sceneId, ['SCRIPT_OUTPUT_INVALID']]));
       const localPrompt = explainerFillPrompt(brief, skeleton, repair);
       const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt: localPrompt, localPrompt,
         options: { seed, ...(brief.subject && { explainerSubject: brief.subject.en }), explainerBeats: beats.map((s) => ({ beatId: s.sceneId, maxSyllables: s.maxSyllables, hint: brief.beats[s.beat!]!.hint, hook: s.beat === 0 })) },
@@ -1114,10 +1118,15 @@ export class Engine {
       const fill = readFill(art.json, skeleton);
       if (!fill) { attempts.push({ seed, codes: ['SCRIPT_OUTPUT_INVALID'] }); continue; }
       const next: Record<string, FilledBeat> = { ...(merged ?? {}) };
-      const fresh = new Set(beats.filter((s) => !merged || failing[s.sceneId]).map((s) => s.sceneId));
+      const fresh = new Set(beats.filter((s) => !merged || repair[s.sceneId]).map((s) => s.sceneId));
       // Beats sent back only for style (copied hint, repeated shot) keep their checked line if the repair gets worse.
       const styleOnly = new Map(beats.filter((s) => merged && failing[s.sceneId]?.every(isSoftCode)).map((s) => [s.sceneId, { fill: merged![s.sceneId]!, codes: failing[s.sceneId]! }]));
-      for (const s of beats) if (fresh.has(s.sceneId)) next[s.sceneId] = fill[s.sceneId]!;
+      for (const s of beats) {
+        if (!fresh.has(s.sceneId)) continue;
+        const id = s.sceneId, replacement = fill[id]!;
+        const visualOnly = storyReview && merged && repair[id]?.every((code) => /^(?:VISUAL_|STORY_VISUAL_MISMATCH)/.test(code));
+        next[id] = visualOnly ? { ...replacement, narration: merged![id]!.narration } : replacement;
+      }
       merged = next;
       failing = {};
       const add = (id: string, codes: readonly string[]) => { if (codes.length) failing[id] = [...new Set([...(failing[id] ?? []), ...codes])]; };
@@ -1141,10 +1150,19 @@ export class Engine {
           options: { seed: 0, storyJudge: beats.map((s) => s.sceneId) }, generationNo: n, modelKey: EXPLAINER.profiles.judge });
         const story = readStoryJudge(art.json, beats);
         if (!story) throw new Halt('FAILED', ['STORY_CHECK_UNAVAILABLE']);
+        const ending = beats[beats.length - 1]!;
+        if (story[ending.sceneId]?.includes('STORY_ENDING_UNANSWERED') && !(failing[ending.sceneId] ?? []).some((code) => !isSoftCode(code))) {
+          const prompt = endingJudgePrompt(brief.hook, brief.beats[ending.beat!]!.hint, merged[ending.sceneId]!.narration);
+          const confirmation = await this.call(p, { nodeKey: 'plan', sceneId: ending.sceneId, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+            options: { seed: 0, endingJudge: ending.sceneId }, generationNo: n, modelKey: EXPLAINER.profiles.judge });
+          const result = readEndingJudge(confirmation.json);
+          if (!result) throw new Halt('FAILED', ['STORY_CHECK_UNAVAILABLE', 'STORY_CHECK:ending']);
+          if (result === 'ANSWERS') story[ending.sceneId] = story[ending.sceneId]!.filter((code) => code !== 'STORY_ENDING_UNANSWERED');
+        }
         for (const [id, codes] of Object.entries(story)) add(id, codes);
       }
       attempts.push({ seed, codes: Object.entries(failing).flatMap(([id, cs]) => cs.map((c) => `${id}:${c}`)) });
-      if (!Object.keys(failing).length) break;
+      if (!Object.keys(repairable()).length) break;
     }
     p.explainer = { ...p.explainer, briefHash: briefHash(brief), script: attempts };
     if (!merged) throw new Halt('FAILED', ['SCRIPT_OUTPUT_INVALID']);
@@ -1195,6 +1213,16 @@ export class Engine {
     const verdicts = readLineJudge(art.json, ids);
     if (!verdicts) throw new Halt('FAILED', ['NARRATION_CHECK_UNAVAILABLE']);
 
+    const grounded = needsStoryReview(brief) ? items.filter((i) => verdicts[i.sceneId]!.fact === 'SUPPORTED') : [];
+    if (grounded.length) {
+      const groundedIds = grounded.map((i) => i.sceneId);
+      const prompt = groundedLinePrompt(grounded);
+      const evidence = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
+        options: { seed: 0, lineEvidence: groundedIds }, generationNo: seed, modelKey: EXPLAINER.profiles.judge });
+      const facts = readClaimJudge(evidence.json, groundedIds);
+      if (!facts) throw new Halt('FAILED', ['NARRATION_CHECK_UNAVAILABLE', 'NARRATION_CHECK:evidence']);
+      for (const id of groundedIds) verdicts[id]!.fact = facts[id]!;
+    }
     for (const i of items) {
       const v = verdicts[i.sceneId]!;
       if (v.fact === 'SUPPORTED' && dropsMethodRestriction(i)) v.fact = 'NOT_IN_SOURCE';

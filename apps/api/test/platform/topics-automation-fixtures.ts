@@ -4,7 +4,8 @@ import { kstDay } from '../../src/platform/topics/collect';
 import type { FetchLike } from '../../src/platform/topics/source-http';
 import { approveTopic } from '../../src/platform/topics/topics.service';
 
-export async function readyTopic(ctx: PlatformContext, actor: Actor, label = '무지개', voiceProfileId?: string) {
+export async function readyTopic(ctx: PlatformContext, actor: Actor, label = '무지개', options: { durationSec?: number; voiceProfileId?: string } = {}) {
+  const { durationSec = 25, voiceProfileId } = options;
   const now = ctx.now(), workspaceId = actor.workspaceId;
   const candidate = await ctx.store.topicCandidates.insert({
     workspaceId, day: kstDay(now), clusterKey: `test-${label}`, label, keywords: [label], category: 'SCIENCE',
@@ -14,7 +15,7 @@ export async function readyTopic(ctx: PlatformContext, actor: Actor, label = '�
     validationJson: null, velocity: null, version: 1,
   });
   const angle = await ctx.store.topicAngles.insert({
-    workspaceId, candidateId: candidate.id, position: 1, format: 'NARRATED_EXPLAINER', durationSec: 25,
+    workspaceId, candidateId: candidate.id, position: 1, format: 'NARRATED_EXPLAINER', durationSec,
     title: `${label}가 보이는 이유`, hook: '빛은 왜 꺾일까요?', beatsJson: ['배경', '빛', '굴절', '반사', '정리'],
     shortability: 'ONE_FACT', modelRef: 'test', state: 'DRAFT', checkCodes: [], forbiddenTerms: [],
   });
@@ -38,4 +39,15 @@ export const fakeArticle = (title = '무지개', extract = sentences.join(' ')) 
   query: { pages: [{ ns: 0, title, lastrevid: 123, pageprops: {}, extract }] },
 });
 export const articleFetch: FetchLike = async () => ({ ok: true, status: 200, text: async () => fakeArticle() });
-export const fakeComplete = async (prompt: string) => prompt.startsWith('Verify') ? { result: 'ALIGNED' } : claimOutput;
+export const supportedClaims = { claims: claimOutput.claims.map((_, i) => ({ id: `s0${i + 2}`, verdict: 'SUPPORTED' })) };
+export const answerOutput = {
+  result: 'READY',
+  answer: { claim: claimOutput.claims[4]!.claim, passageIds: [5] },
+};
+export const stepOutput = { result: 'READY', claims: claimOutput.claims.slice(0, 4) };
+export const fakeComplete = async (prompt: string) => {
+  if (prompt.startsWith('Answer the approved hook')) return answerOutput;
+  if (prompt.startsWith('Verify')) return { result: 'ALIGNED' };
+  if (prompt.startsWith('You check a short Korean explainer script')) return supportedClaims;
+  return stepOutput;
+};

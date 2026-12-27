@@ -296,6 +296,42 @@ describe('automatic inbox explainer story review', () => {
     expect(l.explainer.styleNotes).toContain('s05:STORY_VISUAL_MISMATCH');
   });
 
+  it('asks a focused judge to confirm a negative ending verdict using just the approved answer and actual line', async () => {
+    const valid = '곁에 다른 동물이 있어도 대개 무심하거든요.';
+    const r = gateRig({ judge: (req) => {
+      if (req.options.storyJudge) return { issues: [{ id: 's07', codes: ['STORY_ENDING_UNANSWERED'] }] };
+      if (req.options.endingJudge) {
+        expect(req.localPrompt ?? req.prompt).toContain(valid);
+        expect(req.localPrompt ?? req.prompt).not.toContain('visual');
+        return { result: 'ANSWERS' };
+      }
+    } });
+    scriptLines(r, { s07: valid });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state).toBe('REVIEW_REQUIRED');
+    expect(l.storyboard.scenes.find((s: { sceneId: string }) => s.sceneId === 's07').dialogue).toBe(valid);
+    expect(calls(r, 'SCRIPT').filter((c) => c.options.endingJudge).length).toBeGreaterThan(0);
+  });
+
+  it.each([true, false])('a second evidence check can catch a new claim the combined check missed (repaired: %s)', async (fixed) => {
+    let checks = 0;
+    const r = gateRig({ judge: (req) => {
+      if (!req.options.lineEvidence) return undefined;
+      checks++;
+      return { claims: req.options.lineEvidence.map((id: string) => ({
+        id, verdict: id === 's03' && (!fixed || checks === 1) ? 'NOT_IN_SOURCE' : 'SUPPORTED',
+      })) };
+    } });
+    scriptLines(r, { s03: '풀과 수생식물을 둥글게 말아 먹어요.' }, fixed ? { s03: '풀과 물에서 자라는 식물을 먹어요.' } : undefined);
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe(fixed ? 'REVIEW_REQUIRED' : 'BLOCKED_POLICY');
+    expect(fills(r)).toHaveLength(2);
+    expect(judges(r, 'lineJudge').at(-1)?.options.lineJudge).toContain('s03');
+    if (!fixed) expect(r.providers['mock-local']!.submits.every((c) => c.capability === 'SCRIPT')).toBe(true);
+  });
+
   it('keeps adjacent views of one process in the same place and uses a subject-neutral camera plan', () => {
     const fill = {
       s01: { narration: '', visual: 'Clear rainbow above distant hills and a shower' },
@@ -445,7 +481,7 @@ describe('explainer style: own words, shot variety, one hook, number spacing (20
     expect(l.state, JSON.stringify(l.stateReasons)).toBe('REVIEW_REQUIRED');
     const f = fills(r);
     expect(f).toHaveLength(2);
-    expect(String(f[1]!.prompt)).toContain('Some lines copied the hint sentence.');
+    expect(String(f[1]!.prompt)).toContain('Keep its supported nouns and verbs and all conditions.');
     const sb = l.storyboard.scenes;
     expect(sb[1].dialogue).toBe('설치류 가운데 가장 큰 건 바로 카피바라예요');
     expect(sb[2].dialogue).toBe(tidyNarration(BRIEF.beats[2].hint));

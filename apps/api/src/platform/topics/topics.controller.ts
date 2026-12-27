@@ -27,7 +27,7 @@ export class TopicsController {
     const result = await approveTopic(this.ctx, a, id, body);
     const model = topicScriptModel();
     if (!model || result.brief.handoffState !== 'READY_FOR_FORMAT') return result;
-    return { ...result, brief: await autoPrepareTopic(this.ctx, a, result.brief.id, { complete: (prompt) => model.complete(prompt) }) };
+    return { ...result, brief: await autoPrepareTopic(this.ctx, a, result.brief.id, { complete: (prompt, mode) => model.complete(prompt, true, mode) }) };
   }
 
   @Post('topics/:id/dismiss')
@@ -53,7 +53,7 @@ export class TopicsController {
     await this.ctx.requireRole(a, OPERATORS);
     const model = topicScriptModel();
     if (!model) throw new DomainError('DEPENDENCY', '로컬 대본 모델이 준비되지 않았습니다.', [], 'MODEL_UNAVAILABLE');
-    return autoPrepareTopic(this.ctx, a, id, { complete: (prompt) => model.complete(prompt) });
+    return autoPrepareTopic(this.ctx, a, id, { complete: (prompt, mode) => model.complete(prompt, true, mode) });
   }
 
   /**
