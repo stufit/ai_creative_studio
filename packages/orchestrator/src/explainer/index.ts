@@ -156,6 +156,16 @@ export interface ExplainerSlot {
   /** 1-based fact-check source indices of the beat (review screen only). */
   sourceRefs: number[];
 }
+
+export function shotForSlot(b: TopicBrief, slot: ExplainerSlot): ExplainerShot {
+  const shot = shotForBrief(b, slot.beat!);
+  if (slot.purpose !== 'ENDING' || !needsStoryReview(b)) return shot;
+  return {
+    framing: 'wide return shot',
+    composition: 'return to the opening subject and show its visible feature or finished result in context, with the subject clearly recognizable',
+    move: 'Very slow gentle pull-out',
+  };
+}
 const SCENE_PURPOSE: Record<BriefBeat['purpose'], ExplainerScenePurpose> = { HOOK: 'HOOK', FACT: 'SETUP', TWIST: 'TWIST', ENDING: 'ENDING' };
 const sceneId = (i: number) => `s${String(i + 1).padStart(2, '0')}`;
 
@@ -266,22 +276,22 @@ export function explainerSkeleton(b: TopicBrief, durationSec: number): Explainer
 export function explainerFillPrompt(b: TopicBrief, skeleton: readonly ExplainerSlot[], repair: Readonly<Record<string, readonly string[]>> = {}): string {
   const beats = skeleton.filter((s) => s.beat !== null).map((s) => {
     const beat = b.beats[s.beat!]!;
-    return { beatId: s.sceneId, purpose: beat.purpose, intent: beat.intent, point: beat.hint, shot: shotForBrief(b, s.beat!).framing,
+    return { beatId: s.sceneId, purpose: beat.purpose, intent: beat.intent, point: beat.hint, shot: shotForSlot(b, s).framing,
       ...(s.beat === 0 ? { narration: 'FIXED' } : { preferredSyllables: Math.floor(s.durationMs * 0.0055), maxSyllables: s.maxSyllables }) };
   });
   return [
     'You write a Korean narrated explainer short (vertical video, one illustration per beat).',
     `Return only valid JSON of the form {"beats": [{"beatId": string, "narration": string, "visual": string}]} with exactly ${beats.length} items, the beatIds below in the same order, and no other fields.`,
-    '먼저 hook의 질문에 대한 답을 ENDING의 요점에서 찾으세요. 마지막 대사는 시청자가 그 질문을 다시 묻지 않아도 될 만큼 직접적으로 답하세요.',
+    '결말은 첫 장면에 보였던 특징이나 변화로 돌아오세요. 앞 장면은 그 이유를 보여 주는 한 단계, ENDING은 그 단계가 처음 본 결과와 어떻게 이어지는지 말하고 같은 대상을 다시 보여 줍니다. 결말의 요점과 훅이 뒷받침하는 관계만 말하세요.',
     '첫 대사는 질문 속 대상이나 상황을 구체적으로 잡으세요. 다음 대사는 앞에서 보여 준 대상, 관찰, 과정 중 하나를 받아 새 단서를 더하세요. 접속사를 붙이는 것만으로 이어졌다고 보지 마세요. 원인, 순서, 비교는 요점이 뒷받침하는 관계만 쓰세요.',
-    'narration은 한 문장 해요체로 읽을 대사입니다. 비트 요점의 대상과 동작, 전문 용어는 그대로 두세요. 어려운 어순만 정리하고 이미 자연스러운 표현은 유지하세요. 같은 말을 억지로 다른 동사로 바꾸지 마세요.',
+    'narration은 진행자가 숨 한 번에 말할 자연스러운 해요체 한 문장입니다. 문어체 종결과 같은 주어의 기계적 반복을 피하세요. 요점에 있는 대상·동작·전문 용어는 유지하고, 필요하면 바로 앞 장면에서 이어지는 지시어를 쓰세요.',
     '요점에 없는 모양, 상태, 도구, 작동 원리, 중간 단계, 순서, 정도 또는 수치를 구체화하지 마세요. 화면을 그리기 위해 정한 소품이나 행동을 대사에 끌어오지 마세요.',
     'Aim for preferredSyllables at an unhurried pace when the supported point gives you enough to say. A shorter complete line is fine. Never pad a line with a new claim or a repeated fact. Stay within maxSyllables in Hangul and digits. Return an empty narration for the fixed HOOK.',
     'No health, medical, money or investment advice, no endorsements or reviews, no real person\'s name, no brand or product name. '
       + 'Use superlatives (최초, 최고, 최대, 유일, 가장, 제일, 1위) only when the hint itself says so.',
     ...(b.forbiddenTerms.length ? [`Never write these terms in any form, in narration or visual: ${b.forbiddenTerms.join(', ')}.`] : []),
     'visual: up to 25 English words. Show one subject and a visible action, state, or relationship that makes this line concrete. Frame the hook as the observation and the ending as its visual explanation. Use the assigned shot framing without repeating its label.',
-    'Give consecutive scenes different focal details and actions. Keep the place or object when the story follows one process: move from surroundings to a contact point, a detail, or the result. When a line is short, leave a visible action or relationship to follow while its shot continues. Use a concrete setting for a wider shot. Show one clear instant; preserve subject geometry, contact, reflections and light direction. No text, signs, labels, flags, logos, screens, maps or real people.',
+    'Give consecutive scenes different focal details and actions, even within one place: observation, contact point, detail, or result. For a short line show a concrete action or relationship viewers can keep following after it ends. Return from the preceding detail to the opening subject for the final shot. Preserve subject geometry, contact, reflections and light direction. No text, signs, labels, flags, logos, screens, maps or real people.',
     ...(b.subject ? [`Every visual shows a ${b.subject.en} as the main animal and names it with the word "${b.subject.en}" (never a vaguer word such as animal, rodent, bird or creature).`] : []),
     'narration must be correct, natural spoken Korean: right particles after a final consonant (을/를, 이/가, 와/과, 으로/로) and native numbers before counters (열 마리, 스무 마리, 두 가지).',
     ...Object.entries(repair).flatMap(([id, codes]) => repairLines(codes).map((line) => `${id}: ${line}`)),
@@ -322,7 +332,7 @@ export const SCRIPT_REPAIR: Readonly<Record<string, string>> = {
   GRAMMAR_AWKWARD: 'Rewrite unnatural lines as plain, natural spoken Korean.',
   GRAMMAR_REPEAT: 'Do not repeat the same word twice in a row.',
   STORY_OFF_TOPIC: 'Use the approved point to make the specific opening question easier to answer. Avoid a detached fact or instructions to the narrator.',
-  STORY_REPEATED_POINT: 'Make this line add its own assigned point instead of repeating a previous line. The ending may bring the clues together.',
+  STORY_REPEATED_POINT: 'Add the assigned point instead of restating the previous line. For the ending, show the opening subject again and relate the supported mechanism to the feature or result the viewer first saw.',
   STORY_ENDING_UNANSWERED: 'Use the supported ending point to state the direct answer to the opening question. Do not end on a related observation alone.',
   STORY_VISUAL_MISMATCH: 'Picture the concrete phenomenon, action or relationship in this beat instead of a generic or unrelated scene.',
 };
@@ -460,7 +470,7 @@ export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerS
       // The CTA pictures the payoff again (its last frame); the hook and the CTA speak fixed text.
       const visual = isCta ? fill[skeleton[skeleton.length - 2]!.sceneId]!.visual : f!.visual;
       const dialogue = isHook ? b.hook : isCta ? EXPLAINER.cta.tts : tidyNarration(f!.narration);
-      const shot = shotForBrief(b, isCta ? skeleton[skeleton.length - 2]!.beat! : s.beat!);
+      const shot = shotForSlot(b, isCta ? skeleton[skeleton.length - 2]! : s);
       return {
         sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, purpose: s.purpose, characterIds: [],
         visualDescription: isCta ? 'Follow call to action over the last picture.' : visual,

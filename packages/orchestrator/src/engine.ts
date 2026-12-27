@@ -18,11 +18,11 @@ import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { ExplainerLineCheck, GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
 import {
   EXPLAINER, EXPLAINER_CLIP_CHECKS, EXPLAINER_KEYFRAME_CHECKS, EXPLAINER_MOTION_PROMPT, type ExplainerShotMedia, type ExplainerSlot, type FilledBeat, RetimeError,
-  beatIssues, isSoftCode, shotForBrief, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, FLOW_IMAGE_MODEL, flowKeyframeScenes,
+  beatIssues, isSoftCode, shotForSlot, shotVarietyIssues, briefClaims, briefHash, briefIssues, claimJudgePrompt, clipPlan, explainerBeat, explainerCodes, explainerFillPrompt, explainerSkeleton, explainerStoryboard, FLOW_IMAGE_MODEL, flowKeyframeScenes,
   dropsMethodRestriction, factGateRunnable, forbiddenTermHits, gateCodes, groundedLinePrompt, lineJudgeCodes, lineJudgePrompt, needsSpokenReview, readClaimJudge, readFill, readLineJudge, readSpokenReview, retime, sourceGateIssues, spokenCounts,
   spokenReviewPrompt, subjectAsEvent, subjectCheckPrompt,
 } from './explainer';
-import { endingJudgePrompt, needsStoryReview, readEndingJudge, readStoryJudge, storyJudgePrompt } from './explainer/story';
+import { endingJudgePrompt, endingRepeatsPrevious, needsStoryReview, readEndingJudge, readStoryJudge, storyJudgePrompt } from './explainer/story';
 import { type AdRecipe, type RecipeShot, adRecipe, characterErrorRate, recipeIssues, recipeStoryboard, recipeViewAssets, sttNormalise, type ViewAssets, viewAsset } from './recipes';
 import { type PollPolicy, type PollPolicyResolver, abandon, abandonsUnit, abortableSleep, createPollPolicyResolver, pollDelayMs } from './polling';
 
@@ -1143,7 +1143,7 @@ export class Engine {
         if (discarded) discarded.discarded = true;
       }
       if (checked) p.explainer = { ...p.explainer, lineChecks: [...(p.explainer?.lineChecks ?? []), checked] };
-      for (const [id, codes] of Object.entries(shotVarietyIssues(merged, beats.map((s) => s.sceneId), brief.subject, (id) => shotForBrief(brief, beats.find((s) => s.sceneId === id)!.beat!).framing))) add(id, codes);
+      for (const [id, codes] of Object.entries(shotVarietyIssues(merged, beats.map((s) => s.sceneId), brief.subject, (id) => shotForSlot(brief, beats.find((s) => s.sceneId === id)!).framing))) add(id, codes);
       if (storyReview) {
         const prompt = storyJudgePrompt(brief, beats, merged);
         const art = await this.call(p, { nodeKey: 'plan', sceneId: null, capability: 'SCRIPT', inputAssetIds: [], prompt, localPrompt: prompt,
@@ -1151,6 +1151,10 @@ export class Engine {
         const story = readStoryJudge(art.json, beats);
         if (!story) throw new Halt('FAILED', ['STORY_CHECK_UNAVAILABLE']);
         const ending = beats[beats.length - 1]!;
+        const previous = beats[beats.length - 2]!;
+        if (endingRepeatsPrevious(merged[previous.sceneId]!.narration, merged[ending.sceneId]!.narration)) {
+          add(ending.sceneId, ['STORY_REPEATED_POINT']);
+        }
         const answerIssue = (code: string) => code === 'STORY_ENDING_UNANSWERED' || code === 'STORY_OFF_TOPIC';
         if (story[ending.sceneId]?.some(answerIssue) && !(failing[ending.sceneId] ?? []).some((code) => !isSoftCode(code))) {
           const prompt = endingJudgePrompt(brief.hook, brief.beats[ending.beat!]!.hint, merged[ending.sceneId]!.narration);

@@ -247,6 +247,29 @@ describe('automatic inbox explainer story review', () => {
     }
   });
 
+  it.each([true, false])('repairs a repeated ending without changing the preceding clue (resolved: %s)', async (fixed) => {
+    const prior = '곁에 다른 동물이 와도 무심하죠.';
+    const repeated = '곁에 다른 동물이 와도 무심하거든요.';
+    const closure = '그래서 새가 등에 앉아도 차분해 보여요.';
+    const r = gateRig();
+    scriptLines(r, { s06: prior, s07: repeated }, { s06: '다른 대사로 불필요하게 바꿔요.', s07: fixed ? closure : repeated });
+    const p = await createAndRun(r, automatic());
+    const l = await live(r, p.id);
+    expect(l.state, JSON.stringify(l.stateReasons)).toBe(fixed ? 'REVIEW_REQUIRED' : 'BLOCKED_POLICY');
+    expect(fills(r)).toHaveLength(2);
+    expect(judges(r, 'lineJudge').at(-1)?.options.lineJudge).toEqual(['s07']);
+    expect(String(fills(r)[1]?.prompt)).toContain('s07: Add the assigned point instead of restating the previous line');
+    if (fixed) {
+      expect(l.storyboard.scenes.find((s: { sceneId: string }) => s.sceneId === 's06').dialogue).toBe(prior);
+      const ending = l.storyboard.scenes.find((s: { sceneId: string }) => s.sceneId === 's07');
+      expect(ending.dialogue).toBe(closure);
+      expect(ending.imagePrompt).toContain('return to the opening subject');
+    } else {
+      expect(l.stateReasons).toContain('EXPLAINER_SCRIPT:s07:STORY_REPEATED_POINT');
+      expect(r.providers['mock-local']!.submits.every((c) => c.capability === 'SCRIPT')).toBe(true);
+    }
+  });
+
   it.each([true, false])('repairs only the flagged ending and holds if it still leaves the question open (fixed: %s)', async (fixed) => {
     const rejected = '카피바라는 주로 풀을 먹어요.';
     const answer = '곁에 다른 동물이 있어도 대개 무심하거든요.';
