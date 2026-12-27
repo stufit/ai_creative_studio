@@ -4,7 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { DomainErrorFilter } from './domain-error.filter';
 import { PLATFORM_CONTEXT, type PlatformContext } from './platform/context';
-import { flowProduction } from './platform/catalog/flow-production';
+import { FLOW_LOOKUP_INTERVAL_MS, flowProduction } from './platform/catalog/flow-production';
 import { schedulerFromEnv } from './platform/scheduler';
 
 async function bootstrap(): Promise<void> {
@@ -17,10 +17,13 @@ async function bootstrap(): Promise<void> {
   // Time-driven platform work (automation rules, rights expiry, due posts, local worker heartbeat). ACS_SCHEDULER=false: off.
   const ctx = app.get<PlatformContext>(PLATFORM_CONTEXT);
   const scheduler = await schedulerFromEnv(ctx);
-  void flowProduction(ctx).recoverHeldProduction().catch(() => console.warn('[flow] Automatic production recovery held'));
+  const flow = flowProduction(ctx);
+  const reconcile = () => { void flow.reconcileDelayedResults().catch(() => console.warn('[flow] Delayed result lookup held')); };
+  void flow.recoverHeldProduction().catch(() => console.warn('[flow] Automatic production recovery held')).finally(reconcile);
+  const flowLookup = flow.automatic ? setInterval(reconcile, FLOW_LOOKUP_INTERVAL_MS).unref() : undefined;
   scheduler?.start(Number(process.env.ACS_SCHEDULER_INTERVAL_MS ?? 15_000));
   if (scheduler) console.info('[scheduler] started');
-  const stop = async () => { await scheduler?.stop(); await app.close(); process.exit(0); };
+  const stop = async () => { clearInterval(flowLookup); await scheduler?.stop(); await app.close(); process.exit(0); };
   process.once('SIGINT', stop); process.once('SIGTERM', stop);
 }
 void bootstrap();

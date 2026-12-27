@@ -17,6 +17,8 @@ const flowReasons: Record<string, string> = {
   FLOW_FREE_SETTINGS_REQUIRED: 'Flow에서 Nano Banana 3 · 이미지 · 9:16 · 1K · x1 · 0 크레딧을 확인하세요.',
   FLOW_UI_CHANGED: 'Flow의 화면을 확인하세요. 계속 보류되면 원본을 직접 등록할 수 있습니다.',
   FLOW_RESULT_UNKNOWN: 'Flow 갤러리에서 해당 프롬프트의 결과를 확인하세요. 결과 확인을 재개하거나 원본을 직접 등록할 수 있습니다.',
+  FLOW_RESULT_AMBIGUOUS: 'Flow에서 결과를 한 장으로 특정할 수 없습니다. 생성 이력을 확인하고 올바른 원본을 직접 등록하세요.',
+  FLOW_RESULT_WINDOW_EXPIRED: '자동 결과 확인 시간이 끝났습니다. Flow 생성 이력에서 확인한 원본을 연결하세요.',
   FLOW_RECORDED_ONLY: '기록된 제출만 확인하는 설정입니다. 이 장면의 원본을 직접 등록하세요.',
   FLOW_PROMPT_MISMATCH: 'Flow 생성 기록의 프롬프트가 이 장면과 일치하지 않습니다. 원본을 확인하고 직접 등록하세요.',
   FLOW_INTERRUPTED: '중단되었습니다. 다시 열면 기존 결과를 확인합니다.',
@@ -150,7 +152,9 @@ export function FlowKeyframesView({ id }: { id: string }) {
               <Checkbox checked={confirmFlow} onChange={(e) => setConfirmFlow(e.target.checked)}
                 label="로그인된 Flow 전용 프로젝트에 Nano Banana 3 무료 1K 이미지 요청을 보냅니다." />
               {flowRunning && <p role="status">{flowStatus.sceneId ?? '시작'} · Flow에서 생성 및 등록 중</p>}
-              {flowStatus?.state === 'HELD' && <Alert tone="warning">{flowStatus.sceneId} · {flowReasons[flowStatus.reason ?? ''] ?? flowStatus.reason}</Alert>}
+              {flowStatus?.state === 'HELD' && <Alert tone="warning">{flowStatus.sceneId} · {flowStatus.lookupAfter
+                ? '기존 Flow 제출의 결과를 주기적으로 확인 중입니다.'
+                : flowReasons[flowStatus.reason ?? ''] ?? flowStatus.reason}</Alert>}
               <Button loading={busy} disabled={flowRunning || !flowRights || !confirmFlow} onClick={async () => {
                 setBusy(true); setActionError('');
                 try { await catalogApi.startFlowBrowser(id, flowRights); await browser.reload(); }

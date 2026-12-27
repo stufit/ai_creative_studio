@@ -90,7 +90,7 @@ export const catalogApi = {
   },
   flowBrowser: (id: string, signal?: AbortSignal) => apiFetch<{
     enabled: boolean;
-    status: { state: 'RUNNING' | 'HELD' | 'COMPLETE'; sceneId?: string; reason?: string } | null;
+    status: { state: 'RUNNING' | 'HELD' | 'COMPLETE'; sceneId?: string; reason?: string; lookupAfter?: number } | null;
   }>(`/v1/projects/${enc(id)}/flow-browser`, { signal }),
   startFlowBrowser: (id: string, rightsId: string) => apiFetch<{ accepted: boolean; duplicate: boolean }>(
     `/v1/projects/${enc(id)}/flow-browser`, { method: 'POST', body: { rightsId, confirm: true } }),
