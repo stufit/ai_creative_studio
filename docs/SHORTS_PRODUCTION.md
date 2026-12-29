@@ -11,7 +11,7 @@
 
 로컬 macOS의 Orca와 연결된 API 프로세스 한 개에서 실행한다. 실기와 재시작 복구에는 PostgreSQL, BullMQ, 로컬 추론 워커, FFmpeg를 함께 사용한다. 대본 자동 준비에는 `ACS_TOPIC_ANGLE_PYTHON`과 `ACS_TOPIC_ANGLE_MODEL_DIR`를 설정한다. 승인 직후 시작한 공개 출처·대본 준비가 API 재시작으로 끊기면 인박스의 ‘자동 준비 재시도’를 누른다.
 
-- Orca 브라우저에서 사용자가 직접 로그인하고 해당 쇼츠용 새 Flow 프로젝트를 연다. 표준 이미지 입력창에서 **Nano Banana 3 / 이미지 / 9:16 / 1K / x1 / 0크레딧**을 확인한다. 자동 생성 중에는 전용 탭과 프로젝트를 그대로 둔다.
+- Orca 브라우저에서 사용자가 직접 로그인하고 해당 쇼츠용 새 Flow 프로젝트를 연다. 표준 이미지 입력창에서 **Nano Banana 3 / 이미지 / 9:16 / x1 / 생성 비용 0크레딧**을 확인한다. 해상도를 선택할 수 있는 화면에서는 기존 1K 설정을 확인한다. 해상도 선택 항목이 없는 화면에서는 생성 비용 표시를 직접 확인하고 제출 기록에 해상도 미표기를 남긴다. 업그레이드 안내는 생성 비용이나 선택된 해상도를 확인하는 근거로 사용하지 않는다. 자동 생성 중에는 전용 탭과 프로젝트를 그대로 둔다.
 - 로컬 API에 `ACS_FLOW_BROWSER_ENABLED=true`, `ACS_FLOW_ORCA_PAGE`(Orca 페이지 ID), `ACS_FLOW_PROJECT_URL`(구체적인 `https://flow.google.com/project/<UUID>`), `ACS_FLOW_JOURNAL_DIR`(영구 로컬 경로)를 설정한다. Orca가 API의 PATH에 없으면 `ACS_FLOW_ORCA_EXECUTABLE`에 실행 파일을 지정한다. 워커와 웹 프로세스에는 해당 설정이 필요 없다.
 - 인박스 승인 시 자동으로 이어가려면 `ACS_FLOW_AUTO_RIGHTS_ID`에 같은 워크스페이스의 승인된 생성 처리 권리 ID를 지정한다. 인박스에서 ‘Google Flow 웹 자동 생성 · 0크레딧’을 선택해 승인하면 기존 권리·대본·음성 게이트를 마친 뒤 전용 탭에서 시작한다. 확인이 필요한 경우 장면 화면에서 권리 기록을 고르고 ‘Flow 이미지 생성 시작’ 또는 ‘Flow 결과 확인 및 재개’를 누른다.
 - 외부 호출은 지정한 Flow 탭의 표준 웹 UI 조작에 한정된다. 앱은 Flow 결과 URL과 원본 바이트의 SHA-256을 등록한다. Flow 다운로드 출처와 Orca 웹 획득 방식은 자산 이력에 기록된다.

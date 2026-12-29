@@ -10,11 +10,11 @@ import { gate2 } from '../topics/gates';
 import { briefView } from '../topics/topics.service';
 import { catalogRepo } from './catalog.repo';
 import { CatalogService, expiryOf } from './catalog.service';
-import { FlowBrowser, FlowHold, flowProjectUrl, orcaFlowCommands } from './flow-browser';
+import { FlowBrowser, FlowHold, flowProjectUrl, orcaFlowCommands, type FlowResolution } from './flow-browser';
 import { MAX_UPLOAD_BYTES, sniff } from './upload';
 
 type Status = { state: 'RUNNING' | 'HELD' | 'COMPLETE'; sceneId?: string; reason?: string; lookupAfter?: number };
-type Submission = { promptHash: string; previous: string[] };
+type Submission = { promptHash: string; previous: string[]; resolution?: FlowResolution };
 type Binding = { workspaceId: string; projectId: string };
 const initialWaitMs = 180_000;
 const lateWindowMs = 10 * 60_000;
@@ -339,12 +339,12 @@ export class FlowProduction {
             continue;
           }
           const previous = await browser.gallery();
-          const ref = await browser.ready(scene.imagePrompt);
+          const { ref, resolution } = await browser.ready(scene.imagePrompt);
           const latest = await this.ctx.studio.getProject(a, id);
           if (latest.scenes[sceneId]?.flowKeyframe) continue;
           if (!flowKeyframeProgress(latest)?.waiting || latest.version !== current.version) throw new FlowHold('FLOW_SCENE_MISMATCH');
           await this.assertRights(a, rightsId);
-          submission = { promptHash, previous };
+          submission = { promptHash, previous, resolution };
           // This is written before clicking. Any failure from here can only reconcile results or use a manual original.
           await reserve(path, submission);
           try { await browser.submit(ref); }

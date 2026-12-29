@@ -58,9 +58,37 @@ const settings = ['설정 트리거', 'Settings trigger'];
 const promptBox = ['무엇을 만들고 싶으신가요?', 'What do you want to create?'];
 const submit = ['생성 시작', 'Start generation'];
 const tile = 'flow-grid-tile-container[role="group"]';
-const original = ['1K 원본 크기(1K)', '1K Original size (1K)', '1K Original size'];
+const original = ['1K 원본 크기(1K)', '1K Original size (1K)', '1K Original size', '원본 크기', 'Original size'];
+const originalMenu = /- menuitem "(?:1K 원본 크기|1K Original size|원본 크기"|Original size")/;
+export type FlowResolution = '1K' | 'UNSPECIFIED';
+
+function freeImageResolution(snapshot: string): FlowResolution {
+  const selected = /checked=true/;
+  control(snapshot, 'radio', ['이미지', 'Image'], selected);
+  control(snapshot, 'radio', ['x1'], selected);
+  control(snapshot, 'button', ['가로세로 비율: 9:16', 'Aspect ratio: 9:16']);
+  const lines = snapshot.split('\n').map((line) => line.trim());
+  const resolutions = lines.filter((line) => /^- radio "(?:\d+K|\d+p)(?:\W|$)/i.test(line));
+  const costs = lines.filter((line) => /^- link "[\d,.]+ (?:크레딧|credits?)"/.test(line));
+  const model = /^- StaticText "(?:🍌 )?Nano Banana 3"$/;
+  const price = lines.indexOf(costs[0] ?? '');
+  if (costs.length !== 1 || !/^- link "0 (?:크레딧|credits)"(?: \[|$)/.test(costs[0]!)) {
+    throw new FlowHold('FLOW_FREE_SETTINGS_REQUIRED');
+  }
+  if (lines.some((line) => /^- radio "(?:동영상|Video|x[2-9]\d*)"/.test(line) && selected.test(line))) {
+    throw new FlowHold('FLOW_FREE_SETTINGS_REQUIRED');
+  }
+  if (resolutions.length) {
+    control(snapshot, 'radio', ['1K'], selected);
+    if (resolutions.filter((line) => selected.test(line)).length === 1 && lines.some((line) => model.test(line))) return '1K';
+  } else if (lines.some((line, i) => /^- button "(?:모델 제품군 선택|Select model family)"/.test(line) && model.test(lines[i + 1] ?? '')) &&
+    (/^- StaticText "생성 시\s?"$/.test(lines[price - 1] ?? '') && /^- StaticText "이 사용됩니다"$/.test(lines[price + 1] ?? ''))) {
+    return 'UNSPECIFIED';
+  }
+  throw new FlowHold('FLOW_FREE_SETTINGS_REQUIRED');
+}
 const galleryReady = /- button "(?:설정 트리거|Settings trigger)"/;
-const settingsOpen = /- radio "(?:이미지|Image)"/;
+const settingsOpen = /- radio "(?:이미지|Image|동영상|Video)"/;
 const holds: [RegExp, string][] = [
   [/본인 인증|verify (?:your identity|it.s you)|captcha/i, 'FLOW_AUTH_REQUIRED'],
   [/일일 한도|생성 한도|할당량.*초과|daily limit|rate limit|quota exceeded/i, 'FLOW_LIMIT'],
@@ -77,20 +105,13 @@ export class FlowBrowser {
     return result.snapshot;
   }
 
-  async ready(prompt: string): Promise<string> {
+  async ready(prompt: string): Promise<{ ref: string; resolution: FlowResolution }> {
     let config = await this.visibleWhen(this.url, (view) => galleryReady.test(view) || settingsOpen.test(view));
     if (!settingsOpen.test(config)) {
       await this.command(['click', '--element', control(config, 'button', settings)], this.url);
       config = await this.visibleWhen(this.url, (view) => settingsOpen.test(view));
     }
-    const selected = /checked=true/;
-    control(config, 'radio', ['이미지', 'Image'], selected);
-    control(config, 'radio', ['1K'], selected);
-    control(config, 'radio', ['x1'], selected);
-    control(config, 'button', ['가로세로 비율: 9:16', 'Aspect ratio: 9:16']);
-    if (!/StaticText "(?:🍌 )?Nano Banana 3"/.test(config) || !/link "0 (?:크레딧|credits)"/.test(config)) {
-      throw new FlowHold('FLOW_FREE_SETTINGS_REQUIRED');
-    }
+    const resolution = freeImageResolution(config);
     await this.command(['click', '--element', control(config, 'button', settings)], this.url);
     const composer = await this.visibleWhen(this.url, (view) => galleryReady.test(view) && !settingsOpen.test(view));
     await this.command(['fill', '--element', control(composer, 'textbox', promptBox), '--value', prompt], this.url);
@@ -99,7 +120,7 @@ export class FlowBrowser {
     if (verified.result !== '1' && verified.result !== 1) throw new FlowHold('FLOW_PROMPT_MISMATCH');
     const filled = await this.visibleWhen(this.url, (view) =>
       !settingsOpen.test(view) && /- button "(?:생성 시작|Start generation)"(?![^\n]*\bdisabled\b)/.test(view));
-    return control(filled, 'button', submit, /^(?!.*\bdisabled\b)/);
+    return { ref: control(filled, 'button', submit, /^(?!.*\bdisabled\b)/), resolution };
   }
 
   async submit(ref: string) {
@@ -171,10 +192,10 @@ export class FlowBrowser {
     const { url } = await this.command(['location'], this.url);
     if (url === this.url) await this.command(['goto', '--url', source], this.url);
     let detail = await this.visibleWhen(source, (view) => /- button "(?:미디어 다운로드|Download media)"/.test(view));
-    if (!/- menuitem "(?:1K 원본 크기|1K Original size)/.test(detail)) {
+    if (!originalMenu.test(detail)) {
       const button = control(detail, 'button', ['미디어 다운로드', 'Download media']);
       await this.command(['click', '--element', button], source);
-      detail = await this.visibleWhen(source, (view) => /- menuitem "(?:1K 원본 크기|1K Original size)/.test(view));
+      detail = await this.visibleWhen(source, (view) => originalMenu.test(view));
     }
     const item = control(detail, 'menuitem', original, /^(?!.*\bdisabled\b)/);
     await this.command(['download', '--selector', item, '--path', path], source);

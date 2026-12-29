@@ -14,7 +14,7 @@ const flowReasons: Record<string, string> = {
   FLOW_TAB_UNAVAILABLE: '설정된 Orca 탭에서 직접 로그인하고 Flow 프로젝트 화면을 열어 주세요.',
   FLOW_AUTH_REQUIRED: 'Orca의 Flow 탭에서 Google 인증을 직접 완료하세요.',
   FLOW_LIMIT: 'Flow 이미지 이용 한도가 남을 때 재개하거나 원본을 직접 등록하세요.',
-  FLOW_FREE_SETTINGS_REQUIRED: 'Flow에서 Nano Banana 3 · 이미지 · 9:16 · 1K · x1 · 0 크레딧을 확인하세요.',
+  FLOW_FREE_SETTINGS_REQUIRED: 'Flow에서 Nano Banana 3 · 이미지 · 9:16 · x1 · 생성 비용 0 크레딧을 확인하세요.',
   FLOW_UI_CHANGED: 'Flow의 화면을 확인하세요. 계속 보류되면 원본을 직접 등록할 수 있습니다.',
   FLOW_RESULT_UNKNOWN: 'Flow 갤러리에서 해당 프롬프트의 결과를 확인하세요. 결과 확인을 재개하거나 원본을 직접 등록할 수 있습니다.',
   FLOW_RESULT_AMBIGUOUS: 'Flow에서 결과를 한 장으로 특정할 수 없습니다. 생성 이력을 확인하고 올바른 원본을 직접 등록하세요.',
@@ -150,7 +150,7 @@ export function FlowKeyframesView({ id }: { id: string }) {
                 {rights.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
               </Select>
               <Checkbox checked={confirmFlow} onChange={(e) => setConfirmFlow(e.target.checked)}
-                label="로그인된 Flow 전용 프로젝트에 Nano Banana 3 무료 1K 이미지 요청을 보냅니다." />
+                label="로그인된 Flow 전용 프로젝트에 Nano Banana 3 무료 이미지 요청을 보냅니다." />
               {flowRunning && <p role="status">{flowStatus.sceneId ?? '시작'} · Flow에서 생성 및 등록 중</p>}
               {flowStatus?.state === 'HELD' && <Alert tone="warning">{flowStatus.sceneId} · {flowStatus.lookupAfter
                 ? '기존 Flow 제출의 결과를 주기적으로 확인 중입니다.'

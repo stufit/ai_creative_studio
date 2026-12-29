@@ -26,6 +26,15 @@ const settings = [
   '- StaticText "🍌 Nano Banana 3"',
   '- link "0 크레딧" [ref=e12]',
 ].join('\n');
+const freeDefault = settings.replace('- radio "1K" [checked=true, ref=e9]\n', '')
+  .replace('- StaticText "🍌 Nano Banana 3"', [
+    '- button "모델 제품군 선택" [ref=e13]',
+    '  - StaticText "🍌 Nano Banana 3"',
+    '- article "2K로 디테일까지 확인하세요" [ref=e14]',
+    '  - button "업그레이드" [ref=e15]',
+    '- StaticText "유료 요금제에서 사용 가능"',
+  ].join('\n'))
+  .replace('- link "0 크레딧" [ref=e12]', '- StaticText "생성 시 "\n- link "0 크레딧" [ref=e12]\n- StaticText "이 사용됩니다"');
 
 describe('Orca Flow browser UI', () => {
   it('pins the tab URL and verifies free image settings and the displayed prompt before yielding a submit control', async () => {
@@ -40,12 +49,42 @@ describe('Orca Flow browser UI', () => {
       .mockResolvedValueOnce({ snapshot: composer });
     const flow = new FlowBrowser(ui, project);
     const prompt = 'A vertical rainbow over green hills.';
-    expect(await flow.ready(prompt)).toBe('e3');
+    expect(await flow.ready(prompt)).toEqual({ ref: 'e3', resolution: '1K' });
     expect(ui.mock.calls.every(([, url]) => url === project)).toBe(true);
     expect(ui).toHaveBeenCalledWith(['fill', '--element', 'e2', '--value', prompt], project);
     expect(ui).not.toHaveBeenCalledWith(['click', '--element', 'e3'], project);
     await flow.submit('e3');
     expect(ui).toHaveBeenLastCalledWith(['click', '--element', 'e3'], project);
+  });
+
+  it('accepts the visible free generation cost while recording the unlisted resolution', async () => {
+    const ui = vi.fn().mockResolvedValueOnce({ snapshot: composer + '\n' + freeDefault }).mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ snapshot: composer }).mockResolvedValueOnce({}).mockResolvedValueOnce({ result: '1' })
+      .mockResolvedValueOnce({ snapshot: composer });
+    expect(await new FlowBrowser(ui, project).ready('scene')).toEqual({ ref: 'e3', resolution: 'UNSPECIFIED' });
+    expect(ui).not.toHaveBeenCalledWith(['click', '--element', 'e15'], project);
+    expect(ui).not.toHaveBeenCalledWith(['click', '--element', 'e3'], project);
+  });
+
+  it.each([
+    freeDefault.replace('0 크레딧', '2 크레딧'),
+    freeDefault.replace('- StaticText "생성 시 "\n', ''),
+    freeDefault.replace('- link "0 크레딧" [ref=e12]', '- link "크레딧 확인" [ref=e12]'),
+    freeDefault + '\n- link "1 크레딧" [ref=e16]',
+    freeDefault.replace('이미지" [checked=true', '동영상" [checked=true'),
+    freeDefault.replace('Nano Banana 3', 'Nano Banana Pro'),
+  ])('holds non-free, ambiguous, or incorrect default settings', async (snapshot) => {
+    const ui = vi.fn().mockResolvedValue({ snapshot: composer + '\n' + snapshot });
+    await expect(new FlowBrowser(ui, project).ready('scene')).rejects.toThrow('FLOW_');
+    expect(ui).toHaveBeenCalledExactlyOnceWith(['snapshot'], project);
+  });
+
+  it.each(['1K 원본 크기(1K)', '원본 크기'])('downloads the %s original without selecting an upgrade', async (label) => {
+    const ui = vi.fn().mockResolvedValueOnce({ url: image }).mockResolvedValueOnce({
+      snapshot: `- button "미디어 다운로드" [ref=e5]\n- menuitem "${label}" [ref=e6]\n- menuitem "2K" [ref=e7]`,
+    }).mockResolvedValueOnce({});
+    await new FlowBrowser(ui, project).download(image, '/tmp/flow-test');
+    expect(ui).toHaveBeenLastCalledWith(['download', '--selector', 'e6', '--path', '/tmp/flow-test'], image);
   });
 
   it.each([
@@ -106,7 +145,7 @@ describe('Orca Flow browser UI', () => {
       let activePrompt = '';
       const ready = vi.spyOn(FlowBrowser.prototype, 'ready').mockImplementation(async (prompt) => {
         activePrompt = prompt;
-        return 'e3';
+        return { ref: 'e3', resolution: 'UNSPECIFIED' };
       });
       const submitClick = vi.spyOn(FlowBrowser.prototype, 'submit').mockImplementation(async () => {
         results.add(activePrompt);
