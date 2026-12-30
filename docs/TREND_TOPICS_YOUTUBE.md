@@ -2,6 +2,8 @@
 
 [ADR-0014](adr/0014-trend-topic-discovery.md)(PR #6)의 구현 기록이다. YouTube 단일 소스의 첫 실측은 아래에 보존했다.
 
+후속 [인기 쇼츠 분석실과 근거 사전검사](SHORTS_ANALYSIS_AND_DIRECTION.md)는 이 수집 경로를 입력으로 참조한다. 분석실 기획안은 기존 인박스 안전·권리 게이트를 타며, 질문별 근거 사전검사는 제안 상태다. 아래 차트·할당량 수치는 당시의 수집 설정과 실측 기록이다.
+
 ## 한국어 위키백과·Google Trends 한국 추가 (2026-12-14)
 
 - 공통 수집은 워커의 BullMQ 일일 작업, `scripts/trend-collect.mts`, OWNER 전용 `POST /v1/trend-sources/collect`에서 실행한다. `ACS_TREND_COLLECT=on`이 스케줄을 켜고 기본 시각은 09:45 KST다. YouTube 키가 없으면 공개 소스 두 개만 수집한다. 이전 `POST /v1/trend-sources/youtube/collect`는 YouTube 단독 수집이다. 각 제공자의 호출 결과·건수·오류 코드는 `trend_runs`와 `GET /v1/trend-sources`에 따로 기록한다.
@@ -31,7 +33,7 @@
 
 1. **수집** (`apps/api/src/platform/topics/youtube.ts`, `collect.ts`)
    - `videos.list chart=mostPopular regionCode=KR`: 전체 차트 1회와 카테고리 차트 11개(1, 2, 15, 17, 20, 22, 23, 24, 25, 26, 28), 차트당 최대 50개. 19·27은 KR에서 404라 뺐다.
-   - 후보 검증: `search.list`(publishedAfter 7일, 쇼츠 길이, 조회수순, safeSearch strict, 25건) 다음에 `videos.list`로 통계를 가져온다.
+   - 후보 검증: `search.list`(publishedAfter 7일, 짧은 길이 필터, 조회수순, safeSearch strict, 25건) 다음에 `videos.list`로 통계를 가져온다.
    - 제목, 채널, 카테고리, 조회수, 게시 시각, 시간당 조회수(속도 대용치)를 KST 시 버킷별 `trend_observations`에 저장한다.
    - 호출 전에 예산을 확인하고, 실패한 호출도 단위를 센다. 실행마다 `trend_runs.units_spent`와 `calls_json`에 남긴다.
    - 일일 예산은 2,024 units이고 태평양 시간 날짜 기준이다. 검증 검색은 실행당 최대 15회(1,500 units)다.
