@@ -4,6 +4,7 @@ import type { Actor } from '@acs/orchestrator';
 import { CurrentActor } from '../../auth/auth.guard';
 import { PLATFORM_CONTEXT, PlatformContext } from '../context';
 import { CatalogService } from './catalog.service';
+import { flowProduction, type FlowProduction } from './flow-production';
 import { readRawBody } from './upload';
 
 type B = Record<string, unknown>;
@@ -17,7 +18,11 @@ interface HttpRes { setHeader(n: string, v: string): void; end(b: Buffer): void 
 @Controller('v1')
 export class CatalogController {
   private readonly svc: CatalogService;
-  constructor(@Inject(PLATFORM_CONTEXT) ctx: PlatformContext) { this.svc = new CatalogService(ctx); }
+  private readonly flow: FlowProduction;
+  constructor(@Inject(PLATFORM_CONTEXT) ctx: PlatformContext) {
+    this.svc = new CatalogService(ctx);
+    this.flow = flowProduction(ctx);
+  }
 
   // rights
   @Get('rights') rights(@CurrentActor() a: Actor) { return this.svc.listRights(a); }
@@ -33,6 +38,11 @@ export class CatalogController {
   async uploadFlowKeyframe(@CurrentActor() a: Actor, @Param('id') id: string, @Param('sceneId') sceneId: string, @Query() q: B, @Req() req: RawReq) {
     return this.svc.uploadFlowKeyframe(a, id, sceneId, q ?? {}, await readRawBody(req));
   }
+  @Get('projects/:id/flow-browser')
+  flowStatus(@CurrentActor() a: Actor, @Param('id') id: string) { return this.flow.status(a, id); }
+
+  @Post('projects/:id/flow-browser') @HttpCode(202)
+  startFlow(@CurrentActor() a: Actor, @Param('id') id: string, @Body() b: B) { return this.flow.start(a, id, b ?? {}); }
 
   @Get('assets/:id') asset(@CurrentActor() a: Actor, @Param('id') id: string) { return this.svc.getAsset(a, id); }
   @Get('assets/:id/content')

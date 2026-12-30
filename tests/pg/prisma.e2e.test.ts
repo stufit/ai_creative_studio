@@ -216,14 +216,24 @@ describe.skipIf(!ADMIN_URL)('Prisma persistence on PostgreSQL', () => {
   it('crash while a provider call is in flight: lease blocks a second worker, then SUBMIT_UNKNOWN — never an automatic resubmit', async () => {
     const queue = new InMemoryQueue();
     // Process A hangs inside the first image generation and never comes back.
-    const a = pgRig(t, { queue, leaseMs: 1500, wrap: (ps) => { const real = ps['mock-local']!; const orig = real.result.bind(real); real.result = (task) => (real.submitCount('IMAGE_GENERATE') > 0 ? new Promise(() => {}) : orig(task)); } });
+    let markBlocked!: () => void;
+    const blocked = new Promise<'blocked'>((resolve) => { markBlocked = () => resolve('blocked'); });
+    const a = pgRig(t, { queue, leaseMs: 1500, wrap: (ps) => {
+      const real = ps['mock-local']!;
+      const orig = real.result.bind(real);
+      real.result = (task) => {
+        if (real.submitCount('IMAGE_GENERATE') === 0) return orig(task);
+        markBlocked();
+        return new Promise(() => {});
+      };
+    } });
     const p = await a.studio.createProject(DEMO.operator, req('own_product'));
     await a.studio.runProject(DEMO.operator, p.id, 'k');
     let stuck: ReturnType<InMemoryQueue['pending']['shift']>;
     for (;;) {
       const job = queue.pending.shift()!;
-      const done = await Promise.race([a.studio.handleJob(job).then(() => true), new Promise<boolean>((res) => setTimeout(() => res(false), 700))]);
-      if (!done) { stuck = job; break; }
+      const result = await Promise.race([a.studio.handleJob(job).then(() => 'done' as const), blocked]);
+      if (result === 'blocked') { stuck = job; break; }
     }
     const inFlight = await t.db.generationAttempt.findMany({ where: { job: { projectId: p.id }, state: 'RUNNING' } });
     expect(inFlight).toHaveLength(1); // recorded durably BEFORE the result came back

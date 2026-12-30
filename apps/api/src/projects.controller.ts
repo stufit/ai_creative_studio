@@ -32,7 +32,11 @@ export class ProjectsController {
   async create(@CurrentActor() a: Actor, @Body() body: unknown) { return projectView(await this.studio.createProject(a, body)); }
 
   @Get('projects/:id')
-  async get(@CurrentActor() a: Actor, @Param('id') id: string) { return projectView(await this.studio.getProject(a, id)); }
+  async get(@CurrentActor() a: Actor, @Param('id') id: string) {
+    const { project, jobs, attempts } = await this.studio.inspect(a, id);
+    const active = new Set(attempts.filter((attempt) => attempt.state === 'SUBMITTING' || attempt.state === 'RUNNING').map((attempt) => attempt.jobId));
+    return projectView(project, new Set(jobs.filter((job) => active.has(job.id)).map((job) => job.nodeKey)));
+  }
 
   @Post('projects/:id/run')
   @HttpCode(202)

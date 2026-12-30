@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DELIVERY_SPEC } from '@acs/quality';
 import {
   BEAT_EDIT_VERSION, type BeatEdit, EDIT_TEMPLATE_VERSION, type EditSpec, FfmpegRenderer, RenderError, beatSegmentArgs, decodeWavMono48k,
-  encodeWavStereo16, ffmpegAvailable, inspectMedia, mixBeatAudio, runProcess, synthMusic, validateBeat, wordTimings,
+  encodeWavStereo16, ffmpegAvailable, inspectMedia, mixBeatAudio, opticsDiagram, runProcess, synthMusic, validateBeat, wordTimings,
 } from '../src';
 
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
@@ -103,6 +103,33 @@ describe.skipIf(!HAS_FFMPEG)('beat edit render [requires ffmpeg]', () => {
     const insp = await inspectMedia(join(outDir, `${out.editSpecHash}.mp4`), TOOLS);
     expect(insp.video?.frames).toBe(60);
   }, 180_000);
+
+  it('renders optical diagrams without an external asset lookup and refuses a mismatched diagram hash', async () => {
+    const kind = 'WATER_DROP_RAY_V1';
+    const source = opticsDiagram(kind);
+    const b = beat({
+      shots: [{ shotId: 'rays', sceneId: 's1', startMs: 0, durationMs: 1000, kind: 'still',
+        opticsDiagram: kind, sourceUri: source.uri, sourceSha256: source.sha256, zoom: 'none', grade: 'NATURAL' }],
+      tags: [], sfx: [], ctaAtMs: null,
+    });
+    b.lines[0]!.audioSha256 = sha['line.wav']!;
+    b.lines[0]!.captionEndMs = 1000;
+    const spec: EditSpec = {
+      templateVersion: EDIT_TEMPLATE_VERSION, ...DELIVERY_SPEC, durationMs: 1000,
+      clips: [{ sceneId: 's1', startMs: 0, durationMs: 1000, sourceUri: source.uri, sourceSha256: source.sha256, onScreenText: '', zOrder: 0 }],
+      disclosures: [], caption: '', cta: null, soundtrack: null, safeZoneProfile: 'shorts-reels-v1', beat: b,
+    };
+    const r = new FfmpegRenderer({
+      resolve: async (uri) => {
+        if (uri !== 'fx://line.wav') throw new Error('Only the narration should require an asset lookup');
+        return join(fx, 'line.wav');
+      },
+      outDir: join(root, 'optics'), workDir: join(root, 'work'), ...TOOLS,
+    });
+    expect((await r.render(spec)).probe).toMatchObject({ width: 1080, height: 1920, fps: 30, decodedOk: true });
+    b.shots[0]!.sourceSha256 = 'f'.repeat(64);
+    await expect(r.render(spec)).rejects.toMatchObject({ code: 'INVALID_SPEC' });
+  }, 60_000);
 
   it('refuses a shot whose source hash differs', async () => {
     const b = beat();

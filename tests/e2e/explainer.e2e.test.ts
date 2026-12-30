@@ -100,6 +100,29 @@ describe('narrated explainer (ENTERTAINMENT × WHAT_IF)', () => {
     expect(calls(missing, 'IMAGE_GENERATE')).toHaveLength(0);
   });
 
+  it('resumes a locally failed clip after the old task stops, keeping completed scenes, images and speech', async () => {
+    const r = explainerRig();
+    const local = r.providers['mock-local']!;
+    const submit = local.submit.bind(local);
+    local.submit = async (req) => {
+      if (req.capability === 'IMAGE_TO_VIDEO' && local.submitCount('IMAGE_TO_VIDEO') === 1) local.failNext('FAILED', 'IMAGE_TO_VIDEO');
+      return submit(req);
+    };
+    const p = await createAndRun(r, explainer());
+    expect(p.state).toBe('BLOCKED_UNSUPPORTED');
+    const first = p.scenes.s01!.media!.sha256;
+    const before = local.submits.length;
+    await r.studio.runProject(DEMO.operator, p.id, 'resume');
+    await r.studio.drain();
+    const resumed = await r.studio.getProject(DEMO.operator, p.id);
+    expect(resumed.state).toBe('REVIEW_REQUIRED');
+    expect(resumed.scenes.s01!.media!.sha256).toBe(first);
+    expect(local.submits.slice(before).some((req) => req.capability === 'TTS' || req.capability === 'STT')).toBe(false);
+    const videos = calls(r, 'IMAGE_TO_VIDEO');
+    expect(videos.map((req) => req.options.shotId)).toEqual(['s01', 's02', ...BRIEF.beats.slice(1).map((_: unknown, i: number) => `s0${i + 2}`)]);
+    expect(videos[1]?.inputAssetIds).toEqual(videos[2]?.inputAssetIds);
+  });
+
   it('waits for all Flow originals, rejects the failed keyframe, and resumes only the changed scene input', async () => {
     const rejected = 'a'.repeat(64);
     const r = explainerRig({ quality: (req) => {

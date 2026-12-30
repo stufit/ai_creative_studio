@@ -26,7 +26,7 @@ function Checklist({ items }: { items: CheckItem[] }) {
 }
 
 const LINE_PURPOSE: Record<string, string> = { HOOK: '훅', FACT: '사실', TWIST: '반전', ENDING: '결론', CTA: 'CTA' };
-const MEDIA_LABEL: Record<string, string> = { CLIP: '영상', STILL: '정지', KEN_BURNS: '켄 번스 대체' };
+const MEDIA_LABEL: Record<string, string> = { CLIP: '영상', STILL: '정지', KEN_BURNS: '켄 번스 대체', OPTICS_DIAGRAM: '로컬 광학 도해' };
 
 const STYLE_NOTE: Record<string, string> = { NARRATION_COPIES_HINT: '브리프 문장 그대로', VISUAL_REPEATS_SHOT: '앞 장면과 비슷한 구도', VISUAL_SETTING_MISSING: '배경 장소 없음' };
 /** Narrated explainer: every line with the sources of its beat (the reviewer checks the facts here), and how each beat is pictured. */
@@ -59,6 +59,7 @@ function ExplainerLines({ e, onSelect }: { e: NonNullable<ReviewDetail['explaine
             {l.flowKeyframe && (
               <div className="muted">
                 <a href={catalogApi.assetUrl(l.flowKeyframe.assetId)} target="_blank" rel="noreferrer">{l.keyframeModel ?? 'Flow 원본'}</a>
+                {l.flowKeyframe.reusedFromProjectId && ' · 기존 Flow 원본 재사용'}
                 {' · '}{l.flowKeyframe.sourceRef} · <code title={l.flowKeyframe.sha256}>{l.flowKeyframe.sha256.slice(0, 12)}…</code>
                 {!l.fallback && l.clipModel && <> · {l.clipModel}</>}
               </div>

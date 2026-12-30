@@ -89,6 +89,9 @@
           "videoPrompt": {
             "type": "string"
           },
+          "opticsDiagram": {
+            "enum": ["WATER_DROP_RAY_V1", "WATER_DROP_DISPERSION_V1"]
+          },
           "camera": {
             "type": "string"
           },

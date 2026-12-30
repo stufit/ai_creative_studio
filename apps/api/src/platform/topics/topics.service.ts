@@ -127,9 +127,21 @@ export async function approveTopic(ctx: PlatformContext, actor: Actor, id: strin
   const rawVoice = b.voiceProfileId;
   const voice = typeof rawVoice === 'string' ? koreanNarrationVoice(rawVoice) : undefined;
   if (rawVoice !== undefined && !voice) fail('voiceProfileId', '지원하는 한국어 내레이션 음성을 선택하세요.');
+  const keyframeSource = b.keyframeSource === undefined ? undefined : oneOf(b.keyframeSource, ['LOCAL_FLUX', 'MANUAL_UPLOAD', 'FLOW_BROWSER'] as const, 'keyframeSource');
   const ws = actor.workspaceId, now = ctx.now();
   const approve = async (store: PlatformStore) => {
+    if (keyframeSource && Number.isSafeInteger(b.version)) {
+      const current = await store.topicCandidates.get(ws, id);
+      if (current?.state === 'APPROVED' && current.version === Number(b.version) + 1) {
+        const prior = await store.topicBriefs.findOne(ws, { candidateId: id });
+        const frozen = prior?.briefJson as unknown as TopicBriefV1 | undefined;
+        if (prior && prior.angleId === angleId && frozen?.keyframeSource === keyframeSource && frozen.voiceProfileId === voice?.id) {
+          return { candidateId: id, decisionId: prior.decisionId, brief: briefView(prior) };
+        }
+      }
+    }
     const c = await loadOpen(store, ws, id, b.version, now);
+    if (keyframeSource === 'FLOW_BROWSER' && c.path !== 'DIRECT') fail('keyframeSource', '직접 경로만 자동 Flow로 제작할 수 있습니다.');
     if (c.gateState !== 'PASS' && c.gateState !== 'ABSTRACT_ONLY') throw new DomainError('INVALID_TRANSITION', '게이트를 통과하지 않은 주제는 승인할 수 없습니다.', [], 'GATE');
     if (c.state !== 'READY') throw new DomainError('INVALID_TRANSITION', '각도가 준비되지 않았습니다.', [], 'ANGLES_PENDING');
     if (c.path === 'ABSTRACTED') {
@@ -146,7 +158,7 @@ export async function approveTopic(ctx: PlatformContext, actor: Actor, id: strin
     const brief = buildBrief({
       candidateId: c.id, angleId: angle!.id, policyVersion: c.policyVersion, category: c.category as TopicCategory, path: c.path ?? 'DIRECT',
       title: angle!.title, hook: angle!.hook, hints: angle!.beatsJson as string[], forbiddenTerms: c.forbiddenTerms,
-      durationSec: angle!.durationSec, voiceProfileId: voice?.id,
+      durationSec: angle!.durationSec, voiceProfileId: voice?.id, keyframeSource,
       sources: [...new Set((c.evidenceJson as { url: string }[]).map((e) => e.url))],
     });
     let row: TopicBrief;

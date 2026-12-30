@@ -17,7 +17,7 @@
  *
  * See docs/SCENE_QUALITY.md ("설명형 쇼츠").
  */
-import { BRIEF_BEATS, DEFAULT_NARRATION_VOICE, EXPLAINER_VOICES, type BriefBeat, type BriefSubject, FACT_CHECK_REQUIRED_CATEGORIES, type TopicBrief, hashJson } from '@acs/contracts';
+import { BRIEF_BEATS, DEFAULT_NARRATION_VOICE, EXPLAINER_VOICES, type BriefBeat, type BriefSubject, FACT_CHECK_REQUIRED_CATEGORIES, type TopicBrief, type OpticsDiagram, hashJson } from '@acs/contracts';
 import type { BeatEdit, BeatShot } from '@acs/render';
 import type { ProjectRecord } from '../domain';
 import { factGateRunnable, koreanGrammarIssues, numbersIn, sourceGateIssues, subjectPromptLine, visualNamesSubject } from './facts';
@@ -26,7 +26,7 @@ import { needsStoryReview } from './story';
 export const FLOW_IMAGE_MODEL = 'Google Flow · Nano Banana 3';
 export function flowKeyframeScenes(p: ProjectRecord) {
   if (p.request.input.keyframeSource !== 'MANUAL_UPLOAD') return [];
-  return p.storyboard?.scenes.filter((s) => s.purpose !== 'CTA') ?? [];
+  return p.storyboard?.scenes.filter((s) => s.purpose !== 'CTA' && !s.opticsDiagram) ?? [];
 }
 export function flowKeyframeProgress(p: ProjectRecord) {
   const scenes = flowKeyframeScenes(p);
@@ -476,6 +476,14 @@ export function repairLines(codes: readonly string[]): string[] {
 }
 
 /** The chosen opening is stored on the scene; the request continues to carry the original approved question. */
+/** Use finite, source-grounded diagrams for factual detail beats about spherical water-drop optics. */
+export function opticalIntent(brief: TopicBrief, beat: BriefBeat): OpticsDiagram | undefined {
+  if (brief.category !== 'SCIENCE' || beat.intent !== 'DETAIL' || !beat.sourceRefs?.length || !/물\s*방울|빗\s*방울/.test(beat.hint)) return undefined;
+  if (/빛/.test(beat.hint) && /분산/.test(beat.hint)) return 'WATER_DROP_DISPERSION_V1';
+  if (/빛/.test(beat.hint) && /굴절/.test(beat.hint) && /반사/.test(beat.hint)) return 'WATER_DROP_RAY_V1';
+  return undefined;
+}
+
 export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerSlot[], fill: Record<string, FilledBeat>, manual = false, spokenHook = b.hook) {
   return {
     schemaVersion: '2.0' as const, title: b.title, durationMs: skeleton.reduce((n, s) => n + s.durationMs, 0),
@@ -486,11 +494,15 @@ export function explainerStoryboard(b: TopicBrief, skeleton: readonly ExplainerS
       const visual = isCta ? fill[skeleton[skeleton.length - 2]!.sceneId]!.visual : f!.visual;
       const dialogue = isHook ? spokenHook : isCta ? EXPLAINER.cta.tts : tidyNarration(f!.narration);
       const shot = shotForSlot(b, isCta ? skeleton[skeleton.length - 2]! : s);
+      const optics = s.beat === null ? undefined : opticalIntent(b, b.beats[s.beat]!);
       return {
         sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, purpose: s.purpose, characterIds: [],
-        visualDescription: isCta ? 'Follow call to action over the last picture.' : visual,
-        dialogue, imagePrompt: explainerImagePrompt(visual, b.subject, manual && b.category !== 'NATURE_ANIMAL'
-          ? { ...shot, composition: 'keep the subject of the scene clear and its geometry stable' } : shot), videoPrompt: isCta ? '' : manual
+        visualDescription: isCta ? 'Follow call to action over the last picture.' :
+          optics === 'WATER_DROP_RAY_V1' ? '물방울 표면에서 굴절하고 한 번 내부 반사한 뒤 나오는 햇빛 경로 도해' :
+          optics === 'WATER_DROP_DISPERSION_V1' ? '물방울을 나온 빛이 색깔별로 다른 방향으로 펼쳐지는 분산 도해' : visual,
+        ...(optics && { opticsDiagram: optics }),
+        dialogue, imagePrompt: optics ? '' : explainerImagePrompt(visual, b.subject, manual && b.category !== 'NATURE_ANIMAL'
+          ? { ...shot, composition: 'keep the subject of the scene clear and its geometry stable' } : shot), videoPrompt: isCta || optics ? '' : manual
           ? `${shot.move} on the source image. Preserve the subject geometry, stable background and consistent lighting. Keep existing reflections, rainbow colours and light paths fixed relative to the subject. One continuous shot, no cuts, no new objects, no text.`
           : motionPromptOf(shot),
         productAssetIds: [], claimIds: [], renderStrategy: 'GENERATIVE' as const,
@@ -549,7 +561,7 @@ export function clipPlan(sceneMs: number): { clipMs: number; stretch?: number } 
   return stretch > 1.001 ? { clipMs, stretch: Math.min(1.6, stretch) } : { clipMs };
 }
 
-export interface ExplainerShotMedia { kind: 'clip' | 'still'; uri: string; sha256: string }
+export interface ExplainerShotMedia { kind: 'clip' | 'still'; uri: string; sha256: string; opticsDiagram?: OpticsDiagram }
 /**
  * Beat edit of an explainer: one shot per scene (the clip, or the keyframe with a Ken Burns move when the beat fell back
  * to a still); the CTA holds the payoff picture with a pull-out. Narration lines start 60 ms before the cut (take
@@ -569,6 +581,7 @@ export function explainerBeat(o: {
   const shots: BeatShot[] = o.scenes.map((s, i) => {
     const src = s.purpose === 'CTA' ? o.media[o.payoffSceneId]! : o.media[s.sceneId]!;
     const base = { shotId: s.sceneId, sceneId: s.sceneId, startMs: s.startMs, durationMs: s.durationMs, sourceUri: src.uri, sourceSha256: src.sha256, grade: 'NATURAL' as const };
+    if (src.opticsDiagram) return { ...base, kind: 'still' as const, zoom: 'none' as const, opticsDiagram: src.opticsDiagram };
     if (s.purpose === 'CTA') return src.kind === 'clip' ? { ...base, kind: 'frame' as const, frameIndex: ctaFrame, zoom: 'pull' as const } : { ...base, kind: 'still' as const, zoom: 'pull' as const };
     if (src.kind === 'still') return { ...base, kind: 'still' as const, zoom: i % 2 ? 'pull' as const : 'push' as const };
     const plan = clipPlan(s.durationMs);

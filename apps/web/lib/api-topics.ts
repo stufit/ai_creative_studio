@@ -36,7 +36,8 @@ export interface InboxBrief {
   title: string; hook: string; voiceProfileId?: string; factCheckRequired: boolean; forbiddenTerms: string[]; category: TopicCategory; path: 'DIRECT' | 'ABSTRACTED';
   beats: { purpose: string; intent: string; hint: string }[]; factCheckSources: string[];
 }
-export interface BriefView { id: string; candidateId: string; briefHash: string; consumer: string; handoffState: 'WAITING_FORMAT' | 'READY_FOR_FORMAT' | 'CONSUMED'; projectId: string | null; consumedAt: string | null; automationIssue: string | null; brief: InboxBrief }
+export type InboxImageSource = 'LOCAL_FLUX' | 'MANUAL_UPLOAD' | 'FLOW_BROWSER';
+export interface BriefView { id: string; candidateId: string; briefHash: string; consumer: string; handoffState: 'WAITING_FORMAT' | 'READY_FOR_FORMAT' | 'CONSUMED'; projectId: string | null; consumedAt: string | null; automationIssue: string | null; preparing?: boolean; brief: InboxBrief }
 /** Body of POST /v1/topic-briefs/:id/claim (the person's sources, beats and subject; the server builds the explainer brief). */
 export interface ClaimBody {
   title?: string; hook?: string; voiceProfileId?: string; subject?: { ko: string; en: string };
@@ -69,12 +70,12 @@ export const SOURCE_LABEL: Record<string, string> = {
 const enc = encodeURIComponent;
 export const topicsApi = {
   list: (tab: TopicTab, date?: string, signal?: AbortSignal) => apiFetch<TopicList>(`/v1/topics?tab=${tab}${date ? `&date=${enc(date)}` : ''}`, { signal }),
-  approve: (id: string, angleId: string, version: number, confirmAbstract: boolean, voiceProfileId: string) =>
-    apiFetch<{ candidateId: string; decisionId: string; brief: BriefView }>(`/v1/topics/${enc(id)}/approve`, { method: 'POST', body: { angleId, version, confirmAbstract, voiceProfileId }, idempotencyKey: newIdempotencyKey() }),
+  approve: (id: string, angleId: string, version: number, confirmAbstract: boolean, voiceProfileId: string, keyframeSource: InboxImageSource) =>
+    apiFetch<{ candidateId: string; decisionId: string; brief: BriefView }>(`/v1/topics/${enc(id)}/approve`, { method: 'POST', body: { angleId, version, confirmAbstract, voiceProfileId, keyframeSource }, idempotencyKey: newIdempotencyKey() }),
   dismiss: (id: string, reasonCode: string, version: number) => apiFetch<TopicItem>(`/v1/topics/${enc(id)}/dismiss`, { method: 'POST', body: { reasonCode, version } }),
   block: (id: string, value: string, reason: string) => apiFetch<unknown>(`/v1/topics/${enc(id)}/block`, { method: 'POST', body: { kind: 'TERM', value, reason } }),
   classify: (id: string, category: TopicCategory, version: number) => apiFetch<TopicItem>(`/v1/topics/${enc(id)}/hold/classify`, { method: 'POST', body: { category, version } }),
-  briefs: (signal?: AbortSignal) => apiFetch<{ formatReady: boolean; automationEnabled: boolean; consumer: string; briefs: BriefView[] }>('/v1/topic-briefs', { signal }),
+  briefs: (signal?: AbortSignal) => apiFetch<{ formatReady: boolean; automationEnabled: boolean; flowAutomatic?: boolean; consumer: string; briefs: BriefView[] }>('/v1/topic-briefs', { signal }),
   prepare: (briefId: string) => apiFetch<BriefView>(`/v1/topic-briefs/${enc(briefId)}/prepare`, { method: 'POST' }),
   claim: (briefId: string, body: ClaimBody) =>
     apiFetch<{ projectId: string; conceptDraftId: string; state: string }>(`/v1/topic-briefs/${enc(briefId)}/claim`, { method: 'POST', body, idempotencyKey: newIdempotencyKey() }),

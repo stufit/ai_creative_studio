@@ -34,7 +34,7 @@ export interface ProjectMeta {
 
 export interface MediaRef { uri: string; sha256: string; modelKey?: string; jobId?: string }
 export interface FlowKeyframe {
-  assetId: string; sha256: string; mime: string; rightsId: string; sourceRef: string; filename: string | null;
+  assetId: string; sha256: string; mime: string; rightsId: string; sourceRef: string; filename: string | null; reusedFromProjectId?: string;
 }
 export interface SceneState {
   flowKeyframe?: FlowKeyframe;
@@ -89,6 +89,8 @@ export interface ProjectRecord {
   /** Narrated explainers: hash of the brief and the script attempts (seed + failure codes only, never model text). */
   explainer?: {
     flowCompletedVersions?: number[];
+    /** Node selected by an explicit operator resume, kept while the normal gates run again. */
+    resumeNode?: string;
     briefHash?: string; script?: { seed: number; codes: string[] }[];
     /** Claim judge before the script (null verdicts: the gate could not run because a beat has no excerpt). */
     factCheck?: { ran: boolean; modelKey?: string; claims: { sceneId: string; verdict: string | null }[] };

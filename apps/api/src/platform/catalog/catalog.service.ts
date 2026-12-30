@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import type { Prisma } from '@acs/db';
 import { sha256Hex, DomainError, PLATFORMS, PRODUCT_CATEGORIES, type ProductCategory } from '@acs/contracts';
-import { FLOW_IMAGE_MODEL, type Actor } from '@acs/orchestrator';
+import { FLOW_IMAGE_MODEL, InMemoryQueue, type Actor } from '@acs/orchestrator';
 import { isUuid } from '@acs/persistence';
 import { OPERATORS, type PlatformContext, READERS, fail, oneOf, optDate, str } from '../context';
 import { notify } from '../notifications/notify';
@@ -110,7 +110,7 @@ export class CatalogService {
       provenance: { source: 'UPLOAD', uploadedBy: a.userId, ...(q.angle ? { angle: oneOf(q.angle, ANGLES, 'angle') } : {}) },
     }, this.now());
   }
-  async uploadFlowKeyframe(a: Actor, projectId: string, sceneId: string, q: Record<string, unknown>, bytes: Buffer) {
+  async uploadFlowKeyframe(a: Actor, projectId: string, sceneId: string, q: Record<string, unknown>, bytes: Buffer, acquisition?: 'ORCA_WEB') {
     await this.ctx.requireRole(a, OPERATORS);
     const mime = sniff(bytes) ?? fail('file', 'PNG, JPEG, WebP 이미지가 필요합니다.');
     if (!IMAGE_MIMES.includes(mime)) fail('file', 'PNG, JPEG, WebP 이미지가 필요합니다.');
@@ -135,12 +135,14 @@ export class CatalogService {
     const previousAssetId = q.previousAssetId ? str(q.previousAssetId, 'previousAssetId', 128) : null;
     const filename = safeFilename(q.filename);
     const keyframe = { assetId: randomUUID(), sha256: sha256Hex(bytes), mime, rightsId, sourceRef, filename };
-    return this.ctx.studio.registerFlowKeyframe(a, projectId, sceneId, keyframe, previousAssetId, async (tx) => {
+    const registered = await this.ctx.studio.registerFlowKeyframe(a, projectId, sceneId, keyframe, previousAssetId, async (tx) => {
       await this.repo.createAsset(a.workspaceId, {
         kind: 'FLOW_KEYFRAME', origin: null, mime, bytes, rightsId, filename,
-        provenance: { source: 'GOOGLE_FLOW', model: FLOW_IMAGE_MODEL, sourceRef, uploadedBy: a.userId, projectId, sceneId },
+        provenance: { source: 'GOOGLE_FLOW', model: FLOW_IMAGE_MODEL, sourceRef, uploadedBy: a.userId, projectId, sceneId, ...(acquisition && { acquisition }) },
       }, this.now(), { id: keyframe.assetId, tx: tx as Prisma.TransactionClient | undefined });
     });
+    if (this.ctx.studio.queue instanceof InMemoryQueue) await this.ctx.studio.drain();
+    return registered;
   }
   async assetContent(a: Actor, id: string) {
     await this.ctx.requireRole(a, READERS);

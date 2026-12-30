@@ -249,6 +249,8 @@ export class Studio {
       p.plan = compilePlan(this.o.template, p.request);
     } else if (isBlocked(p.state) || p.state === 'FAILED') {
       // Operator fixed the cause: re-run every gate, then resume from the node that stopped.
+      const failed = p.plan!.nodes.find((node) => node.status === 'FAILED');
+      if (p.request.input.topicBrief && failed) p.explainer = { ...p.explainer, resumeNode: failed.key };
       c.engine.setState(p, 'VALIDATING', ['RESUME']);
       c.engine.reopen(p, ['validate', 'rights', 'product_snapshot', 'claims']);
       for (const n of p.plan!.nodes) if (n.status === 'FAILED') n.status = 'PENDING';
@@ -291,6 +293,10 @@ export class Studio {
         p.version += 1;
         p.updatedAt = this.now().toISOString();
         this.audit(c, actor, 'scene.flow_keyframe.registered', p.id, { sceneId, ...keyframe, previousAssetId });
+        const progress = flowKeyframeProgress(p);
+        if (p.request.input.topicBrief?.inboxBriefId && progress?.waiting && progress.registered === progress.total) {
+          this.advanceFlowKeyframes(c, actor, p, p.version);
+        }
         return keyframe;
       });
     });
@@ -302,23 +308,27 @@ export class Studio {
       this.requireRole(c, actor, OPERATORS);
       const p = this.project(c, actor, projectId);
       const progress = flowKeyframeProgress(p);
-      const node = p.plan?.nodes.find((n) => n.key === 'generate');
       if (p.explainer?.flowCompletedVersions?.includes(version)) return { duplicate: true };
       if (!progress?.waiting || progress.registered !== progress.total || p.version !== version) {
         throw new DomainError('CONFLICT', '현재 장면 목록을 확인하고 누락되거나 반려된 이미지를 다시 등록하세요.');
       }
-      p.explainer = { ...p.explainer, flowCompletedVersions: [...(p.explainer?.flowCompletedVersions ?? []), version] };
-      node!.status = 'PENDING';
-      node!.detail = undefined;
-      p.version += 1;
-      p.updatedAt = this.now().toISOString();
-      this.audit(c, actor, 'project.flow_keyframes.completed', p.id, { version });
-      this.emitAdvance(c, p);
+      this.advanceFlowKeyframes(c, actor, p, version);
       return { duplicate: false };
     });
     const out = await (this.memory ? this.flowWrites.run(complete) : complete());
     await this.relayOutbox();
     return out;
+  }
+
+  private advanceFlowKeyframes(c: Ctx, actor: Actor, p: ProjectRecord, version: number): void {
+    const node = p.plan!.nodes.find((n) => n.key === 'generate')!;
+    p.explainer = { ...p.explainer, flowCompletedVersions: [...(p.explainer?.flowCompletedVersions ?? []), version] };
+    node.status = 'PENDING';
+    node.detail = undefined;
+    p.version += 1;
+    p.updatedAt = this.now().toISOString();
+    this.audit(c, actor, 'project.flow_keyframes.completed', p.id, { version });
+    this.emitAdvance(c, p);
   }
 
   // ---------------------------------------------------------------- outbox → queue → engine

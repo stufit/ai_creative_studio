@@ -98,3 +98,4 @@ export * from './text';
 export * from './beat';
 export * from './ffmpeg-renderer';
 export * from './mock-video';
+export * from './optics';

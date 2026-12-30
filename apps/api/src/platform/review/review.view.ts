@@ -61,7 +61,7 @@ export function explainerView(i: ProjectInspection) {
         lineFact: lv?.fact ?? null, grammar: lv?.grammar ?? null,
         sceneId: sb.sceneId, purpose: beat?.purpose ?? 'CTA', text: sb.dialogue, intent: beat?.intent ?? null,
         sources: (beat?.sourceRefs ?? []).map((r) => sources[r - 1]).filter(Boolean),
-        media: st?.fallback ? 'KEN_BURNS' : st?.media ? (st.media.sha256 === st.keyframe?.sha256 ? 'STILL' : 'CLIP') : null,
+        media: sb.opticsDiagram ? 'OPTICS_DIAGRAM' : st?.fallback ? 'KEN_BURNS' : st?.media ? (st.media.sha256 === st.keyframe?.sha256 ? 'STILL' : 'CLIP') : null,
         fallback: st?.fallback ? { codes: st.fallback.codes, generationNo: st.fallback.generationNo } : null,
         keyframeModel: st?.keyframe?.modelKey ?? null, clipModel: st?.media?.modelKey ?? null,
         flowKeyframe: st?.flowKeyframe ?? null,

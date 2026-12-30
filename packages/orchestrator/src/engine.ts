@@ -12,7 +12,7 @@ import { type FxSnapshot, type ModelRegistry, type MockScriptOptions, LOCAL_WORK
 import {
   AD_RUBRIC, DELIVERY_SPEC, KEYFRAME_PRODUCT_CHECKS, MOTION_RUBRIC, SCENE_VISUAL_CHECKS, adSceneRubric, frameToleranceMs, keyframeProductIssues, meanQaScore, recipeClipIssues, sceneVisualIssues, scoreRubric, technicalIssues,
 } from '@acs/quality';
-import { BEAT_EDIT_VERSION, type BeatEdit, type Renderer, buildEditSpec, lockedComposite } from '@acs/render';
+import { BEAT_EDIT_VERSION, type BeatEdit, type Renderer, buildEditSpec, lockedComposite, opticsDiagram } from '@acs/render';
 import { type PlanNode, type WorkflowTemplate, compilePlan, conditionHolds, isSupported, nextNode } from '@acs/workflows';
 import { Budget, type LedgerBackend, Semaphore } from './budget';
 import type { ExplainerLineCheck, GenerationAttempt, GenerationJob, InMemoryStore, ProjectRecord, RecipeShotState, SceneState } from './domain';
@@ -338,8 +338,10 @@ export class Engine {
     node.status = 'RUNNING';
     try {
       await this.runNode(p, node);
-      if (node.status === 'RUNNING') node.status = 'DONE';
-      return node.status === 'DONE' || node.status === 'PENDING';
+      const result = node.status as PlanNode['status'];
+      if (result === 'RUNNING') node.status = 'DONE';
+      if (p.explainer?.resumeNode === node.key && result !== 'PENDING') delete p.explainer.resumeNode;
+      return node.status === 'DONE' || result === 'PENDING';
     } catch (e) {
       // A lost optimistic-lock race, a lost lease or a worker shutdown is not a failure of the project:
       // nothing of this unit is committed and the job is delivered again.
@@ -1434,6 +1436,11 @@ export class Engine {
     if (p.request.input.keyframeSource === 'MANUAL_UPLOAD' && !await this.checkFlowKeyframes(p, node, brief)) return;
     for (const s of beats) {
       const st = p.scenes[s.sceneId]!;
+      if (s.opticsDiagram) {
+        const { sha256, uri } = opticsDiagram(s.opticsDiagram);
+        st.media = { sha256, uri, modelKey: 'local.optics-diagram.v1' };
+        continue;
+      }
       if (!st.keyframe) {
         const tried: string[] = [];
         for (const base of EXPLAINER.keyframeSeeds) {
@@ -1488,6 +1495,15 @@ export class Engine {
     for (const s of sb.scenes.filter((x) => x.purpose !== 'CTA')) {
       const st = p.scenes[s.sceneId]!;
       if (st.qa?.passed) continue;
+      if (s.opticsDiagram) {
+        const source = opticsDiagram(s.opticsDiagram);
+        const codes = [...source.issues];
+        if (source.sha256 !== st.media?.sha256 || source.uri !== st.media?.uri) codes.push('OPTICS_SOURCE_MISMATCH');
+        st.checkModelKey = 'local.optics-diagram.v1';
+        st.qa = { passed: !codes.length, score: null, hardFails: codes };
+        if (codes.length) throw new Halt('FAILED', codes.map((code) => `${code}:${s.sceneId}`));
+        continue;
+      }
       if (st.fallback) { st.qa = { passed: true, score: null, hardFails: [] }; continue; }
       if (!st.media || !st.keyframe) throw new Error(`Scene ${s.sceneId} has no media`);
       const plan = clipPlan(s.durationMs);
@@ -1533,7 +1549,7 @@ export class Engine {
     for (const s of sb.scenes) {
       if (s.purpose === 'CTA') continue;
       const st = p.scenes[s.sceneId]!;
-      media[s.sceneId] = st.fallback ? { kind: 'still', uri: st.keyframe!.uri, sha256: st.keyframe!.sha256 } : { kind: 'clip', uri: st.media!.uri, sha256: st.media!.sha256 };
+      media[s.sceneId] = s.opticsDiagram ? { kind: 'still', uri: st.media!.uri, sha256: st.media!.sha256, opticsDiagram: s.opticsDiagram } : st.fallback ? { kind: 'still', uri: st.keyframe!.uri, sha256: st.keyframe!.sha256 } : { kind: 'clip', uri: st.media!.uri, sha256: st.media!.sha256 };
     }
     const audio = Object.fromEntries(sb.scenes.map((s) => [s.sceneId, { uri: p.scenes[s.sceneId]!.audio!.uri, sha256: p.scenes[s.sceneId]!.audio!.sha256 }]));
     return explainerBeat({ scenes: sb.scenes, media, audio, hook, payoffSceneId: sb.scenes[sb.scenes.length - 2]!.sceneId });
@@ -1560,14 +1576,18 @@ export class Engine {
     if (attempts().some((a) => a.state === 'SUBMIT_UNKNOWN')) throw new Halt('SUBMIT_UNKNOWN', [`attempt:${attempts().find((a) => a.state === 'SUBMIT_UNKNOWN')!.id}`]);
 
     let failedModels = attempts().filter((a) => a.state === 'FAILED' && !a.error?.startsWith('TRANSIENT')).map((a) => a.modelKey);
-    // A provider-confirmed cancellation prevents an operator retry from duplicating an accepted local task.
-    // Keep succeeded takes and make the exception only for an explicit resume of the manual Flow audio stage.
+    // A local worker must confirm an accepted attempt has stopped before an operator resume can replace it.
+    // Read back a result that arrived after a poll timeout instead of creating another task.
     const last = attempts().at(-1);
-    if (spec.nodeKey === 'audio' && p.request.input.keyframeSource === 'MANUAL_UPLOAD' && p.stateReasons.includes('RESUME')
-      && last?.state === 'FAILED' && last.location === 'LOCAL' && last.error === 'POLL_TIMEOUT' && last.externalId) {
+    if (p.request.executionMode === 'LOCAL_ONLY' && p.explainer?.resumeNode === spec.nodeKey
+      && last?.state === 'FAILED' && last.location === 'LOCAL' && last.externalId) {
       const provider = this.d.providers[last.provider];
       const state = await provider?.status({ externalId: last.externalId, state: 'RUNNING' }).catch(() => undefined);
-      if (state === 'CANCELED') failedModels = failedModels.filter((model) => model !== last.modelKey);
+      if (state === 'SUCCEEDED' && last.error === 'POLL_TIMEOUT') {
+        const artifact = await this.resume(p, job, last);
+        if (artifact) return artifact;
+      }
+      if (state === 'FAILED' || state === 'CANCELED') failedModels = failedModels.filter((model) => model !== last.modelKey);
     }
     if (resumable) {
       const artifact = await this.resume(p, job, resumable);
