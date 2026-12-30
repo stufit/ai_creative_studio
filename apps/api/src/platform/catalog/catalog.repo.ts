@@ -167,8 +167,9 @@ export class MemoryCatalogRepo implements CatalogRepo {
     const r = this.s.scoped(this.s.rights, ws, id);
     if (!r) throw notFound();
     r.status = status;
+    r.reviewedAt = at.toISOString();
     const m = this.x.rights.get(id) ?? { label: id, subjectType: 'FIXTURE', reviewedAt: null, createdAt: at.toISOString() };
-    this.x.rights.set(id, { ...m, reviewedAt: at.toISOString() });
+    this.x.rights.set(id, { ...m, reviewedAt: r.reviewedAt });
     return this.rightsView(id);
   }
 

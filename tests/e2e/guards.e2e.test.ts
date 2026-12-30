@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DomainError } from '@acs/contracts';
 import { Budget, InMemoryStore, Semaphore } from '@acs/orchestrator';
-import { DEMO, NOW, createAndRun, disableModel, example, rig } from './helpers';
+import { completeReview, DEMO, NOW, createAndRun, disableModel, example, rig } from './helpers';
 
 const code = async (fn: () => unknown): Promise<string> => { try { await fn(); } catch (e) { return (e as DomainError).code; } return 'NO_ERROR'; };
 const codeAsync = async (fn: () => Promise<unknown>): Promise<string> => { try { await fn(); } catch (e) { return `${(e as DomainError).code}:${(e as DomainError).reason ?? ''}`; } return 'NO_ERROR'; };
@@ -307,7 +307,7 @@ describe('approval binding and publishing', () => {
   const approved = async (o: Parameters<typeof rig>[0] = {}, channels = ['ch_youtube', 'ch_instagram']) => {
     const r = rig(o);
     const p = await createAndRun(r, ad());
-    await r.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: channels });
+    await r.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(r.studio, DEMO.owner, p.id)).id, renderId: p.renderId!, channelIds: channels });
     return { r, p };
   };
   it('T08 A22 regenerating one scene re-runs only that scene and voids the approval', async () => {
@@ -335,7 +335,7 @@ describe('approval binding and publishing', () => {
     const p = await createAndRun(r, ad());
     expect(await codeAsync(() => r.studio.requestPublish(DEMO.owner, p.id))).toBe('CONFLICT:');
     expect(await code(() => r.studio.grantAuthorization(DEMO.owner, { projectId: p.id, kind: 'PUBLIC_PUBLISH' }))).toBe('CONFLICT');
-    await r.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: ['ch_youtube'] });
+    await r.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(r.studio, DEMO.owner, p.id)).id, renderId: p.renderId!, channelIds: ['ch_youtube'] });
     expect(await codeAsync(() => r.studio.requestPublish(DEMO.owner, p.id))).toBe('APPROVAL_REQUIRED:PUBLIC_PUBLISH');
     expect(await code(() => r.studio.grantAuthorization(DEMO.operator, { projectId: p.id, kind: 'PUBLIC_PUBLISH' }))).toBe('FORBIDDEN');
     expect(r.publisher.calls).toHaveLength(0);

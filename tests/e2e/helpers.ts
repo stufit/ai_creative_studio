@@ -46,3 +46,9 @@ export async function createAndRun(r: Rig, request: unknown, key = 'k1') {
 export const nodeStatus = (p: { plan?: { nodes: { key: string; status: string }[] } }) => Object.fromEntries(p.plan!.nodes.map((n) => [n.key, n.status]));
 export { DEMO };
 export const disableModel = (r: Rig, key: string) => { r.registry.models.find((m) => m.key === key)!.enabled = false; };
+
+/** Record a separate human-review decision in tests that exercise publication. */
+export async function completeReview(studio: Studio, actor: import('@acs/orchestrator').Actor, projectId: string) {
+  const { render, reviewVersion } = await studio.inspect(actor, projectId);
+  return studio.completeReview(actor, projectId, { renderId: render!.id, reviewVersion: reviewVersion!, watchedToEnd: true, factChecked: true });
+}

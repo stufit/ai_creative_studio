@@ -32,10 +32,10 @@ const conflict = (message: string) => new DomainError('CONFLICT', message, [], '
 const isUniqueViolation = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 /** Everything on ProjectRecord that has no dedicated column. */
-type Runtime = Pick<ProjectRecord, 'stateReasons' | 'plan' | 'storyboard' | 'scenes' | 'disclosures' | 'caption' | 'renderId' | 'compliance' | 'finalQa' | 'routeAudit' | 'qaRetries' | 'draftScript' | 'nextRenderCause' | 'explainer'>;
+type Runtime = Pick<ProjectRecord, 'stateReasons' | 'plan' | 'storyboard' | 'scenes' | 'disclosures' | 'caption' | 'renderId' | 'completedReview' | 'compliance' | 'finalQa' | 'routeAudit' | 'qaRetries' | 'draftScript' | 'nextRenderCause' | 'explainer'>;
 const runtimeOf = (p: ProjectRecord): Runtime => ({
   stateReasons: p.stateReasons, plan: p.plan, storyboard: p.storyboard, scenes: p.scenes, disclosures: p.disclosures, caption: p.caption,
-  renderId: p.renderId, compliance: p.compliance, finalQa: p.finalQa, routeAudit: p.routeAudit, qaRetries: p.qaRetries, draftScript: p.draftScript,
+  renderId: p.renderId, completedReview: p.completedReview, compliance: p.compliance, finalQa: p.finalQa, routeAudit: p.routeAudit, qaRetries: p.qaRetries, draftScript: p.draftScript,
   nextRenderCause: p.nextRenderCause, explainer: p.explainer,
 });
 /** Library columns of projects (platform web §8.1). */
@@ -86,7 +86,7 @@ export class PrismaPersistence implements Persistence {
       return {
         id: row.id, workspaceId, createdBy: row.createdById ?? '', request: row.configJson as unknown as ProjectRequest, state: row.state as ProjectRecord['state'],
         stateReasons: rt.stateReasons ?? [], version: row.version, plan: rt.plan, storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [],
-        caption: rt.caption ?? '', renderId: rt.renderId, approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa,
+        caption: rt.caption ?? '', renderId: rt.renderId, completedReview: rt.completedReview, approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa,
         routeAudit: [], qaRetries: rt.qaRetries ?? 0, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...metaOf(row),
       };
     });
@@ -316,7 +316,7 @@ export class PrismaPersistence implements Persistence {
   private async writeAuthorization(tx: Tx, a: AdminAuthorization): Promise<void> {
     await tx.adminAuthorization.upsert({
       where: { id: a.id },
-      create: { id: a.id, workspaceId: a.workspaceId, kind: a.kind, maxAmountKrw: a.maxAmountKrw ?? null, scopeJson: json({ bindingHash: a.bindingHash ?? null }), approvedAt: new Date(a.approvedAt), expiresAt: date(a.expiresAt), revokedAt: date(a.revokedAt), projectId: a.projectId, approvedById: a.approvedBy },
+      create: { id: a.id, workspaceId: a.workspaceId, kind: a.kind, maxAmountKrw: a.maxAmountKrw ?? null, scopeJson: json({ bindingHash: a.bindingHash ?? null, approvalId: a.approvalId }), approvedAt: new Date(a.approvedAt), expiresAt: date(a.expiresAt), revokedAt: date(a.revokedAt), projectId: a.projectId, approvedById: a.approvedBy },
       update: { revokedAt: date(a.revokedAt) },
     });
   }
@@ -358,7 +358,7 @@ export class PrismaPersistence implements Persistence {
       s.rights.set(r.id, {
         id: r.id, workspaceId: w, status: r.revokedAt ? 'REJECTED' : r.permissionStatus, commercialAllowed: r.commercialAllowed,
         generativeProcessingAllowed: r.generativeTransformAllowed, externalTransferAllowed: r.externalTransferAllowed,
-        allowedPlatforms: r.allowedPlatforms as Platform[], expiresAt: iso(r.expiresAt),
+        allowedPlatforms: r.allowedPlatforms as Platform[], expiresAt: iso(r.expiresAt), reviewedAt: opt(iso(r.reviewedAt)),
       });
     }
     const productImageIds = new Set(productVersions.flatMap((pv) => pv.productVariants.flatMap((v) => v.productAssets.map((pa) => pa.assetId))));
@@ -392,7 +392,7 @@ export class PrismaPersistence implements Persistence {
     const p: ProjectRecord = {
       id: row.id, workspaceId: w, createdBy: row.createdById ?? '', request: row.configJson as unknown as ProjectRequest, state: row.state as ProjectRecord['state'],
       stateReasons: rt.stateReasons ?? [], version: row.version, plan: rt.plan, snapshot: opt(row.snapshotJson), snapshotHash: opt(row.snapshotHash),
-      storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [], caption: rt.caption ?? '', renderId: rt.renderId,
+      storyboard: rt.storyboard, scenes: rt.scenes ?? {}, disclosures: rt.disclosures ?? [], caption: rt.caption ?? '', renderId: rt.renderId, completedReview: rt.completedReview,
       approvedRenderId: opt(row.approvedRenderId), compliance: rt.compliance, finalQa: rt.finalQa, routeAudit: rt.routeAudit ?? [], qaRetries: rt.qaRetries ?? 0,
       draftScript: rt.draftScript, nextRenderCause: rt.nextRenderCause, explainer: rt.explainer, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(), ...metaOf(row),
     };
@@ -431,7 +431,8 @@ export class PrismaPersistence implements Persistence {
       s.approvals.push(approval); track('approval', approval.id, approval);
     }
     for (const a of authorizations) {
-      const auth: AdminAuthorization = { id: a.id, workspaceId: w, projectId: pid, kind: a.kind, maxAmountKrw: opt(a.maxAmountKrw), bindingHash: opt((a.scopeJson as { bindingHash?: string | null }).bindingHash ?? null), approvedBy: a.approvedById, approvedAt: a.approvedAt.toISOString(), expiresAt: opt(iso(a.expiresAt)), revokedAt: opt(iso(a.revokedAt)) };
+      const scope = a.scopeJson as { bindingHash?: string | null; approvalId?: string | null };
+      const auth: AdminAuthorization = { id: a.id, workspaceId: w, projectId: pid, kind: a.kind, maxAmountKrw: opt(a.maxAmountKrw), bindingHash: opt(scope.bindingHash ?? null), approvalId: opt(scope.approvalId ?? null), approvedBy: a.approvedById, approvedAt: a.approvedAt.toISOString(), expiresAt: opt(iso(a.expiresAt)), revokedAt: opt(iso(a.revokedAt)) };
       s.authorizations.push(auth); track('authorization', auth.id, auth);
     }
     for (const j of publishJobs) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BACKDROP_TRANSFORM, backdropPrompt } from '@acs/orchestrator';
 import { type CompositeInput, MockRenderer, lockedComposite } from '@acs/render';
-import { DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
+import { completeReview, DEMO, createAndRun, example, nodeStatus, rig } from './helpers';
 
 /** A30 (Phase-1 scope): one product ad and one dance clip, each end-to-end on mock providers. */
 describe('E2E product ad — OWN_PRODUCT × MINIATURE × HYBRID', () => {
@@ -48,7 +48,7 @@ describe('E2E product ad — OWN_PRODUCT × MINIATURE × HYBRID', () => {
     expect(r.store.ledger.filter((e) => e.type === 'SETTLE')).toHaveLength(11);
 
     // Human approval → APPROVED. Nothing is published by the run or by approval.
-    const approval = await r.studio.approveRender(DEMO.owner, p.id, { renderId: p.renderId!, channelIds: ['ch_youtube'] });
+    const approval = await r.studio.approveRender(DEMO.owner, p.id, { reviewId: (await completeReview(r.studio, DEMO.owner, p.id)).id, renderId: p.renderId!, channelIds: ['ch_youtube'] });
     expect(p.state).toBe('APPROVED');
     expect(approval.bindingHash).toMatch(/^[0-9a-f]{64}$/);
     expect(r.store.publishJobs).toHaveLength(0);
@@ -92,7 +92,7 @@ describe('E2E dance — ENTERTAINMENT × DANCE × LOCAL_ONLY', () => {
     expect(p.disclosures.map((d) => d.code)).toEqual(['AI_GENERATED']);
     expect(r.store.renders.get(p.renderId!)!.editSpec.cta).toBeNull();
 
-    await r.studio.approveRender(DEMO.operator, p.id, { renderId: p.renderId!, channelIds: ['ch_youtube', 'ch_instagram'] });
+    await r.studio.approveRender(DEMO.operator, p.id, { reviewId: (await completeReview(r.studio, DEMO.operator, p.id)).id, renderId: p.renderId!, channelIds: ['ch_youtube', 'ch_instagram'] });
     expect(p.state).toBe('APPROVED');
   });
 });

@@ -107,7 +107,8 @@ const pending = await video(pvId, variantId, claim.id, campaign.id, '텀블러 �
 // 2) approved → YouTube published (mock adapter) + TikTok manual link
 const published = await video(pvId, variantId, claim.id, campaign.id, '텀블러 출근길 루틴', 1);
 const d = await get(`/v1/review/${enc(published)}`);
-const ap = await post(`/v1/review/${enc(published)}/approve`, { renderId: d.render.id, channelIds: [youtube.id, tiktok.id], scheduleAt: { [youtube.id]: new Date(Date.now() + 86_400_000).toISOString() }, checklist: { watchedToEnd: true }, grantPublish: true });
+const review = await post(`/v1/review/${enc(published)}/complete`, { renderId: d.render.id, reviewVersion: d.reviewVersion, checklist: { watchedToEnd: true } });
+const ap = await post(`/v1/review/${enc(published)}/approve`, { renderId: d.render.id, channelIds: [youtube.id, tiktok.id], scheduleAt: { [youtube.id]: new Date(Date.now() + 86_400_000).toISOString() }, reviewId: review.id, grantPublish: true });
 await req('PUT', '/v1/platform/settings', { body: { publishing: { adapter: 'mock' } } });
 await post(`/v1/posts/${enc(ap.posts.find((p) => p.channelId === youtube.id).id)}/publish-now`);
 await post(`/v1/posts/${enc(ap.posts.find((p) => p.channelId === tiktok.id).id)}/manual-link`, { url: 'https://www.tiktok.com/@demo_tumbler/video/7400000000000000001', publishedAt: null });

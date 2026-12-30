@@ -1,13 +1,13 @@
 import { stat } from 'node:fs/promises';
 import { DomainError, isCommercial } from '@acs/contracts';
 import { RENDER_URI_SCHEME, resolveRenderUri } from '@acs/render';
-import { type Actor, InMemoryQueue, type ProjectInspection } from '@acs/orchestrator';
+import { type Actor, InMemoryQueue, type ProjectInspection, reviewHardFails } from '@acs/orchestrator';
 import { type PlatformContext, OPERATORS, READERS, fail, optDate, str } from '../context';
 import { catalogRepo } from '../catalog/catalog.repo';
 import { ACTIVE_POST_STATES, cancelActivePosts, createPostsForApproval, workspaceChannels } from '../posts/posts.core';
 import type { Post, SceneFeedback } from '../store/platform-store';
 import { FEEDBACK_DAILY_LIMIT, FEEDBACK_MAX_CHARS, PREVIEW_TTL_MS, checkFeedback } from './policy';
-import { checklist, explainerView, feedbackView, hardFails, postView, renderView, sceneRows } from './review.view';
+import { checklist, explainerView, feedbackView, postView, renderView, sceneRows } from './review.view';
 import { issuePreviewToken, sha256, textHash, verifyPreviewToken } from './token';
 
 /**
@@ -22,16 +22,18 @@ export class ReviewService {
     await this.ctx.requireRole(actor, READERS);
     const projects = (await this.ctx.studio.listProjects(actor)).filter((p) => p.state === 'REVIEW_REQUIRED' && !p.archivedAt && p.origin !== 'EXTERNAL');
     return {
-      items: projects.map((p) => {
-        const fails = [...(p.compliance?.hardFailCodes ?? []), ...Object.values(p.scenes).flatMap((s) => s.qa?.hardFails ?? [])];
+      items: await Promise.all(projects.map(async (p) => {
+        const current = p.completedReview ? await this.ctx.studio.inspect(actor, p.id) : undefined;
+        const fails = reviewHardFails(p);
         const scores = Object.values(p.scenes).map((s) => s.qa?.score).filter((x): x is number => typeof x === 'number');
         return {
           id: p.id, title: p.title ?? p.storyboard?.title ?? p.request.input.topic, purpose: p.request.purpose, format: p.request.format,
           executionMode: p.request.executionMode, state: p.state, stateReasons: p.stateReasons, renderId: p.renderId ?? null,
           sceneCount: p.storyboard?.scenes.length ?? 0, qaAverage: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null,
+          reviewStatus: current?.completedReview ? 'COMPLETED' : 'PENDING',
           hardFailCount: fails.length, updatedAt: p.updatedAt, createdAt: p.createdAt,
         };
-      }),
+      })),
     };
   }
 
@@ -47,14 +49,15 @@ export class ReviewService {
       workspaceChannels(this.ctx, actor),
       this.ctx.studio.costs(actor, projectId),
     ]);
-    const fails = hardFails(i);
+    const fails = reviewHardFails(p);
     const blockedIds = new Set(i.platformRights.flatMap((x) => x.blockedBy));
     const rightsLabels = new Map(blockedIds.size ? (await catalogRepo(this.ctx).listRights(actor.workspaceId)).filter((r) => blockedIds.has(r.id)).map((r) => [r.id, r.label]) : []);
     const live = i.approvals.find((a) => a.renderId === p.approvedRenderId && a.kind === 'ADMIN' && !a.revokedAt) ?? null;
     const operator = OPERATORS.includes(role);
     const blockers = [
       ...(p.state !== 'REVIEW_REQUIRED' ? [`STATE:${p.state}`] : []),
-      ...(!p.renderId ? ['NO_RENDER'] : []),
+      ...(!i.render ? ['NO_RENDER'] : []),
+      ...(p.archivedAt ? ['ARCHIVED'] : []),
       ...(fails.length ? ['HARD_FAIL'] : []),
     ];
     return {
@@ -88,6 +91,9 @@ export class ReviewService {
           blockedBy: (pr?.blockedBy ?? []).map((id) => ({ rightsId: id, label: rightsLabels.get(id) ?? null })),
         };
       }),
+      publishAuthorized: i.publishAuthorized,
+      reviewVersion: i.reviewVersion ?? null,
+      completedReview: i.completedReview ? this.reviewResult(i.completedReview) : null,
       approval: live ? { id: live.id, renderId: live.renderId, bindingHash: live.bindingHash, channelIds: live.channelIds, approvedAt: live.approvedAt } : null,
       approvals: i.approvals.map((a) => ({ id: a.id, renderId: a.renderId, kind: a.kind, approvedAt: a.approvedAt, revokedAt: a.revokedAt ?? null, revokeReason: a.revokeReason ?? null })),
       posts: posts.map(postView),
@@ -97,35 +103,49 @@ export class ReviewService {
     };
   }
 
-  // ------------------------------------------------------------------ approve (+ PUBLIC_PUBLISH for OWNER) and schedule
+  async complete(actor: Actor, projectId: string, body: Record<string, unknown>) {
+    await this.ctx.requireRole(actor, OPERATORS);
+    const checklist = body.checklist as Record<string, unknown> | undefined;
+    const review = await this.ctx.studio.completeReview(actor, projectId, {
+      renderId: str(body.renderId, 'renderId', 64),
+      reviewVersion: str(body.reviewVersion, 'reviewVersion', 64),
+      watchedToEnd: checklist?.watchedToEnd === true,
+      factChecked: checklist?.factChecked === true,
+    });
+    return this.reviewResult(review);
+  }
+
+  private reviewResult(review: NonNullable<ProjectInspection['completedReview']>) {
+    return { id: review.id, renderId: review.renderId, completedAt: review.completedAt };
+  }
+
+  // ------------------------------------------------------------------ publication approval and scheduling
   async approve(actor: Actor, projectId: string, body: Record<string, unknown>) {
     const role = await this.ctx.requireRole(actor, OPERATORS);
     const renderId = str(body.renderId, 'renderId', 64);
-    const channelIds = Array.isArray(body.channelIds) ? [...new Set(body.channelIds.map(String))] : fail('channelIds', 'required');
+    const channelIds = Array.isArray(body.channelIds) ? [...new Set(body.channelIds.map((id) => str(id, 'channelIds', 64)))] : fail('channelIds', 'required');
     if (!channelIds.length) fail('channelIds', '게시 채널을 하나 이상 선택하세요');
-    const checklistIn = (body.checklist ?? {}) as Record<string, unknown>;
-    // W08 / P1-WEB-07: approval is a statement that a person watched the whole render.
-    if (checklistIn.watchedToEnd !== true) fail('checklist.watchedToEnd', '영상을 끝까지 재생한 뒤 승인하세요');
-    const scheduleAt = this.parseSchedule(body.scheduleAt, channelIds);
-
-    const i = await this.ctx.studio.inspect(actor, projectId);
-    const fails = hardFails(i);
-    if (fails.length) throw new DomainError('CONFLICT', `하드 실패가 있어 승인할 수 없습니다: ${fails.map((f) => f.code).join(', ')}`, [], 'HARD_FAIL');
-    // Narrated explainers on HISTORY / MYTH_FOLKLORE topics: a person states that the lines were checked against the sources.
-    if (explainerView(i)?.factCheckRequired && checklistIn.factChecked !== true) {
-      throw new DomainError('CONFLICT', '이 주제는 출처와 대사를 대조한 뒤 사실 확인을 체크해야 승인할 수 있습니다', [{ path: 'checklist.factChecked', message: 'required' }], 'FACT_CHECK_REQUIRED');
+    if (typeof body.reviewId !== 'string' || !body.reviewId) {
+      throw new DomainError('APPROVAL_REQUIRED', '이 버전의 검수를 먼저 완료하세요.', [], 'REVIEW_COMPLETION_REQUIRED');
     }
-    const channels = await workspaceChannels(this.ctx, actor);
-    for (const id of channelIds) if (!channels.some((c) => c.id === id && c.enabled)) throw new DomainError('NOT_FOUND', 'Channel not found', [{ path: 'channelIds', message: id }]);
+    const reviewId = str(body.reviewId, 'reviewId', 64);
+    if (body.grantPublish !== undefined && typeof body.grantPublish !== 'boolean') fail('grantPublish', 'boolean required');
+    if (body.grantPublish === true && role !== 'OWNER') throw new DomainError('FORBIDDEN', '공개 게시 허가는 소유자만 할 수 있습니다.');
+    const scheduleAt = this.parseSchedule(body.scheduleAt, channelIds);
 
     // One unit of work: approval, PUBLIC_PUBLISH, SCHEDULED and the posts commit together or not at all.
     let posts: Post[] = [];
     const { approval, authorizationId, state } = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId }, async (stage) => {
-      const approval = await this.ctx.studio.approveRender(actor, projectId, { renderId, channelIds });
+      const { channels } = await this.ctx.studio.inspect(actor, projectId);
+      for (const id of channelIds) {
+        const channel = channels.find((c) => c.id === id && c.enabled);
+        if (!channel) throw new DomainError('NOT_FOUND', 'Channel not found', [{ path: 'channelIds', message: id }]);
+        if (channel.publishMode === 'MANUAL' && scheduleAt[id]) fail(`scheduleAt.${id}`, '수동 게시 채널은 예약할 수 없습니다');
+      }
+      const approval = await this.ctx.studio.approveRender(actor, projectId, { renderId, reviewId, channelIds });
       let authorizationId: string | undefined;
-      // ADR-0006 / D6: the OWNER's "승인하고 예약" also records the PUBLIC_PUBLISH authorization (two records).
-      if (role === 'OWNER' && body.grantPublish !== false) {
-        authorizationId = (await this.ctx.studio.grantAuthorization(actor, { projectId, kind: 'PUBLIC_PUBLISH', channelIds })).id;
+      if (body.grantPublish === true) {
+        authorizationId = (await this.ctx.studio.grantAuthorization(actor, { projectId, kind: 'PUBLIC_PUBLISH', approvalId: approval.id })).id;
       }
       const timedApi = channelIds.some((id) => (channels.find((c) => c.id === id)?.publishMode ?? 'API') === 'API' && scheduleAt[id]);
       const state = timedApi ? (await this.ctx.studio.setScheduled(actor, projectId, true)).state : 'APPROVED';
@@ -152,12 +172,14 @@ export class ReviewService {
 
   private parseSchedule(v: unknown, channelIds: string[]): Record<string, Date | null> {
     if (v === undefined || v === null || v === '') return {};
-    if (typeof v === 'string') { const d = optDate(v, 'scheduleAt'); return Object.fromEntries(channelIds.map((c) => [c, d])); }
-    if (typeof v !== 'object' || Array.isArray(v)) return fail('scheduleAt', 'ISO time or { channelId: ISO time }');
-    const out: Record<string, Date | null> = {};
-    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    const entries = typeof v === 'string' ? channelIds.map((id) => [id, v] as const)
+      : typeof v === 'object' && !Array.isArray(v) ? Object.entries(v)
+      : fail('scheduleAt', 'ISO time or { channelId: ISO time }');
+    const out: Record<string, Date | null> = Object.create(null);
+    for (const [k, x] of entries) {
+      if (!channelIds.includes(k)) fail(`scheduleAt.${k}`, '승인할 채널만 예약할 수 있습니다');
       const d = optDate(x, `scheduleAt.${k}`);
-      if (d && d.getTime() < this.ctx.now().getTime() - 60_000) fail(`scheduleAt.${k}`, '과거 시각에는 예약할 수 없습니다');
+      if (d && d.getTime() <= this.ctx.now().getTime()) fail(`scheduleAt.${k}`, '미래 시각을 선택하세요');
       out[k] = d;
     }
     return out;
@@ -168,18 +190,19 @@ export class ReviewService {
     await this.ctx.requireRole(actor, OPERATORS);
     const caption = typeof body.caption === 'string' ? body.caption.trim() : fail('caption', 'required');
     if (caption.length > 2200) fail('caption', '캡션은 2,200자 이하여야 합니다');
-    const before = await this.ctx.studio.getProject(actor, projectId);
-    if (before.caption === caption) return { caption, state: before.state, approvalRevoked: false, canceledPosts: 0 };
-    const hadApproval = !!before.approvedRenderId;
+    let approvalRevoked = false;
     let canceled = 0;
-    const after = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId }, async (stage) => {
+    const after = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId, exclusive: true }, async (stage) => {
+      const before = await this.ctx.studio.getProject(actor, projectId);
+      const hadApproval = !!before.approvedRenderId;
       await this.ctx.studio.updateCaption(actor, projectId, caption);
       const after = await this.ctx.studio.getProject(actor, projectId);
-      if (hadApproval && !after.approvedRenderId) stage(async (tx) => { canceled = (await cancelActivePosts(tx, actor, actor.workspaceId, projectId, 'CAPTION_CHANGED')).length; });
+      approvalRevoked = hadApproval && !after.approvedRenderId;
+      if (approvalRevoked) stage(async (tx) => { canceled = (await cancelActivePosts(tx, actor, actor.workspaceId, projectId, 'CAPTION_CHANGED')).length; });
       return after;
     });
-    if (hadApproval && !after.approvedRenderId) await this.ctx.events.emit('approval.revoked', { actor, projectId, reason: 'CAPTION_CHANGED' });
-    return { caption, state: after.state, approvalRevoked: hadApproval && !after.approvedRenderId, canceledPosts: canceled };
+    if (approvalRevoked) await this.ctx.events.emit('approval.revoked', { actor, projectId, reason: 'CAPTION_CHANGED' });
+    return { caption, state: after.state, approvalRevoked, canceledPosts: canceled };
   }
 
   // ------------------------------------------------------------------ scene feedback (HF-01~11)
@@ -235,7 +258,7 @@ export class ReviewService {
     // The regeneration request, its append-only feedback record and the post cancellations commit together (HF-07, HF-08).
     let row!: SceneFeedback;
     let canceled: Post[] = [];
-    const r = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId }, async (stage) => {
+    const r = await this.ctx.transaction({ workspaceId: actor.workspaceId, projectId, exclusive: true }, async (stage) => {
       const r = await this.ctx.studio.regenerateScene(actor, projectId, sceneId, {
         cause: 'HUMAN_FEEDBACK', humanDirection: text.trim(), alsoSceneIds: sceneIds.slice(1), expect: { version: claims.ver, renderId: claims.rid },
       });

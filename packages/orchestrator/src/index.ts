@@ -8,3 +8,4 @@ export * from './studio';
 export * from './fixtures';
 export * from './recipes';
 export * from './explainer';
+export * from './review';
